@@ -1,11 +1,6 @@
 import type { IconName } from "adwaita-gpuix";
+import { extensionOf } from "./extension";
 
-/**
- * The icon a file row wears.
- *
- * A known name wins over an extension, because a `Makefile` has no extension to
- * read and a `.gitignore` is the file it is, not a dotfile of no kind.
- */
 const EXTENSION_ICONS: Record<string, IconName> = {
   ts: "code",
   tsx: "code",
@@ -162,10 +157,8 @@ const FILENAME_ICONS: Record<string, IconName> = {
 };
 
 export function iconForFile(path: string): IconName {
-  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-  const byName = FILENAME_ICONS[name];
+  const byName =
+    FILENAME_ICONS[path.slice(path.lastIndexOf("/") + 1).toLowerCase()];
   if (byName !== undefined) return byName;
-  const dot = name.lastIndexOf(".");
-  if (dot < 0) return "draft";
-  return EXTENSION_ICONS[name.slice(dot + 1)] ?? "draft";
+  return EXTENSION_ICONS[extensionOf(path)] ?? "draft";
 }

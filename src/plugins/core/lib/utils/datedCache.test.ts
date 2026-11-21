@@ -1,11 +1,3 @@
-/**
- * The day-long read cache.
- *
- * Two things have to be true of it and neither is visible from the caller: an entry
- * older than its own ttl is a miss rather than a wrong answer, and a cache that is
- * broken — missing, half-written, not even JSON — never takes a call down with it.
- */
-
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -49,8 +41,6 @@ describe("readCache / writeCache", () => {
   });
 
   test("an entry older than its ttl is a miss", async () => {
-    // The entry is written by hand so it can be a day and a half old: a cache
-    // file is only ever stamped with the moment it was taken.
     const dir = join(scratch, "mu", "stale");
     mkdirSync(dir, { recursive: true });
     const { createHash } = await import("node:crypto");
@@ -76,7 +66,7 @@ describe("readCache / writeCache", () => {
   test("a file that is not a cache entry is a miss, not a crash", async () => {
     const dir = join(scratch, "mu", "broken");
     mkdirSync(dir, { recursive: true });
-    // The file name is the hash of the scope, which is what `readCache` builds too.
+
     const { createHash } = await import("node:crypto");
     const key = createHash("sha256").update("scope").digest("hex");
     writeFileSync(join(dir, `${key}.json`), "{ not json", "utf8");

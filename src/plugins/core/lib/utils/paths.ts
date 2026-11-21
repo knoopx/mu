@@ -22,7 +22,7 @@ export const muConfigDir = (env: NodeJS.ProcessEnv = process.env): string =>
 
 export const muStateDir = (env: NodeJS.ProcessEnv = process.env): string =>
   fromEnv(env, "XDG_STATE_HOME", join(home(env), ".local", "state"));
-/** What mu keeps only to avoid doing it again — a day's worth of API answers, not state the user would miss. */
+
 export const muCacheDir = (env: NodeJS.ProcessEnv = process.env): string =>
   fromEnv(env, "XDG_CACHE_HOME", join(home(env), ".cache"));
 
