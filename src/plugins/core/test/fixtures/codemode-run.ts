@@ -1,7 +1,12 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, userTurn, usage } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import {
+  answer,
+  failed,
+  ran,
+  userTurn,
+  usage,
+} from "../../../../../test/fixtures/turn";
 
-/** pi's own header, because that is what the row strips. */
 const SCRIPT_OUTPUT = [
   "Script completed",
   "Wall time 4.2 seconds",
@@ -26,10 +31,6 @@ export const CODEMODE_ITEMS: TranscriptItem[] = [
     "c-script",
     "codemode",
     {
-      // pi's codemode tool names its parameter `code`, and the row reads the
-      // script out of that key: the header quotes its first real line and the body
-      // paints the rest of it. Under any other name the call has no script to show
-      // and the header falls back to the tool's own name, printing `codemode` twice.
       code: [
         "const sessions = await tools.vcs_log({ limit: 200 });",
         "const byTool = new Map();",
@@ -93,3 +94,24 @@ export const CODEMODE_ITEMS: TranscriptItem[] = [
     usage: usage(8_900, 1_120, 0, 1, 2),
   },
 ];
+
+export const CODEMODE_SYNTAX_ERROR: TranscriptItem = failed(
+  "c-syntax",
+  "codemode",
+  {
+    code: [
+      "const sessions = await tools.vcs_log({ limit: 200 });",
+      "const blocked = (await tools.guardrails_coverage({ days: 7 })).domains",
+      "  .filter((d) => d.blocks > 0;",
+      'text(blocked.map((d) => `${d.domain}: ${d.blocks} blocked`).join("\\n"));',
+    ].join("\n"),
+  },
+  [
+    "Script error:",
+    "SyntaxError: Unexpected string",
+    "    at codemode.js:3:32",
+    "",
+    "No tool calls were made.",
+  ].join("\n"),
+  20_000,
+);

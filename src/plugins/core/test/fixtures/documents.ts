@@ -1,5 +1,10 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, usage, userTurn } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import {
+  answer,
+  ran,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 const PANEL_ROWS_DOC = [
   "## What a panel owns",

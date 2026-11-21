@@ -1,41 +1,39 @@
-# core — the app itself
+# core — draws the log, the composer and every picker the app has
 
-core registers no agent tool: pi's five built-ins and pi's codemode are pi's, and
-pi names them. What core registers is the rest of the window, through the same
-plugin API every other plugin is written against — which is what keeps that API
-from growing a plugin-only side door.
+This plugin is the app itself. It draws the conversation log, the composer under it, the pane
+above it, and every picker the app has. It registers no agent tool.
 
-## What you get
+The log is one column of rows: your messages, the agent's replies, and one row for each call. A
+call's row carries its header figures and its answer, and a row that answers a click says so. pi's own calls
+arrive with their shapes, because core registers the readings of them: a quoted slice of a file, a
+file being written, a patch, a picture, a search's hits and a file listing each draw as rows and
+figures. The
+bar under the log prints the run's figures: the folder, its saved place, turns, tokens, elapsed
+time, and a live rate while a turn is in flight. A meter on the input box shows how full the
+model's context is.
 
-- The transcript: the two-column log grid, every tool row's band, its marks and its
-  figure columns, and the spinner that hangs beside the composer while a turn runs.
-- The composer: the draft, its panels, the pick mode, path completion, and the
-  chrome (`panelBox`, `panelInset`) every panel in the app stands in.
-- Ten panels owned by the window — model, thinking, sessions, files, path, prompt
-  history, the conversation tree, theme, accent, and the plugins panel, which lists
-  what this build is made of and switches a plugin off.
-- The slash commands the window owns (`/model`, `/thinking`, `/compact`, `/new`,
-  `/resume`, `/theme`, `/accent`, `/tree`, `/plugins`).
-- The codemode rows, because a script answers with what it printed and the calls it
-  made, and a script's nested calls are never transcript rows of their own.
-- The shared primitives every plugin draws through: `toolText`/`toolBand`/`ToolRowList`,
-  `tokens.ts`, `theme.ts`, the tool-result text builders, and the tree-sitter syntax
-  read that paints a diff.
+The composer takes the draft and its attachments, completes a path as you type, and has two sends.
+`enter` sends now, and `ctrl+enter` queues the draft to run after the current turn. `ctrl+c` clears
+the draft, and `ctrl+v` pastes.
 
-## How it works
+The pickers are opened by chords. `ctrl+shift+p` is the command list, `ctrl+l` the models, `ctrl+t`
+the thinking level, `ctrl+p` the files, `ctrl+h` past conversations, `ctrl+r` your own past
+messages, `ctrl+shift+t` the conversation tree, `ctrl+shift+a` the plugins, `ctrl+shift+j` the
+projects, `ctrl+,` the theme and `ctrl+shift+,` the accent colour. Each panel prints its own keys in
+the bar under it, and a key a panel does not print is a key it does not take. The same panels are reached by name in the command list.
 
-`lib/` is the logic with no JSX — `agent/`, `composer/`, `plugin/`, `session/`,
-`files/`, `theme/`, `ui/`, `syntax/`, `codemode/`, `project/`, `workspace/` — and
-`plugin/host.ts` is the API every registration lands in. `plugin/surfaces.ts` is
-the only reader of those slots, so no core file names a plugin: core asks five
-questions of the host and every answer walks a slot. `plugin/store.ts` holds the
-arming the user set (`$XDG_STATE_HOME/mu/plugins.json`), read once before the host
-is built, because the host's slots are the app's shape and a shape taken away
-mid-session leaves the system prompt, the panels and the keymap remembering three
-different apps.
+The pane above the log has the app's frame: the tabs, the split you drag, and the full width. A
+plugin brings the content, and the app owns the box. `ctrl+shift+w` puts the pane away,
+`ctrl+shift+←/→` walks the tabs, and `ctrl+shift+↑/↓` moves the split.
 
-## Bounds
+The banner can stand in front of the log. Its blocks come from
+`$XDG_CONFIG_HOME/mu/settings.json`. With no `banners` list set, no block is drawn. A list that names a block no loaded plugin declares says which name it could not find.
 
-A plugin imports core and its own folder. core is allowed to read a plugin — that
-is the app reading what it hosts, not a plugin reaching into the app — and
-Those reads are the app's own coupling, so the count (33 at the time of writing) should only shrink.
+Themes and the accent are chosen in their panels, and the choice is saved. Every surface reads the
+same theme, so a picker, a pane and the log agree.
+
+Two switches decide whether a write starts a check. A plugin registers a formatter and a linter, and
+core chooses which of them run. The `auto-format` command moves the formatter's switch, and the
+`auto-lint` command moves the checker's. Each command says what it moved and saves the value to
+`$XDG_CONFIG_HOME/mu/settings.json`. A start reads that file, so a switch stays where you left it. A settings file that names no switch starts no
+check, and `"autoFormat": true` or `"autoLint": true` turns one on before the first write.

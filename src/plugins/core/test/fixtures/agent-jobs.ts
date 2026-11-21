@@ -1,6 +1,13 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { photoFile, photoOf } from "../media";
-import { answer, failed, ran, running, usage, userTurn } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import { photoFile, photoOf } from "../../../../../test/fixtures/media";
+import {
+  answer,
+  failed,
+  ran,
+  running,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 const HEIGHT_ROWS = [
   "1x  slot 216px  rows 6   ok",
@@ -110,7 +117,7 @@ export const AGENT_JOB_ITEMS: TranscriptItem[] = [
       details: { patch: PANEL_PATCH, diff: PANEL_DIFF, firstChangedLine: 22 },
     },
   ),
-  // Open, arguments still arriving: the row paints the file as far as it is written.
+
   running("c-write-screens", "write", {
     path: "src/plugins/core/lib/composer/panelChrome.ts",
     content: [
@@ -152,7 +159,7 @@ export const AGENT_JOB_ITEMS: TranscriptItem[] = [
       "  ✓ stories/Sessions/list.png (277 109 bytes)",
       "  ✓ stories/WebSearch/results.png (280 644 bytes)",
       "",
-      "20 ok, 0 failed → ~/Projects/gpuix-apps/mu",
+      "20 ok, 0 failed → ~/work/mu",
       "wrote 20 PNGs in 41.6s",
       "largest: Models/model.png 277 725 bytes — the model list is a lot of text",
       "smallest: Questions/asked.png 131 076 bytes — a short log and one question panel",

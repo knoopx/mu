@@ -1,5 +1,11 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, running, usage, userTurn } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import {
+  answer,
+  ran,
+  running,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 export const COMPOSER_DRAFT_ITEMS: TranscriptItem[] = [
   userTurn(

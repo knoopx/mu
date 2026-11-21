@@ -1,8 +1,14 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, failed, ran, usage, userTurn } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import {
+  answer,
+  failed,
+  ran,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 const SESSION_DIR =
-  "--home-knoopx-Projects-gpuix-apps-mu--/2026-11-07T09-14-00-000Z_019a4c1e.jsonl";
+  "--home-dana-work-mu--/2026-11-07T09-14-00-000Z_019a4c1e.jsonl";
 
 const SESSION_ROWS = [
   "2026-11-07T09:14  52 msgs  1h 48m  the photo strip crops my pictures — the star trails lose the ridge",
@@ -16,7 +22,7 @@ const HEAD_OF_SESSION = [
   "{",
   '  "type": "session",',
   '  "id": "019a4c1e-6b2d-7f31-9c02-81d5c2f9b410",',
-  '  "cwd": "/home/knoopx/Projects/gpuix-apps/mu",',
+  '  "cwd": "/home/dana/work/mu",',
   '  "timestamp": "2026-11-06T21:05:00.000Z",',
   '  "message": { "role": "user", "text": "the ring around the composer is drawn at 1x and measured at 2x" }',
   "}",
@@ -46,7 +52,7 @@ export const SESSION_PICK_ITEMS: TranscriptItem[] = [
     "c-label-write",
     "edit",
     {
-      path: "~/.pi/agent/sessions/--home-knoopx-Projects-gpuix-apps-mu--/index.json",
+      path: "~/.pi/agent/sessions/--home-dana-work-mu--/index.json",
       edits: [
         { oldText: '"label": null', newText: '"label": "composer ring at 2x"' },
       ],

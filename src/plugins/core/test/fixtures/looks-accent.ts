@@ -1,5 +1,10 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, userTurn, usage } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import {
+  answer,
+  ran,
+  userTurn,
+  usage,
+} from "../../../../../test/fixtures/turn";
 
 const ACCENT_GREP = [
   "src/plugins/core/lib/ui/theme.ts:96: export function accentOf(t: AdwaitaTheme) {",

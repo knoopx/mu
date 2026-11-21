@@ -1,20 +1,15 @@
-/**
- * A picture opened over the whole window.
- *
- * Its own conversation: a photo the log can only show as a tile, the agent
- * reading the file and saying what is really in frame, and the picture then put
- * up at the size the window gives it — which is what the reader clicked the tile
- * for. The row's own figures (the kind, the size) come from the same helpers the
- * read row prints them with, so the viewer's caption is the code's answer and
- * not a drawing of one.
- */
 import { formatSize } from "@earendil-works/pi-coding-agent";
 
-import { mediaKind } from "../../../src/plugins/core/lib/ui/media";
-import type { ViewerPicture } from "../../../src/plugins/core/lib/ui/imageViewer";
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { photoFile, photoOf } from "../media";
-import { answer, ran, usage, userTurn } from "../turn";
+import { mediaKind } from "../../lib/ui/media";
+import type { ViewerPicture } from "../../lib/ui/imageViewer";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import { photoFile, photoOf } from "../../../../../test/fixtures/media";
+import {
+  answer,
+  ran,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 const MEADOW = photoOf("meadow");
 const MEADOW_FILE = photoFile("meadow");
@@ -55,8 +50,6 @@ export const PICTURE_VIEW_ITEMS: TranscriptItem[] = [
   },
 ];
 
-/** The tile the reader clicked over: the read row's own picture, named by the
- *  file it came from and sized by the same figures the row prints. */
 export const PICTURE_VIEW_SHOWN: ViewerPicture = {
   src: MEADOW_FILE.src,
   title: MEADOW.path,

@@ -1,10 +1,11 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, userTurn, usage } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import {
+  answer,
+  ran,
+  userTurn,
+  usage,
+} from "../../../../../test/fixtures/turn";
 
-/**
- * A session long enough that `Ctrl+R` has something to find: the same problem
- * phrased four times, and only one of those phrasings is the one that worked.
- */
 export const PROMPT_SEARCH_ITEMS: TranscriptItem[] = [
   userTurn("u-p1", "the photo strip is cropping wrong — fix the anchor", 0),
   ran(

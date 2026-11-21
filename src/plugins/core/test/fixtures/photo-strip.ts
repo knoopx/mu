@@ -1,4 +1,4 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
 import {
   GREP_OBJECT_FIT,
   IDENTIFY_PICTURES,
@@ -9,7 +9,7 @@ import {
   TILE_PATCH,
   TYPECHECK_CLEAN,
   TYPECHECK_NO_OBJECT_POSITION,
-} from "../output";
+} from "../../../../../test/fixtures/output";
 import {
   PREVIEW_ANSWER,
   PREVIEW_COMPARE,
@@ -18,17 +18,25 @@ import {
   PREVIEW_RELEASE_ANSWER,
   PREVIEW_RELEASE_NOTES,
   PREVIEW_STREAM,
-} from "../prose";
-import { PASTED_IMAGES } from "../composer";
-import { photoFile, photoOf } from "../media";
-import { answer, at, failed, min, ran, usage, userTurn } from "../turn";
+} from "../../../../../test/fixtures/prose";
+import { PASTED_IMAGES } from "../../../../../test/fixtures/composer";
+import { photoFile, photoOf } from "../../../../../test/fixtures/media";
+import {
+  answer,
+  at,
+  failed,
+  min,
+  ran,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 const photo = photoOf;
 
 const ATTACHMENTS_PATH = "src/plugins/core/components/composer/attachments.tsx";
 
 export const SESSION_START_TEXT =
-  "Session started in ~/Projects/gpuix-apps/mu · model local/ostfralla/Qwen3.8-27B · thinking xhigh";
+  "Session started in ~/work/mu · model local/ostfralla/Qwen3.8-27B · thinking xhigh";
 
 export const PHOTOS_TURN: TranscriptItem[] = [
   userTurn(
@@ -202,8 +210,7 @@ export const RELEASE_TURN: TranscriptItem[] = [
     "the portrait doesn't belong in a 16:9 sheet, it's the only 3:4 in the folder. write the release note for the strip and the preview, in the README's voice — one behaviour, the three places a photo lands, and what it costs",
     27,
   ),
-  // The note as a file: the row paints the file the model wrote, and the tool's
-  // own "Successfully wrote to …" line is never painted.
+
   ran(
     "c-write-release",
     "write",
@@ -217,9 +224,6 @@ export const RELEASE_TURN: TranscriptItem[] = [
   },
 ];
 
-// The decode in flight: it opened a couple of seconds after the prompt, so the
-// status bar's live speed is the rate it has streamed at, and the scene's own
-// clock (clockOf) answers a moment and a half later.
 export const STREAM_TURN: TranscriptItem[] = [
   userTurn("u-stream", "and the same paragraph for the read preview", 33),
   answer("a-stream", PREVIEW_STREAM, {
@@ -235,7 +239,3 @@ export const SESSION_ITEMS: TranscriptItem[] = [
   ...PREVIEW_TURN,
   ...RELEASE_TURN,
 ];
-
-// The photo-strip session is the hero scene: `Chat/session` and the preview
-// pane of `Sessions/list`. Every other scene now writes its own conversation —
-// see the rest of this folder — so no two README screens show one log.

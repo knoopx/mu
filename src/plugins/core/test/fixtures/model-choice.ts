@@ -1,5 +1,11 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, failed, ran, usage, userTurn } from "../turn";
+import type { TranscriptItem } from "../../lib/agent/transcriptState";
+import {
+  answer,
+  failed,
+  ran,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 const MODELS_CONFIG = [
   "{",
