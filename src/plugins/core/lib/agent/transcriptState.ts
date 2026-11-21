@@ -221,7 +221,7 @@ function rewriteAssistant(
   };
 }
 
-function rewriteTool(
+function rewriteCommand(
   state: TranscriptState,
   selected: (item: ToolTranscriptItem) => boolean,
   rewrite: (item: ToolTranscriptItem) => ToolTranscriptItem,
@@ -409,7 +409,7 @@ function openToolCall(
   return { ...state, items };
 }
 
-function startTool(
+function startCommand(
   state: TranscriptState,
   action: ActionOf<"tool_start">,
 ): TranscriptState {
@@ -436,7 +436,7 @@ const toolUpdate = (
   state: TranscriptState,
   action: ActionOf<"tool_update">,
 ): TranscriptState =>
-  rewriteTool(
+  rewriteCommand(
     state,
     (item) =>
       item.toolCallId === action.toolCallId && item.status === "running",
@@ -451,7 +451,7 @@ const toolEnd = (
   state: TranscriptState,
   action: ActionOf<"tool_end">,
 ): TranscriptState =>
-  rewriteTool(
+  rewriteCommand(
     state,
     (item) => item.toolCallId === action.toolCallId,
     (item) => ({
@@ -468,7 +468,7 @@ const toolUsage = (
   state: TranscriptState,
   action: ActionOf<"tool_usage">,
 ): TranscriptState =>
-  rewriteTool(
+  rewriteCommand(
     state,
     (item) => item.toolCallId === action.toolCallId && item.usage === undefined,
     (item) => ({ ...item, usage: action.usage }),
@@ -514,7 +514,7 @@ export function transcriptReducer(
     case "tool_call":
       return openToolCall(state, action);
     case "tool_start":
-      return startTool(state, action);
+      return startCommand(state, action);
     case "tool_update":
       return toolUpdate(state, action);
     case "tool_end":

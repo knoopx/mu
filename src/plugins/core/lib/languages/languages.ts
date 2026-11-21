@@ -7,6 +7,7 @@ export type SourceLanguage =
   | "ini"
   | "java"
   | "javascript"
+  | "nu"
   | "php"
   | "powershell"
   | "python"

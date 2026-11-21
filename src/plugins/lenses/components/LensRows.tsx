@@ -4,7 +4,6 @@ import {
   type AdwaitaTheme,
   type BadgeVariant,
 } from "adwaita-gpuix";
-import { resolve } from "node:path";
 import { memo, useMemo, type JSX } from "react";
 import type { StyleDesc } from "@gpuix/react";
 
@@ -18,7 +17,7 @@ import { GridTable } from "../../core/components/GridTable";
 import { answerPlateOf } from "../../core/lib/agent/toolPlate";
 import { TestRunRows } from "../../core/components/TestRunRows";
 import { ChangeFileRows } from "../../core/components/ChangeFileRows";
-import { useProjectSource } from "../../core/components/ProjectSource";
+import { useProjectTextReader } from "../../core/hooks/useProjectTextReader";
 import { ToolCaptionLine } from "../../core/components/ToolCaptionLine";
 import { ToolRowList } from "../../core/components/ToolDataRows";
 import { PatchDiff } from "../../core/components/PatchDiff";
@@ -288,15 +287,14 @@ export interface LensRowsProps {
 export const LensRows = memo(function LensRows({
   item,
 }: LensRowsProps): JSX.Element | null {
-  const source = useProjectSource();
+  // The lens reads a file through the cache, so mounting this row never opens
+  // one: a file its answer needs is asked for, and the row paints again once it
+  // lands.
+  const projectText = useProjectTextReader();
 
   const call = useMemo(
-    () =>
-      callShapeOf(item, {
-        readFile: (path: string) =>
-          source.readFile(resolve(process.cwd(), path)),
-      }),
-    [item, source],
+    () => callShapeOf(item, { readFile: projectText.read }),
+    [item, projectText],
   );
   const result = useMemo(() => callAnswerOf(call), [call]);
 
@@ -317,11 +315,7 @@ const UnreadLensRow = memo(function UnreadLensRow({
   return (
     <div style={toolPlateStack(t)}>
       <ToolBand tone={plate} style={{ flexShrink: 0 }}>
-        <PrintedOutput
-          text={plainOutputOf(words.text)}
-          mode={mode}
-          failure={item.status === "error"}
-        />
+        <PrintedOutput text={plainOutputOf(words.text)} mode={mode} />
       </ToolBand>
       {words.note === "" ? null : (
         <ToolCaptionLine

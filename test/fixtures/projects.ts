@@ -1,7 +1,6 @@
-import { mock } from "bun:test";
-import { homedir } from "node:os";
 import { basename } from "node:path";
-import * as projectStore from "../../src/plugins/projects/lib/projectStore";
+
+import { FAKE_HOME } from "../disk";
 import type { ProjectFolder } from "../../src/plugins/projects/types";
 
 interface SceneProject {
@@ -15,7 +14,7 @@ interface SceneProject {
 // The panel shortens a path only under the home the running machine has, so the
 // invented folders stand under that home: the row reads `~/work`, and the disk of
 // the machine that runs the test never reaches the screen.
-const HOME = process.env["HOME"] ?? homedir();
+const HOME = FAKE_HOME;
 
 /** A made-up workspace, so a screen never prints the disk of the machine that
  *  runs the test: every folder below is invented. */
@@ -46,9 +45,3 @@ export function sceneProjectFolders(): ProjectFolder[] {
   }));
 }
 
-export function stubProjectFolders(): void {
-  mock.module("../../src/plugins/projects/lib/projectStore", () => ({
-    ...projectStore,
-    scanProjectFolders: sceneProjectFolders,
-  }));
-}

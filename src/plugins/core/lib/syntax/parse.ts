@@ -1,83 +1,103 @@
-import type { Node } from "web-tree-sitter";
-import type { DiffToken, DiffTokenKind } from "adwaita-gpuix";
+import type { DiffToken } from "adwaita-gpuix";
 
 import type { SourceLanguage } from "../languages/languages";
 import { parseWithinBudget, parserFor } from "../languages/runtime";
-import { leafKindOf, strongKindOf } from "./kinds";
+import { linesOf, paintCodes } from "./paint";
+import type { PaintAnswer, PaintAsk } from "./paintThread";
 
-const MAX_DOC_CHARS = 24_000;
-
-const MAX_NODES = 30_000;
+export const MAX_DOC_CHARS = 24_000;
 
 const CACHE_LIMIT = 160;
 
 const cache = new Map<string, DiffToken[][]>();
 
-function calledAfter(text: string, at: number): boolean {
-  const rest = text.slice(at, at + 8).trimStart();
-  return rest.startsWith("(") || rest.startsWith("(<");
+// The painter stands on a thread of its own. Reading a document is wasm work over
+// every character of it, and a log of source rows asks for that work again whenever
+// a row arrives: on the page's thread that is a window that will not answer, which
+// is the whole cost of a long conversation.
+let painter: Worker | null = null;
+let painterMissing = false;
+
+let nextAsking = 1;
+const asking = new Map<number, (codes: Uint8Array | null) => void>();
+
+function settle(id: number, codes: Uint8Array | null): void {
+  const waiting = asking.get(id);
+  if (waiting === undefined) return;
+  asking.delete(id);
+  waiting(codes);
 }
 
-function kindsOf(text: string, root: Node): (DiffTokenKind | null)[] {
-  const kinds: (DiffTokenKind | null)[] = new Array<DiffTokenKind | null>(
-    text.length,
-  ).fill(null);
-  let visited = 0;
-
-  const paint = (from: number, to: number, kind: DiffTokenKind): void => {
-    for (let i = from; i < to && i < text.length; i++)
-      if (kinds[i] === null) kinds[i] = kind;
-  };
-
-  const visit = (node: Node): void => {
-    if (visited++ > MAX_NODES) return;
-
-    const strong = strongKindOf(node.type);
-    if (strong !== null) {
-      paint(node.startIndex, node.endIndex, strong);
-      return;
-    }
-
-    if (node.childCount === 0) {
-      const from = node.startIndex;
-      const to = node.endIndex;
-      if (to <= from) return;
-      const kind = leafKindOf(
-        node.type,
-        text.slice(from, to),
-        calledAfter(text, to),
-      );
-      if (kind !== "plain") paint(from, to, kind);
-      return;
-    }
-
-    for (const child of node.children) visit(child);
-  };
-
-  visit(root);
-  return kinds;
+function giveUpPainter(): void {
+  const held = painter;
+  painterMissing = true;
+  painter = null;
+  for (const [id] of asking) settle(id, null);
+  held?.terminate();
 }
 
-function linesOf(text: string, kinds: (DiffTokenKind | null)[]): DiffToken[][] {
-  const out: DiffToken[][] = [];
-  let start = 0;
+function painterOf(): Worker | null {
+  if (painterMissing) return null;
+  if (painter !== null) return painter;
 
-  for (;;) {
-    const end = text.indexOf("\n", start);
-    const stop = end < 0 ? text.length : end;
-    const runs: DiffToken[] = [];
-    let i = start;
-    while (i < stop) {
-      const kind = kinds[i] ?? "plain";
-      let j = i + 1;
-      while (j < stop && (kinds[j] ?? "plain") === kind) j++;
-      runs.push({ text: text.slice(i, j), kind });
-      i = j;
-    }
-    out.push(runs);
-    if (end < 0) return out;
-    start = end + 1;
+  try {
+    const next = new Worker(new URL("./highlightWorker.ts", import.meta.url));
+    next.onmessage = (event: MessageEvent<PaintAnswer>): void => {
+      const answer = event.data;
+      settle(answer.id, answer.codes ?? null);
+    };
+    next.onerror = (): void => giveUpPainter();
+
+    // The painter holds a thread, and a thread holds the process: standing on its
+    // own it would keep a window that was told to close alive.
+    (next as unknown as { unref?: () => void }).unref?.();
+    painter = next;
+  } catch {
+    // A thread cannot be opened here at all. The figures are then read the old
+    // way, on this thread, and the page pays for it rather than losing its colour.
+    painterMissing = true;
+    painter = null;
   }
+
+  return painter;
+}
+
+/**
+ * The kinds of one document, or null when its language has no grammar.
+ *
+ * `undefined` answers that there is no painter to ask, which is the one case the
+ * reading is done here instead.
+ */
+async function codesOf(
+  text: string,
+  language: SourceLanguage,
+): Promise<Uint8Array | null | undefined> {
+  const held = painterOf();
+  if (held === null) return undefined;
+
+  const id = nextAsking++;
+  const ask: PaintAsk = { id, language, text };
+
+  return new Promise((done) => {
+    asking.set(id, done);
+    held.postMessage(ask);
+  });
+}
+
+async function codesHere(
+  text: string,
+  language: SourceLanguage,
+): Promise<Uint8Array | null> {
+  const parser = await parserFor(language);
+  if (parser === null) return null;
+
+  const parsed = parseWithinBudget(parser, text);
+  const tree = parsed.tree;
+  if (tree === null) return null;
+
+  const codes = paintCodes(text, tree.rootNode);
+  tree.delete();
+  return codes;
 }
 
 export async function highlightLines(
@@ -90,16 +110,11 @@ export async function highlightLines(
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
 
-  const parser = await parserFor(language);
-  if (parser === null) return null;
+  const asked = await codesOf(text, language);
+  const codes = asked === undefined ? await codesHere(text, language) : asked;
+  if (codes === null) return null;
 
-  const parsed = parseWithinBudget(parser, text);
-  const tree = parsed.tree;
-  if (tree === null) return null;
-
-  const lines = linesOf(text, kindsOf(text, tree.rootNode));
-  tree.delete();
-
+  const lines = linesOf(text, codes);
   if (cache.size >= CACHE_LIMIT) cache.clear();
   cache.set(key, lines);
   return lines;

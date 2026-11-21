@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { SHORT_GRAPH_ID, VCS_OPLOG_TOOL } from "../constants";
 import { failedResult, noRepoResult, type VcsBlank } from "../lib/answer";
 import { limitParam, offsetParam, oldestFirstParam } from "../lib/params";
@@ -13,7 +13,6 @@ import {
   toolResult,
 } from "../../core/lib/agent/toolText";
 import type { VcsOplogDetails, VcsOplogParams } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   limit: limitParam("operations"),
@@ -67,9 +66,8 @@ async function executeVcsOplog(
   });
 }
 
-export const vcsOplogTool: PluginTool<typeof Parameters, VcsOplogDetails> = {
+export const vcsOplogCommand: Command<typeof Parameters, VcsOplogDetails> = {
   name: VCS_OPLOG_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "changeHistory",
   label: "VCS operation log",
   description:

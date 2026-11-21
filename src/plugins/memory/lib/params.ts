@@ -111,7 +111,7 @@ export const kindParam = (note: string) =>
 export const kindsParam = Type.Optional(
   Type.Array(Type.String({ maxLength: 20 }), {
     maxItems: MEMORY_KINDS.length,
-    description: `Cut the answer to these kinds: ${KIND_WORDS}. ["skill"] is every page of instructions, shipped or kept.`,
+    description: `Cut the answer to these kinds: ${KIND_WORDS}. ["skill"] is every page of instructions, built-in or kept.`,
   }),
 );
 

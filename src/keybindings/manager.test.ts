@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { APP_KEYBINDINGS, altBoundChords } from "./definitions";
 import { getKeybindings } from "./manager";

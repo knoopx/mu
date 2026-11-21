@@ -10,7 +10,7 @@ export default {
   name: "wordcount",
 
   setup(app) {
-    app.tools.register({
+    app.commands.register({
       name: "word-count",
 
       icon: "text",

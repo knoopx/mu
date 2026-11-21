@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { lexicalShapeOf } from "../lib/lenses/command";
 import { sourceLens } from "./source";
@@ -13,7 +13,7 @@ const input = (command: string, text: string): LensInput => ({
 });
 
 const TS = [
-  'import { describe, expect, test } from "bun:test";',
+  'import { describe, expect, test } from "vitest";',
   "",
   "const open = () => screen(scene);",
   "",

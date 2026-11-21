@@ -7,7 +7,7 @@ import {
   DEFAULT_TRACE_DEPTH,
   MAX_TRACE_DEPTH,
 } from "../constants";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { fallowTrace } from "../lib/fallow";
 import {
   blocks,
@@ -22,7 +22,6 @@ import type {
   CodeSymbolReferencesDetails,
   CodeSymbolReferencesParams,
 } from "../types";
-import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   symbol: Type.String({
@@ -153,12 +152,11 @@ async function executeCodeSymbolReferences(
   );
 }
 
-export const codeSymbolReferencesTool: PluginTool<
+export const codeSymbolReferencesCommand: Command<
   typeof Parameters,
   CodeSymbolReferencesDetails
 > = {
   name: CODE_SYMBOL_REFERENCES_TOOL,
-  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "accountTree",
   label: "Symbol references",
   description:

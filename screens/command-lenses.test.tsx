@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { TALL, frame, screenTest, window } from "./rig";
 import { COMMAND_LENSES_ITEMS } from "../src/plugins/lenses/test/fixtures/command-lenses";
 import { answer } from "../test/fixtures/turn";

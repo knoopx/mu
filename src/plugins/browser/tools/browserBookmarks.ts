@@ -1,10 +1,9 @@
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   BROWSER_BOOKMARKS_TOOL,
-  BROWSER_TOOLSET,
   DEFAULT_PLACES_LIMIT,
   MAX_PLACES_LIMIT,
 } from "../constants";
@@ -52,12 +51,11 @@ const Parameters = Type.Object({
   ),
 });
 
-export const browserBookmarksTool: PluginTool<
+export const browserBookmarksCommand: Command<
   typeof Parameters,
   BrowserFigure
 > = {
   name: BROWSER_BOOKMARKS_TOOL,
-  toolsets: [BROWSER_TOOLSET],
   icon: "bookmark",
   label: "Search bookmarks",
   description:

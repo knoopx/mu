@@ -3,7 +3,7 @@ import { statSync } from "node:fs";
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -34,7 +34,6 @@ import type {
   SymbolsOutlineParams,
   SymbolsStatus,
 } from "../types";
-import { SYMBOLS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: pathParam(""),
@@ -171,12 +170,11 @@ async function execute(
   );
 }
 
-export const symbolsOutlineTool: PluginTool<
+export const symbolsOutlineCommand: Command<
   typeof Parameters,
   SymbolsOutlineDetails
 > = {
   name: SYMBOLS_OUTLINE_TOOL,
-  toolsets: [SYMBOLS_TOOLSET],
   icon: OUTLINE_MARK,
   label: "Symbol outline",
   description:

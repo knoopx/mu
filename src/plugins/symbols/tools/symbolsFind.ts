@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -24,7 +24,6 @@ import type {
   SymbolsFindParams,
   SymbolsStatus,
 } from "../types";
-import { SYMBOLS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   name: nameParam(),
@@ -144,12 +143,11 @@ async function execute(
   );
 }
 
-export const symbolsFindTool: PluginTool<
+export const symbolsFindCommand: Command<
   typeof Parameters,
   SymbolsFindDetails
 > = {
   name: SYMBOLS_FIND_TOOL,
-  toolsets: [SYMBOLS_TOOLSET],
   icon: FIND_MARK,
   label: "Find a symbol",
   description:

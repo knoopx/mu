@@ -1,5 +1,5 @@
 import { NEIGHBOURS_SHOWN, TRAIL_ROWS } from "../constants";
-import { buildOf, isBuildPage, refusalOf } from "./build";
+import { builtinOf, isBuiltinPage, refusalOf } from "./builtin";
 import { kindLabel, slugOf } from "./kinds";
 import { linkTargetsOf, type MemoryNeighbour } from "./graph";
 import { counted, countedAs, partsLine } from "../../core/lib/agent/toolText";
@@ -24,7 +24,7 @@ export function recordTextOf(
 ): string {
   const lines = [
     `${concept.name} ${
-      isBuildPage(concept) ? "(this build ships it)" : `v${String(concept.version)}`
+      isBuiltinPage(concept) ? "(built-in)" : `v${String(concept.version)}`
     } [${concept.scope}/${concept.kind}]`,
     `  ${concept.summary}`,
     `  importance=${String(concept.importance)}${
@@ -98,8 +98,8 @@ export function getAnswerOf(
   concept: Concept,
   versions: readonly MemoryVersion[],
 ): string {
-  if (isBuildPage(concept))
-    return [recordTextOf(concept, versions), "", refusalOf(concept.name, buildOf(concept))].join(
+  if (isBuiltinPage(concept))
+    return [recordTextOf(concept, versions), "", refusalOf(concept.name, builtinOf(concept))].join(
       "\n",
     );
   return [

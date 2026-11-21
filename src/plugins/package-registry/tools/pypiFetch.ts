@@ -1,7 +1,7 @@
 import { readPypiPackage } from "../lib/pypi/detail";
-import { fetchToolOf } from "../lib/registry/fetchTool";
+import { fetchToolOf } from "../lib/registry/fetchCommand";
 
-export const pypiFetchTool = fetchToolOf(
+export const pypiFetchCommand = fetchToolOf(
   "pypi",
   {
     tool: "pypi-fetch",

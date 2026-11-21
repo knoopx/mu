@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { detailOf } from "./detail";
 import { MAX_DEPENDENCY_ROWS, MAX_README_CHARS } from "../../constants";

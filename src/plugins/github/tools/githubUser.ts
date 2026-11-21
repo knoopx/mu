@@ -1,14 +1,13 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { GITHUB_TOOL_LABELS, GITHUB_USER_TOOL } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { GITHUB_COMMAND_LABELS, GITHUB_USER_TOOL } from "../constants";
 import { readUser } from "../lib/api/read/user";
 import { loginParam, refreshParam } from "../lib/params";
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubUserParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
-import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   login: loginParam(),
@@ -22,11 +21,10 @@ async function executeGithubUser(
   return runRead(readUser, { ...params, signal });
 }
 
-export const githubUserTool: PluginTool<typeof Parameters, GithubCall> = {
+export const githubUserCommand: Command<typeof Parameters, GithubCall> = {
   name: GITHUB_USER_TOOL,
-  toolsets: [GITHUB_TOOLSET],
   icon: "accountCircleOutline",
-  label: GITHUB_TOOL_LABELS[GITHUB_USER_TOOL],
+  label: GITHUB_COMMAND_LABELS[GITHUB_USER_TOOL],
   description:
     "Reads a GitHub profile: name, bio, whether it is a user or an organisation, company, " +
     "location, how many repositories and gists they publish, followers and following, and when " +

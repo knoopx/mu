@@ -1,18 +1,17 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
 import {
   DEFAULT_ROW_LIMIT,
   DUCKDB_LABEL,
-  DUCKDB_TOOL,
+  DUCKDB_COMMAND,
   MAX_ROW_LIMIT,
   MAX_SQL_CHARS,
 } from "../constants";
 import { queryAnswerOf } from "../lib/answer";
 import { runQuery } from "../lib/query";
 import type { QueryFigure } from "../types";
-import { DATA_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   sql: Type.String({
@@ -35,9 +34,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const duckdbTool: PluginTool<typeof Parameters, QueryFigure> = {
-  name: DUCKDB_TOOL,
-  toolsets: [DATA_TOOLSET],
+export const duckdbCommand: Command<typeof Parameters, QueryFigure> = {
+  name: DUCKDB_COMMAND,
   icon: "database",
   label: DUCKDB_LABEL,
   description:

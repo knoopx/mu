@@ -7,6 +7,7 @@ import { RevisionPane } from "../../core/components/composer/revisions";
 import { revisionBarOf } from "../../core/lib/composer/revisions";
 import { mutedText } from "../../core/lib/ui/theme";
 import { CHANGE_ICON, TEXT_ICON } from "../constants";
+import { builtinLineOf } from "../lib/builtin";
 import { snapshotTextOf, type RecordChange } from "../lib/diff";
 import type { RevisionRow } from "../lib/revisions";
 import type { MemorySnapshot } from "../types";
@@ -36,6 +37,9 @@ export interface MemoryRecordPaneProps {
   priorMissing: boolean;
 
   emptyText: string;
+
+  /** Which plugin's code holds the built-in page; "" when the record is stored. */
+  builtin: string;
 
   onSelect(version: number): void;
 
@@ -72,12 +76,17 @@ const pageWords = (props: MemoryRecordPaneProps): string =>
     : "this record says nothing";
 
 export function MemoryRecordPane(props: MemoryRecordPaneProps): JSX.Element {
+  // A built-in page has no version list, no bar counting versions and no
+  // change to switch to: it has one text, the one the plugin's code keeps.
+  const stored = props.builtin === "";
+
   return (
     <RevisionPane
       rows={props.rows}
       at={props.at}
       focused={props.focused}
-      emptyText={props.emptyText}
+      lists={stored}
+      emptyText={stored ? props.emptyText : undefined}
       bar={revisionBarOf({
         chosen: props.chosen,
         total: props.total,
@@ -85,11 +94,15 @@ export function MemoryRecordPane(props: MemoryRecordPaneProps): JSX.Element {
         standing: props.chosen === props.live,
         suffix: movedOf(props),
       })}
-      barEnd={viewSwitch(props)}
+      barEnd={stored ? viewSwitch(props) : undefined}
       onSelect={props.onSelect}
       page={
         props.view === "words" ? (
-          <PageOfWords snapshot={props.snapshot} emptyText={pageWords(props)} />
+          <PageOfWords
+            snapshot={props.snapshot}
+            builtin={props.builtin}
+            emptyText={pageWords(props)}
+          />
         ) : (
           <PageOfChange
             change={props.change}
@@ -104,9 +117,11 @@ export function MemoryRecordPane(props: MemoryRecordPaneProps): JSX.Element {
 
 function PageOfWords({
   snapshot,
+  builtin,
   emptyText,
 }: {
   snapshot: MemorySnapshot | null;
+  builtin: string;
   emptyText: string;
 }): JSX.Element {
   const t = useAdwaita();
@@ -118,11 +133,18 @@ function PageOfWords({
     );
 
   return (
-    <Markdown
-      source={snapshotTextOf(snapshot)}
-      scale="band"
-      style={{ padding: 0, width: "100%" }}
-    />
+    <>
+      {builtin === "" ? null : (
+        <T size="caption" color={mutedText(t)} style={{ flexShrink: 0 }}>
+          {builtinLineOf(builtin)}
+        </T>
+      )}
+      <Markdown
+        source={snapshotTextOf(snapshot)}
+        scale="band"
+        style={{ padding: 0, width: "100%" }}
+      />
+    </>
   );
 }
 

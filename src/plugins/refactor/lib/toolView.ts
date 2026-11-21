@@ -13,9 +13,9 @@ import type {
 } from "../../core/lib/ui/toolRowPaint";
 import {
   DROP_IMPORTS_TOOL,
-  EXTRACT_TOOL,
+  EXTRACT_COMMAND,
   FIX_IMPORTS_TOOL,
-  RENAME_TOOL,
+  RENAME_COMMAND,
 } from "../constants";
 import type { RefactorFileRow, RefactorNoteRow } from "../types";
 
@@ -125,10 +125,10 @@ function scopeLineOf(
   args: Args,
   figure: Record<string, unknown>,
 ): string {
-  if (tool === RENAME_TOOL)
+  if (tool === RENAME_COMMAND)
     return `${detailText(figure["name"], detailText(args["name"]))} → ${detailText(figure["to"], detailText(args["to"]))}`;
 
-  if (tool === EXTRACT_TOOL)
+  if (tool === EXTRACT_COMMAND)
     return `${detailText(figure["name"], detailText(args["name"]))} → ${detailText(figure["into"])}`;
 
   const scope = detailText(figure["scope"]);
@@ -150,7 +150,7 @@ export function refactorChipsOf(
     value: String(view.files),
   });
 
-  if (view.tool === RENAME_TOOL)
+  if (view.tool === RENAME_COMMAND)
     cells.push({ label: "spellings", value: String(view.sites) });
   if (view.tool === DROP_IMPORTS_TOOL)
     cells.push({ label: "names", value: String(view.sites) });

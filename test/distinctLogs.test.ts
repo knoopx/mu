@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { logIdentity, type StagedLog } from "./stagedLogs";
 
 import { AGENT_JOB_ITEMS } from "../src/plugins/core/test/fixtures/agent-jobs";

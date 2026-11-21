@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "vitest";
 
 import { detailOf, readModel, variantLabelOf } from "./detail";
 import type { BytesReply } from "../../core/lib/net/bytes";

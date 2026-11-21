@@ -1,10 +1,10 @@
 import { toolReaderOf } from "../../core/components/ToolReaderRows";
 import {
   DROP_IMPORTS_TOOL,
-  EXTRACT_TOOL,
+  EXTRACT_COMMAND,
   FIX_IMPORTS_TOOL,
-  REFACTOR_TOOL_NAMES,
-  RENAME_TOOL,
+  REFACTOR_COMMAND_NAMES,
+  RENAME_COMMAND,
 } from "../constants";
 import {
   refactorChipsOf,
@@ -14,19 +14,19 @@ import {
   type RefactorToolView,
 } from "../lib/toolView";
 
-export const isRefactorTool = (name: string): boolean =>
-  REFACTOR_TOOL_NAMES.includes(name.toLowerCase());
+export const isRefactorCommand = (name: string): boolean =>
+  REFACTOR_COMMAND_NAMES.includes(name.toLowerCase());
 
 const RUNNING: Readonly<Record<string, string>> = {
-  [RENAME_TOOL]: "reading the project for the name",
-  [EXTRACT_TOOL]: "reading the definition and the imports that reach it",
+  [RENAME_COMMAND]: "reading the project for the name",
+  [EXTRACT_COMMAND]: "reading the definition and the imports that reach it",
   [DROP_IMPORTS_TOOL]: "reading what each file brings in",
   [FIX_IMPORTS_TOOL]: "reading where each import path leads",
 };
 
 const EMPTY: Readonly<Record<string, string>> = {
-  [RENAME_TOOL]: "every spelling was held back",
-  [EXTRACT_TOOL]: "nothing to move",
+  [RENAME_COMMAND]: "every spelling was held back",
+  [EXTRACT_COMMAND]: "nothing to move",
   [DROP_IMPORTS_TOOL]: "every import is used",
   [FIX_IMPORTS_TOOL]: "every path leads somewhere",
 };

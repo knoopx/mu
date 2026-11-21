@@ -321,13 +321,18 @@ function reviewView(
     ["groups", detailNumber(details.groups)],
     ["in graph", detailNumber(details.entities_in_graph)],
   );
+
   v.headline =
     rows.length === 0
       ? ""
       : partsLine(
-          `${counted(detailNumber(details.entities_changed), "entity")} changed`,
+          `${counted(
+            detailNumber(details.entities_changed),
+            "entity",
+          )} changed`,
           ...risks.map((risk) => `${String(risk.count)} ${risk.kind}`),
         );
+
   v.sections = sectionOf(
     "",
     rows.map((row) =>
@@ -345,6 +350,7 @@ function reviewView(
       ),
     ),
   );
+
   v.note = noteFor(v.status, details, `no entities changed in ${target}`);
   return v;
 }

@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { limitOf, limitParam } from "../../core/lib/agent/searchParams";
 import { toolResult } from "../../core/lib/agent/toolText";
 import {
@@ -8,14 +8,9 @@ import {
   GRAPH_EDGE_ROWS,
   MAX_RESULT_LIMIT,
   MEMORY_GRAPH_TOOL,
-  MEMORY_TOOLSET,
 } from "../constants";
 import { storeGraphTextOf, tiesTextOf } from "../lib/answer";
-import {
-  danglingNamesOf,
-  neighboursOf,
-  resolvedLinksOf,
-} from "../lib/graph";
+import { danglingNamesOf, neighboursOf, resolvedLinksOf } from "../lib/graph";
 import { nameParam } from "../lib/params";
 import { memoryStore } from "../lib/store";
 import type { MemoryEdge, MemoryFigure } from "../types";
@@ -34,9 +29,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const memoryGraphTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memoryGraphCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_GRAPH_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "hub",
   label: "Follow a record's ties",
   description:
@@ -85,14 +79,12 @@ export const memoryGraphTool: PluginTool<typeof Parameters, MemoryFigure> = {
       }
 
       const neighbours = neighboursOf(concept.name, concepts);
-      const edges: MemoryEdge[] = neighbours
-        .slice(0, limit)
-        .map((tie) => ({
-          from: tie.direction === "out" ? concept.name : tie.name,
-          to: tie.direction === "out" ? tie.name : concept.name,
-          rel: tie.rel,
-          dangling: !tie.resolved,
-        }));
+      const edges: MemoryEdge[] = neighbours.slice(0, limit).map((tie) => ({
+        from: tie.direction === "out" ? concept.name : tie.name,
+        to: tie.direction === "out" ? tie.name : concept.name,
+        rel: tie.rel,
+        dangling: !tie.resolved,
+      }));
 
       const figure: MemoryFigure = {
         status: neighbours.length === 0 ? "empty" : "ok",

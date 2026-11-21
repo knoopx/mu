@@ -1,7 +1,7 @@
 import type { ToolTranscriptItem } from "../agent/transcriptState";
 import { NO_PREVIEW } from "../plugin/manifest";
 
-export const CODEMODE_TOOL = "codemode";
+export const CODEMODE_COMMAND = "codemode";
 
 export const MAX_SCRIPT_LINES = 12;
 

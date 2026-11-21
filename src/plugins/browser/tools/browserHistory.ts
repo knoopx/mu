@@ -1,10 +1,9 @@
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   BROWSER_HISTORY_TOOL,
-  BROWSER_TOOLSET,
   DEFAULT_PLACES_LIMIT,
   MAX_PLACES_LIMIT,
 } from "../constants";
@@ -43,10 +42,9 @@ const Parameters = Type.Object({
   ),
 });
 
-export const browserHistoryTool: PluginTool<typeof Parameters, BrowserFigure> =
+export const browserHistoryCommand: Command<typeof Parameters, BrowserFigure> =
   {
     name: BROWSER_HISTORY_TOOL,
-    toolsets: [BROWSER_TOOLSET],
     icon: "history",
     label: "Search browsing history",
     description:

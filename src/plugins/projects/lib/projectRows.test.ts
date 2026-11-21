@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { PROJECT_ROWS_CAP } from "../constants";
 import type { ProjectFolder } from "../types";
 import {

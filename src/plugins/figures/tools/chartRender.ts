@@ -1,9 +1,9 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
-import { CHART_RENDER_TOOL, CHART_TOOL_LABEL, MAX_SERIES } from "../constants";
+import { CHART_RENDER_TOOL, CHART_COMMAND_LABEL, MAX_SERIES } from "../constants";
 import {
   chartAnswerOf,
   chartEmptyAnswer,
@@ -13,7 +13,6 @@ import { chartPlotOf } from "../lib/plot";
 
 import { PLOT_KINDS, PLOT_TONES } from "../types";
 import type { ChartFigure } from "../types";
-import { FIGURES_TOOLSET } from "../constants";
 
 const CellSchema = Type.Union([
   Type.Number({ description: "a value" }),
@@ -122,14 +121,13 @@ function answerOf(figure: ChartFigure): string {
   return chartAnswerOf(figure);
 }
 
-export const chartRenderTool: PluginTool<
+export const chartRenderCommand: Command<
   typeof RenderParametersSchema,
   ChartFigure
 > = {
   name: CHART_RENDER_TOOL,
-  toolsets: [FIGURES_TOOLSET],
   icon: "barChart",
-  label: CHART_TOOL_LABEL,
+  label: CHART_COMMAND_LABEL,
   description:
     "Plots numbers as a chart in the log and on the Figures pane: bars across a category axis, or a line with markers and an " +
     "optional fill, with one or several series. The human sees the picture, and the pane's bar carries its reading — the kind, " +

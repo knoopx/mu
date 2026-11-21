@@ -1,4 +1,4 @@
-import { stubSourceTree } from "./filetree";
+import { holdSourceTree } from "./filetree";
 import { PROJECT_TREE } from "./projecttree";
 
 /**
@@ -9,4 +9,4 @@ import { PROJECT_TREE } from "./projecttree";
  * own modules are loaded: this file is imported first by the screens test, and
  * the tree it stages is the one every panel in those pictures reads.
  */
-stubSourceTree(PROJECT_TREE, process.cwd());
+holdSourceTree(PROJECT_TREE, process.cwd());

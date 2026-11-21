@@ -1,8 +1,8 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
-import { MEMORY_GET_TOOL, MEMORY_TOOLSET, TRAIL_ROWS } from "../constants";
+import { MEMORY_GET_TOOL, TRAIL_ROWS } from "../constants";
 import { getAnswerOf } from "../lib/answer";
 import { nameParam, readScopeParam, scopeOfRead } from "../lib/params";
 import { memoryStore } from "../lib/store";
@@ -17,9 +17,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const memoryGetTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memoryGetCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_GET_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "description",
   label: "Read a memory",
   description:

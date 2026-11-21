@@ -8,11 +8,11 @@ import type {
 const byRank = <T extends { rank: number }>(list: readonly T[]): T[] =>
   [...list].sort((a, b) => a.rank - b.rank);
 
-const namesATool = (rule: CallRule): boolean =>
+const namesACommand = (rule: CallRule): boolean =>
   !rule.tools.includes("*") || rule.tools.length > 1;
 
 const namedFirst = (a: RegisteredRule, b: RegisteredRule): number =>
-  Number(namesATool(b.rule)) - Number(namesATool(a.rule)) || a.rank - b.rank;
+  Number(namesACommand(b.rule)) - Number(namesACommand(a.rule)) || a.rank - b.rank;
 
 interface Tables {
   lenses: readonly Lens[];
@@ -42,7 +42,7 @@ export const ruleTable = (): readonly CallRule[] => tables().rules;
 export const ruleCovers = (rule: CallRule, tool: string): boolean =>
   rule.tools.includes("*") || rule.tools.includes(tool.toLowerCase());
 
-export function coveredTool(name: string): boolean {
+export function coveredCommand(name: string): boolean {
   const tool = name.toLowerCase();
   return ruleTable().some((rule) => ruleCovers(rule, tool));
 }

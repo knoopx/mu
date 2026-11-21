@@ -1,12 +1,8 @@
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import {
-  BRUVTAB_TIMEOUT_MS,
-  BROWSER_CLOSE_TOOL,
-  BROWSER_TOOLSET,
-} from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { BRUVTAB_TIMEOUT_MS, BROWSER_CLOSE_TOOL } from "../constants";
 import { answerOf } from "../lib/answer";
 import {
   closeSelection,
@@ -36,9 +32,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const browserCloseTool: PluginTool<typeof Parameters, BrowserFigure> = {
+export const browserCloseCommand: Command<typeof Parameters, BrowserFigure> = {
   name: BROWSER_CLOSE_TOOL,
-  toolsets: [BROWSER_TOOLSET],
   icon: "close",
   label: "Close browser tabs",
   description:

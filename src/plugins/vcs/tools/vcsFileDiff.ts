@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { VCS_FILE_DIFF_TOOL } from "../constants";
 import {
   failedResult,
@@ -12,7 +12,6 @@ import {
 import { jjRoot, parentRev, resolveIds, runDiff } from "../lib/ops";
 import { blocks, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsFileDiffDetails, VcsFileDiffParams } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.String({
@@ -88,12 +87,11 @@ async function executeVcsFileDiff(
   });
 }
 
-export const vcsFileDiffTool: PluginTool<
+export const vcsFileDiffCommand: Command<
   typeof Parameters,
   VcsFileDiffDetails
 > = {
   name: VCS_FILE_DIFF_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "difference",
   label: "VCS diff",
   description:

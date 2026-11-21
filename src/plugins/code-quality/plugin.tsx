@@ -1,14 +1,14 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
 import { CODE_QUALITY_IDENTITY } from "./identity";
 import { diagnosticsLens } from "./lenses/diagnostics";
-import { codeComplexityTool } from "./tools/codeComplexity";
-import { codeDeadCodeTool } from "./tools/codeDeadCode";
-import { codeDuplicatesTool } from "./tools/codeDuplicates";
-import { codeReviewTool } from "./tools/codeReview";
-import { codeSymbolInspectTool } from "./tools/codeSymbolInspect";
-import { codeSymbolReferencesTool } from "./tools/codeSymbolReferences";
+import { codeComplexityCommand } from "./tools/codeComplexity";
+import { codeDeadCodeCommand } from "./tools/codeDeadCode";
+import { codeDuplicatesCommand } from "./tools/codeDuplicates";
+import { codeReviewCommand } from "./tools/codeReview";
+import { codeSymbolInspectCommand } from "./tools/codeSymbolInspect";
+import { codeSymbolReferencesCommand } from "./tools/codeSymbolReferences";
 import {
-  isCodeQualityTool,
+  isCodeQualityCommand,
   QualityToolRows,
   qualityChipsOf,
   qualityToolPreviewOf,
@@ -20,18 +20,18 @@ export const codeQualityPlugin = definePlugin(
   (app) => {
     app.lenses.register(diagnosticsLens);
 
-    app.tools.register(
-      codeComplexityTool,
-      codeDeadCodeTool,
-      codeDuplicatesTool,
-      codeReviewTool,
-      codeSymbolInspectTool,
-      codeSymbolReferencesTool,
+    app.commands.register(
+      codeComplexityCommand,
+      codeDeadCodeCommand,
+      codeDuplicatesCommand,
+      codeReviewCommand,
+      codeSymbolInspectCommand,
+      codeSymbolReferencesCommand,
     );
 
     app.log.rows({
       key: "code-quality",
-      owns: isCodeQualityTool,
+      owns: isCodeQualityCommand,
       body: (item) => <QualityToolRows item={item} />,
       preview: qualityToolPreviewOf,
       chips: qualityChipsOf,

@@ -1,5 +1,5 @@
 import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
-import { DUCKDB_TOOL } from "../../constants";
+import { DUCKDB_COMMAND } from "../../constants";
 import { queryAnswerOf } from "../../lib/answer";
 import type { QueryFigure } from "../../types";
 import {
@@ -157,7 +157,7 @@ export const SQL_LAB_ITEMS: TranscriptItem[] = [
 
   ran(
     "c-sql-csv",
-    DUCKDB_TOOL,
+    DUCKDB_COMMAND,
     { sql: CSV_SQL },
     queryAnswerOf(SALES_CSV),
     6_000,
@@ -165,7 +165,7 @@ export const SQL_LAB_ITEMS: TranscriptItem[] = [
   ),
   ran(
     "c-sql-count",
-    DUCKDB_TOOL,
+    DUCKDB_COMMAND,
     { sql: COUNT_SQL },
     queryAnswerOf(SALES_COUNT),
     13_000,
@@ -173,7 +173,7 @@ export const SQL_LAB_ITEMS: TranscriptItem[] = [
   ),
   ran(
     "c-sql-stores",
-    DUCKDB_TOOL,
+    DUCKDB_COMMAND,
     { sql: STORE_SQL },
     queryAnswerOf(SALES_STORES),
     21_000,
@@ -182,7 +182,7 @@ export const SQL_LAB_ITEMS: TranscriptItem[] = [
 
   ran(
     "c-sql-typo",
-    DUCKDB_TOOL,
+    DUCKDB_COMMAND,
     { sql: TYPO_SQL },
     queryAnswerOf(SALES_TYPO),
     27_000,
@@ -190,7 +190,7 @@ export const SQL_LAB_ITEMS: TranscriptItem[] = [
   ),
   ran(
     "c-sql-view",
-    DUCKDB_TOOL,
+    DUCKDB_COMMAND,
     { sql: VIEW_SQL },
     queryAnswerOf(LAST_QUARTER_VIEW),
     34_000,
@@ -199,7 +199,7 @@ export const SQL_LAB_ITEMS: TranscriptItem[] = [
 
   ran(
     "c-sql-catalog",
-    DUCKDB_TOOL,
+    DUCKDB_COMMAND,
     { sql: CATALOG_SQL },
     queryAnswerOf(SESSION_CATALOG),
     39_000,

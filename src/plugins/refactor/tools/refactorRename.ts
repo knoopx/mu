@@ -1,9 +1,9 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { missing, toolResult } from "../../core/lib/agent/toolText";
-import { RENAME_MARK, RENAME_TOOL, REFACTOR_TOOLSET } from "../constants";
+import { RENAME_MARK, RENAME_COMMAND } from "../constants";
 import { renameAnswerOf } from "../lib/answer";
 import { blankFigures, figuresOf, refusedOf } from "../lib/figures";
 import {
@@ -99,10 +99,9 @@ async function execute(
   return toolResult(renameAnswerOf(figure), figure);
 }
 
-export const refactorRenameTool: PluginTool<typeof Parameters, RenameDetails> =
+export const refactorRenameCommand: Command<typeof Parameters, RenameDetails> =
   {
-    name: RENAME_TOOL,
-    toolsets: [REFACTOR_TOOLSET],
+    name: RENAME_COMMAND,
     icon: RENAME_MARK,
     label: "Rename a name",
     description:

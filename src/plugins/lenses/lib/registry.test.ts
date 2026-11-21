@@ -1,9 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { callAnswerOf, callPreviewOf, callRuleFor } from "./engine";
 import { callPhaseOf } from "../../core/lib/lenses/call";
 import { EMPTY_SHAPE, lexicalShapeOf } from "../../core/lib/lenses/command";
-import { coveredTool, lensTable, ruleCovers, ruleTable } from "./registry";
+import { coveredCommand, lensTable, ruleCovers, ruleTable } from "./registry";
 import type { CallShape } from "../../core/lib/lenses/types";
 
 const call = (over: Partial<CallShape>): CallShape => {
@@ -58,9 +58,9 @@ describe("the gate", () => {
         "vcs-log",
         "github-pr",
         "apply_patch",
-      ].every(coveredTool),
+      ].every(coveredCommand),
     ).toBe(true);
-    expect(coveredTool("BASH")).toBe(true);
+    expect(coveredCommand("BASH")).toBe(true);
   });
 
   test("a rule is never offered a call whose tool it did not name", () => {

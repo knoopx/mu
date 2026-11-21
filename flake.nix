@@ -125,10 +125,14 @@
           url = "https://registry.npmjs.org/@iconify-json/material-symbols/-/material-symbols-1.2.98.tgz";
           hash = "sha256-FC1Qvyjn24U2J5W+M168KdrGEdc8QE/B5vxcwZjis9A=";
         };
-        
-        
-        
-        
+        # tree-sitter-nushell, the grammar src/plugins/nu imports with
+        # `with { type: "file" }`: bun embeds the wasm in the compiled binary,
+        # but the import still has to resolve at build time.
+        lumisShWasmNushell = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/@lumis-sh/wasm-nushell/-/wasm-nushell-0.26.10.tgz";
+          hash = "sha256-etc1Tv/uVnrdLiExxjOTaba5cDVlORmR9Dk7JMxh8LQ=";
+        };
+
         ohMyPiOmptype = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@oh-my-pi/omptype/-/omptype-18.18.1.tgz";
           hash = "sha256-yPlchQ/VqwVwSX9SrNQxab1PRHmgEH0nfcDin1DEyxQ=";
@@ -578,6 +582,7 @@
             mkdir -p node_modules/@gpuix/native-linux-x64-gnu && tar xzf ${npmDeps.gpuixNativeLinuxX64Gnu} -C node_modules/@gpuix/native-linux-x64-gnu --strip-components=1
             mkdir -p node_modules/@gpuix/react && tar xzf ${npmDeps.gpuixReact} -C node_modules/@gpuix/react --strip-components=1
             mkdir -p node_modules/@iconify-json/material-symbols && tar xzf ${npmDeps.iconifyJsonMaterialSymbols} -C node_modules/@iconify-json/material-symbols --strip-components=1
+            mkdir -p node_modules/@lumis-sh/wasm-nushell && tar xzf ${npmDeps.lumisShWasmNushell} -C node_modules/@lumis-sh/wasm-nushell --strip-components=1
             mkdir -p node_modules/@oh-my-pi/omptype && tar xzf ${npmDeps.ohMyPiOmptype} -C node_modules/@oh-my-pi/omptype --strip-components=1
             mkdir -p node_modules/@oh-my-pi/pi-ai && tar xzf ${npmDeps.ohMyPiPiAi} -C node_modules/@oh-my-pi/pi-ai --strip-components=1
             mkdir -p node_modules/@oh-my-pi/pi-catalog && tar xzf ${npmDeps.ohMyPiPiCatalog} -C node_modules/@oh-my-pi/pi-catalog --strip-components=1

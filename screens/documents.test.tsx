@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, window, written } from "./rig";
 import { DOCUMENT_ITEMS } from "../src/plugins/core/test/fixtures/documents";
 

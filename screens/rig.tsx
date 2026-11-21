@@ -1,7 +1,7 @@
 // The staged project stands in for this folder before any of the app's own
 // modules are loaded, so every panel that reads files reads the fixture.
 import "../test/fixtures/stagedProject";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { releaseAll, type Screen, type StageOptions } from "../test/harness";
@@ -45,7 +45,6 @@ import {
   SESSION_TREE_FIXTURE,
   SESSION_TREE_LEAF_ID,
 } from "../test/fixtures/tree";
-import { stubProjectFolders } from "../test/fixtures/projects";
 import {
   holdMemoryRows,
   MEMORY_SHOWCASE_RECORDS,
@@ -54,7 +53,6 @@ import { ASK_FORK_QUESTIONS } from "../src/plugins/interaction/test/fixtures/ask
 import { PROMPT_TEMPLATES } from "../test/fixtures/project";
 import { STACK_REPO } from "../test/fixtures/repo";
 import { WASM_SEARCH_ITEM } from "../src/plugins/web-search/test/fixtures/web-search";
-import { TOOLSET_LIST_ITEM } from "../test/fixtures/toolsets";
 import {
   HF_FETCH_ITEM,
   HF_SEARCH_ITEM,
@@ -64,7 +62,6 @@ import {
 import { HISTORY_ITEM, TABS_ITEM } from "../test/fixtures/browser";
 import { TYPESCRIPT_ITEMS } from "../src/plugins/typescript/test/fixtures/checked-write";
 
-stubProjectFolders();
 import { BANNER_REPO } from "../test/fixtures/bannerRepo";
 import { CHART_ITEM, RUN_FIGURE, RUN_ITEM } from "../test/fixtures/chart";
 import {
@@ -85,7 +82,7 @@ afterEach(() => {
   releaseAll();
 });
 
-export const SCREENS_DIR = join(import.meta.dir, "..", "docs", "screens");
+export const SCREENS_DIR = join(import.meta.dirname, "..", "docs", "screens");
 mkdirSync(SCREENS_DIR, { recursive: true });
 
 export const written: string[] = [];
@@ -108,7 +105,6 @@ export const EMPTY_STATE = [
   "no changes in this revset",
   "no files in this folder",
   "no history yet",
-  "no toolsets are declared",
   "no data is served",
   "the library is empty",
   "holds no rules",

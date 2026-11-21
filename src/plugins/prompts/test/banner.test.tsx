@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { type JSX } from "react";
 import type { PromptTemplate } from "@earendil-works/pi-coding-agent";
 import { buildTheme } from "adwaita-gpuix";

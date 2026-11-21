@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { CODE_SYMBOL_INSPECT_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { fallowInspect } from "../lib/fallow";
 import {
@@ -17,7 +17,6 @@ import type {
   CodeSymbolInspectDetails,
   CodeSymbolInspectParams,
 } from "../types";
-import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.String({
@@ -127,12 +126,11 @@ async function executeCodeSymbolInspect(
   );
 }
 
-export const codeSymbolInspectTool: PluginTool<
+export const codeSymbolInspectCommand: Command<
   typeof Parameters,
   CodeSymbolInspectDetails
 > = {
   name: CODE_SYMBOL_INSPECT_TOOL,
-  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "category",
   label: "File surface",
   description:

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { lexicalShapeOf } from "../lib/lenses/command";
 import { listingLens } from "./listing";

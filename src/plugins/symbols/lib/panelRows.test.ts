@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ComposerPanelRow } from "../../core/components/composer/Composer";
@@ -215,7 +216,7 @@ function rootWith(text: string): string {
 }
 
 function rootWithLines(text: string, path: string): string {
-  const dir = mkdtempSync(join(tmpdir(), "mu-symbol-preview-"));
+  const dir = fakeDisk.folder("mu-symbol-preview");
   const file = join(dir, path);
   mkdirSync(join(file, ".."), { recursive: true });
   writeFileSync(file, text);

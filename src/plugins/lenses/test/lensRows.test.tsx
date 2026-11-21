@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { TYPE } from "adwaita-gpuix";
 import {
   inkColorOf,
@@ -10,11 +10,15 @@ import {
 import {
   INSET,
   logRow,
+  logScene,
   plates,
   platesAround,
   textColumn,
 } from "../../../../test/stage/log";
-import { BASH_TOOL } from "../../core/lib/lenses/budgets";
+import { STAGE_SOURCE } from "../../../../test/fixtures/stage";
+import { STAGE_REPO } from "../../../../test/fixtures/repo";
+import type { ProjectSource } from "../../core/components/ProjectSource";
+import { BASH_COMMAND } from "../../core/lib/lenses/budgets";
 import {
   HAIRLINE,
   MARK_LABEL_GAP,
@@ -31,7 +35,7 @@ const call = (
   command: string,
   output: string,
   status: ToolFixture["status"] = "ok",
-) => toolCallFixture(id, BASH_TOOL, { command }, status, output);
+) => toolCallFixture(id, BASH_COMMAND, { command }, status, output);
 
 /** The style a drawn word wears, walking up from the run the renderer reported
  *  to the element that set it. */
@@ -1052,7 +1056,7 @@ describe("a call a lens read", () => {
 
   test("a command that printed a file paints it as source, in the file's own colours", async () => {
     const source = [
-      'import { describe, expect, test } from "bun:test";',
+      'import { describe, expect, test } from "vitest";',
       "",
       "const open = () => screen(scene);",
       "",
@@ -1152,6 +1156,67 @@ describe("a call that is still being written", () => {
     expect(plates(screen)).toHaveLength(0);
   });
 
+  test("a read cut to its notice paints the file's lines, read off the paint", async () => {
+    const askedFor: string[] = [];
+    const project: ProjectSource = {
+      ...STAGE_SOURCE,
+      readFile: async (path) => {
+        askedFor.push(path);
+        return await STAGE_SOURCE.readFile(path);
+      },
+    };
+
+    const screen = await logScene({
+      items: [
+        toolCallFixture(
+          "c-read-cut",
+          "read",
+          { path: "src/plugins/core/components/media.ts" },
+          "ok",
+          "[Showing lines 1-3 of 9]",
+        ),
+      ],
+      project,
+      repo: STAGE_REPO,
+    });
+
+    // The file is asked for during the paint that first mounted the row, and
+    // lands a turn later: the row's lines arrive on the paint after that.
+    await screen.frame();
+
+    expect(askedFor.length).toBe(1);
+    // The notice alone says nothing about the file: the line below it does.
+    expect(screen.codeMentions("mediaKind")).toBeGreaterThan(0);
+  });
+
+  test("an answer carrying its own lines asks the disk for no file at all", async () => {
+    const askedFor: string[] = [];
+    const project: ProjectSource = {
+      ...STAGE_SOURCE,
+      readFile: async (path) => {
+        askedFor.push(path);
+        return await STAGE_SOURCE.readFile(path);
+      },
+    };
+
+    const screen = await logScene({
+      items: [
+        toolCallFixture(
+          "c-read-whole",
+          "read",
+          { path: "src/plugins/core/components/media.ts" },
+          "ok",
+          'export const TILE_FIT = "cover";\nexport const PREVIEW_FIT = "contain";',
+        ),
+      ],
+      project,
+      repo: STAGE_REPO,
+    });
+
+    expect(screen.codeMentions("PREVIEW_FIT")).toBeGreaterThan(0);
+    expect(askedFor.length).toBe(0);
+  });
+
   test("a call of a tool no plugin named is still printed whole", async () => {
     const screen = await logRow(
       toolCallFixture(
@@ -1230,7 +1295,7 @@ describe("a call no lens could read", () => {
     const screen = await logRow(
       toolCallFixture(
         "c-run",
-        BASH_TOOL,
+        BASH_COMMAND,
         { command: "bun vitest run" },
         "running",
         " RUN  v4.1.10\n\n ✓ src/a.test.ts (3 tests)",

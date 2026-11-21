@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { afterEach, describe, expect, test } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,12 +28,12 @@ const LIST = [
 ].join("\n");
 
 const folderWith = (text: string): string => {
-  const at = mkdtempSync(join(tmpdir(), "mu-todo-panel-"));
+  const at = fakeDisk.folder("mu-todo-panel");
   writeFileSync(join(at, "TODO.md"), text);
   return at;
 };
 
-const emptyFolder = (): string => mkdtempSync(join(tmpdir(), "mu-todo-none-"));
+const emptyFolder = (): string => fakeDisk.folder("mu-todo-none");
 
 const opened = async (
   cwd: string,

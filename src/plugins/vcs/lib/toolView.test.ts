@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import {
   VCS_FILE_HISTORY_TOOL,
   VCS_LOG_TOOL,

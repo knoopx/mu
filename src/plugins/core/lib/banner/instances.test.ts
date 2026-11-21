@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { Type } from "typebox";
 import type { BannerBlockSurface } from "../plugin/manifest";
 import { planBanners } from "./instances";

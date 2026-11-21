@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { VCS_FILE_HISTORY_SHOW_TOOL } from "../constants";
 import {
   failedResult,
@@ -12,7 +12,6 @@ import {
 import { jjRoot, resolveIds, runFileShow } from "../lib/ops";
 import { blocks, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsFileShowDetails, VcsFileShowParams } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.String({
@@ -68,12 +67,11 @@ async function executeVcsFileHistoryShow(
   return toolResult(text, details);
 }
 
-export const vcsFileHistoryShowTool: PluginTool<
+export const vcsFileHistoryShowCommand: Command<
   typeof Parameters,
   VcsFileShowDetails
 > = {
   name: VCS_FILE_HISTORY_SHOW_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "description",
   label: "VCS file at revision",
   description:

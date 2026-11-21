@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { changesStatus, type ChangesStatusView } from "./panelStatus";
 
 const view = (over: Partial<ChangesStatusView> = {}): ChangesStatusView => ({

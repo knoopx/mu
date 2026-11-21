@@ -8,8 +8,8 @@ import {
   FALLOW_BINARY,
   JSON_FORMAT,
   JSON_VALUE,
-  REVIEW_BINARY,
   RUNNER_BINARY,
+  REVIEW_BINARY,
 } from "../constants";
 import type { QualityToolStatus } from "../types";
 import { withoutMuLoaderEnv } from "../../core/lib/utils/loaderEnv";

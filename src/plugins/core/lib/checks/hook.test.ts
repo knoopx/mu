@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../../test/disk";
+import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -288,7 +289,7 @@ describe("the switches a start reads from the settings file", () => {
   beforeEach(() => {
     hold.set("HOME", process.env.HOME);
     hold.set("XDG_CONFIG_HOME", process.env.XDG_CONFIG_HOME);
-    const home = mkdtempSync(join(tmpdir(), "mu-checks-home-"));
+    const home = fakeDisk.folder("mu-checks-home");
     put("HOME", home);
     put("XDG_CONFIG_HOME", join(home, "config"));
     checkSwitches.format = false;
@@ -323,7 +324,7 @@ describe("the switches a start reads from the settings file", () => {
   });
 
   test("a folder copy of the file answers no switch", () => {
-    const folder = mkdtempSync(join(tmpdir(), "mu-checks-folder-"));
+    const folder = fakeDisk.folder("mu-checks-folder");
     mkdirSync(join(folder, ".mu"), { recursive: true });
     writeFileSync(
       join(folder, ".mu", "settings.json"),

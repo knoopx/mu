@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, window } from "./rig";
 import { CODEMODE_ITEMS } from "../src/plugins/core/test/fixtures/codemode-run";
 

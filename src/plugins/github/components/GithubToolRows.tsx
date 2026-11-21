@@ -8,7 +8,7 @@ import {
 } from "../../core/components/ToolDataRows";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
 import type { ToolRowTone } from "../../core/lib/ui/toolRowPaint";
-import { GITHUB_TOOL_NAMES } from "../constants";
+import { GITHUB_COMMAND_NAMES } from "../constants";
 import { fileBodyLines } from "../lib/format";
 import { githubToolViewOf, type GithubToolView } from "../lib/toolView";
 
@@ -22,8 +22,8 @@ import { RepoRow } from "./RepoRow";
 import { SearchRow } from "./SearchRow";
 import { TreeRow } from "./TreeRow";
 
-export function isGithubTool(name: string): boolean {
-  return GITHUB_TOOL_NAMES.includes(name.toLowerCase());
+export function isGithubCommand(name: string): boolean {
+  return GITHUB_COMMAND_NAMES.includes(name.toLowerCase());
 }
 
 const STATUS_TONES: Readonly<Record<string, ToolRowTone>> = {

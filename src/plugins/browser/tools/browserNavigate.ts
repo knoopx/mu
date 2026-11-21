@@ -1,11 +1,10 @@
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   BRUVTAB_TIMEOUT_MS,
   BROWSER_NAVIGATE_TOOL,
-  BROWSER_TOOLSET,
   MAX_TARGET_CHARS,
   MAX_URL_CHARS,
 } from "../constants";
@@ -27,10 +26,9 @@ const Parameters = Type.Object({
   }),
 });
 
-export const browserNavigateTool: PluginTool<typeof Parameters, BrowserFigure> =
+export const browserNavigateCommand: Command<typeof Parameters, BrowserFigure> =
   {
     name: BROWSER_NAVIGATE_TOOL,
-    toolsets: [BROWSER_TOOLSET],
     icon: "public",
     label: "Navigate a browser tab",
     description:

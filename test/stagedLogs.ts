@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import type { TranscriptItem } from "../src/plugins/core/lib/agent/transcriptState";
 import { clockOf, T0 } from "./fixtures/turn";
 

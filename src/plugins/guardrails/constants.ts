@@ -1,5 +1,3 @@
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
-
 export const GUARDED_COMMAND_TOOLS: readonly string[] = [
   "bash",
   "shell",
@@ -15,6 +13,12 @@ export const GUARDED_FILE_TOOLS: readonly string[] = [
   "multiedit",
   "notebook-edit",
 ];
+
+// The one source a guard reads: the pipeline the `nu` call carries, parsed with
+// the pipeline grammar. There is no second tool to map and no path to guess a
+// grammar from.
+export const NU_SNIPPET_INPUT_KEY = "snippet";
+export const NU_SOURCE_LANGUAGE = "nu" as const;
 
 export const BLOCK_REASON_PREFIX = "blocked(guardrails";
 
@@ -68,9 +72,3 @@ export const PANEL_PANE_ROWS = 14;
 export const BLOCK_MARK = `${BLOCK_REASON_PREFIX}/`;
 
 export const SESSIONS_DIR_NAME = "sessions";
-
-export const SAFETY_TOOLSET: ToolsetRef = {
-  name: "safety",
-  summary:
-    "Read and write mu's guardrail rules, run their suites, and report which rules have fired",
-};

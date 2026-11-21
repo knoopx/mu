@@ -1,8 +1,8 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { GITHUB_FILE_TOOL, GITHUB_TOOL_LABELS } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { GITHUB_FILE_TOOL, GITHUB_COMMAND_LABELS } from "../constants";
 import { readFile } from "../lib/api/read/file";
 import {
   ownerParam,
@@ -14,7 +14,6 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubFileParams } from "../types";
 import { FILE_OR_FOLDER, GITHUB_GUIDELINES } from "./guidelines";
-import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -31,11 +30,10 @@ async function executeGithubFile(
   return runRead(readFile, { ...params, signal });
 }
 
-export const githubFileTool: PluginTool<typeof Parameters, GithubCall> = {
+export const githubFileCommand: Command<typeof Parameters, GithubCall> = {
   name: GITHUB_FILE_TOOL,
-  toolsets: [GITHUB_TOOLSET],
   icon: "description",
-  label: GITHUB_TOOL_LABELS[GITHUB_FILE_TOOL],
+  label: GITHUB_COMMAND_LABELS[GITHUB_FILE_TOOL],
   description:
     "Reads one file from a GitHub repository at a branch, tag or commit. The answer gives " +
     "the file's size and reference, then its text. A file whose content is not text is " +

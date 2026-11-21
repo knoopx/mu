@@ -1,4 +1,4 @@
-import { describe } from "bun:test";
+import { describe } from "vitest";
 import { checkStagedLogs } from "../../../../test/stagedLogs";
 import { COMMAND_LENSES_ITEMS } from "./fixtures/command-lenses";
 

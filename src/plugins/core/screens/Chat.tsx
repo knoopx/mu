@@ -82,7 +82,12 @@ import { Banner } from "../components/Banner";
 
 import type { CommandSurface } from "../lib/plugin/manifest";
 import { openChatSession, type ChatSession } from "../lib/session/chatSession";
-import { dayMarksOf, latestStampOf } from "../lib/session/days";
+import {
+  dayMarksOf,
+  latestStampOf,
+  separatorsBeforeOf,
+} from "../lib/session/days";
+import { sharedPrefixOf } from "../lib/utils/sharedPrefix";
 import {
   type SessionList,
   type SessionListRow,
@@ -154,30 +159,78 @@ function sweepRowPlates(source: readonly TranscriptItem[]): void {
   for (const id of rowPlates.keys()) if (!held.has(id)) rowPlates.delete(id);
 }
 
+interface LogWalk {
+  items: readonly TranscriptItem[];
+  gapPx: number;
+  dayClock: number;
+  rows: JSX.Element[];
+}
+
+// The log as it was laid out last time, spacers and day marks included.
+let logWalk: LogWalk | null = null;
+
+// The gap belongs between the rows, so a row standing at node position `at` is
+// followed by the spacer that was already painted for that place.
+function pushRowNode(
+  rows: JSX.Element[],
+  node: JSX.Element,
+  at: number,
+  gapPx: number,
+): void {
+  if (at > 0) rows.push(spacerAt(at, gapPx));
+  rows.push(node);
+}
+
+const spacedLengthOf = (nodes: number): number =>
+  nodes === 0 ? 0 : nodes * 2 - 1;
+
 function conversationLog(
   t: AdwaitaTheme,
   source: readonly TranscriptItem[],
   perTurn: Map<string, TurnStats>,
   dayClock: number,
 ): JSX.Element[] {
+  const gapPx = transcriptRowGap(t);
+  const walked = logWalk;
+
+  // A day mark is named against the day the log stands on, and the gap is the
+  // measure the rows are spaced by: when either moves the marks below the parting
+  // are the ones already drawn, and the walk starts again at the row that changed.
+  const standing =
+    walked !== null && walked.gapPx === gapPx && walked.dayClock === dayClock
+      ? walked
+      : null;
+  const keep = standing === null ? 0 : sharedPrefixOf(standing.items, source);
+
   const seams = new Map(
     dayMarksOf(source, dayClock).map((mark) => [mark.index, mark.label]),
   );
 
-  const rows: JSX.Element[] = [];
+  const nodesKept = keep + separatorsBeforeOf(source, keep - 1);
+  const rows: JSX.Element[] =
+    standing === null ? [] : standing.rows.slice(0, spacedLengthOf(nodesKept));
 
-  source.forEach((item, index) => {
+  let at = nodesKept;
+  for (let index = keep; index < source.length; index += 1) {
+    const item = source[index]!;
     const plate = rowPlateFor(
       item,
       perTurn.get(item.id),
       seams.get(index) ?? null,
     );
-    if (plate.seamNode !== null) rows.push(plate.seamNode);
-    rows.push(plate.node);
-  });
+
+    if (plate.seamNode !== null) {
+      pushRowNode(rows, plate.seamNode, at, gapPx);
+      at += 1;
+    }
+
+    pushRowNode(rows, plate.node, at, gapPx);
+    at += 1;
+  }
 
   sweepRowPlates(source);
-  return withRowSpacers(rows, transcriptRowGap(t));
+  logWalk = { items: source, gapPx, dayClock, rows };
+  return rows;
 }
 
 interface ComposerMeta {
@@ -580,7 +633,10 @@ function ChatAppBody(props: ChatAppProps & { toast: ToastFn }): JSX.Element {
     [t, transcript.source, transcript.stats, dayClock],
   );
 
-  const composerMeta = composerMetaOf(snapshotOf(session));
+  // The bridge hands back one snapshot object until its figures move, so the
+  // composer's meta is built when they do and not on every paint of the log.
+  const snapshot = snapshotOf(session);
+  const composerMeta = useMemo(() => composerMetaOf(snapshot), [snapshot]);
 
   const onAskAnswer = (response: AskResponse): void => {
     askStore.answer(response);

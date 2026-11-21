@@ -1,29 +1,29 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
 import { WEB_SEARCH_IDENTITY } from "./identity";
 import {
-  isSearchTool,
+  isSearchCommand,
   searchHasBody,
   searchPreviewOf,
   SearchResults,
 } from "./components/SearchResults";
 import {
-  isNewsTool,
+  isNewsCommand,
   newsHasBody,
   newsPreviewOf,
   NewsResults,
 } from "./components/NewsResults";
-import { duckduckgoSearchTool } from "./tools/duckduckgoSearch";
-import { googleNewsSearchTool } from "./tools/googleNewsSearch";
+import { duckduckgoSearchCommand } from "./tools/duckduckgoSearch";
+import { googleNewsSearchCommand } from "./tools/googleNewsSearch";
 
 export const webSearchPlugin = definePlugin(
   "web-search",
   WEB_SEARCH_IDENTITY,
   (app) => {
-    app.tools.register(duckduckgoSearchTool, googleNewsSearchTool);
+    app.commands.register(duckduckgoSearchCommand, googleNewsSearchCommand);
 
     app.log.rows({
       key: "search",
-      owns: isSearchTool,
+      owns: isSearchCommand,
 
       body: (item) =>
         searchHasBody(item) ? <SearchResults item={item} /> : null,
@@ -32,7 +32,7 @@ export const webSearchPlugin = definePlugin(
 
     app.log.rows({
       key: "news",
-      owns: isNewsTool,
+      owns: isNewsCommand,
       body: (item) => (newsHasBody(item) ? <NewsResults item={item} /> : null),
       preview: newsPreviewOf,
     });

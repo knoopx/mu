@@ -1,12 +1,13 @@
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../../test/disk";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "vitest";
 
 import { readCache, writeCache } from "./datedCache";
 
 const HOME = process.env["XDG_CACHE_HOME"];
-const scratch = mkdtempSync(join(tmpdir(), "mu-cache-"));
+const scratch = fakeDisk.folder("mu-cache");
 process.env["XDG_CACHE_HOME"] = scratch;
 
 afterAll(() => {

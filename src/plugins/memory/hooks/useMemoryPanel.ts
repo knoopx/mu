@@ -9,6 +9,7 @@ import {
 } from "../../core/lib/composer/revisions";
 import { PANEL_REVISION_ROWS, PANEL_ROWS_CAP } from "../constants";
 import { memoryPanelRows } from "../lib/panelRows";
+import { builtinOf, isBuiltinPage, refusalOf } from "../lib/builtin";
 import { paneFactsOf, type PickedRevision, type RecordView } from "../lib/pane";
 import { halfHints } from "../lib/shortcuts";
 import { linkCountsOf } from "../lib/graph";
@@ -32,6 +33,15 @@ const NO_STATE: MemoryState = {
   loaded: false,
 };
 const NO_REVISIONS: MemoryRevision[] = [];
+
+// A built-in page has no versions, so its band has one half: Tab finds
+// nothing to walk and the record keeps its plate.
+const ONE_HALF_CURSOR: BandCursor = {
+  rows: 0,
+  held: false,
+  focus: () => {},
+  step: () => {},
+};
 
 export interface MemoryPanelApi {
   rows: ComposerPanelRow[];
@@ -139,6 +149,8 @@ export function useMemoryPanel(ctx: PanelContext): MemoryPanelApi {
     (key: string): BandCursor => {
       const concept = found(key);
 
+      if (concept !== undefined && isBuiltinPage(concept)) return ONE_HALF_CURSOR;
+
       const listed =
         concept === undefined
           ? NO_REVISIONS
@@ -165,6 +177,9 @@ export function useMemoryPanel(ctx: PanelContext): MemoryPanelApi {
     (name: string): string => {
       const concept = found(name);
       if (concept === undefined) return "that record is no longer in the store";
+      // A built-in page is not in the file, so there is nothing here to drop:
+      // the answer says whose code keeps it instead of asking the store.
+      if (isBuiltinPage(concept)) return refusalOf(concept.name, builtinOf(concept));
       const outcome = memoryStore.forget(
         concept.name,
         concept.version,

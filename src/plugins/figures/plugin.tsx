@@ -4,20 +4,20 @@ import {
   ChartToolRows,
   chartChipsOf,
   chartToolPreviewOf,
-  isChartTool,
+  isChartCommand,
 } from "./components/ChartToolRows";
 import { FIGURES_PLUGIN } from "./constants";
-import { chartRenderTool } from "./tools/chartRender";
+import { chartRenderCommand } from "./tools/chartRender";
 
 export const figuresPlugin = definePlugin(
   FIGURES_PLUGIN,
   FIGURES_IDENTITY,
   (app) => {
-    app.tools.register(chartRenderTool);
+    app.commands.register(chartRenderCommand);
 
     app.log.rows({
       key: "chart",
-      owns: isChartTool,
+      owns: isChartCommand,
       body: (item) => <ChartToolRows item={item} />,
       preview: chartToolPreviewOf,
       chips: chartChipsOf,

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { SCHEMES, buildTheme, type AccentKey } from "adwaita-gpuix";
 

@@ -1,5 +1,9 @@
-import wasmAsset from "@duckdb/duckdb-wasm/dist/duckdb-eh.wasm" with { type: "file" };
+import { createRequire } from "node:module";
 import * as engine from "@duckdb/duckdb-wasm/blocking";
+
+const wasmAsset = createRequire(import.meta.url).resolve(
+  "@duckdb/duckdb-wasm/dist/duckdb-eh.wasm",
+);
 
 export interface DuckSession {
   connection: engine.DuckDBConnection;

@@ -1,7 +1,8 @@
-import { expect, mock, test } from "bun:test";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { expect, test } from "vitest";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+import { FAKE_AGENT, FAKE_TMP } from "../../../../test/disk";
 import { SESSIONS_DIR_NAME } from "../constants";
 import {
   decodeSessionFolder,
@@ -10,8 +11,17 @@ import {
   sessionsRoot,
 } from "./projectStore";
 
+// The folders are held on the in-memory disk, and the agent folder is the one
+// every test run points at, so the scan reads them with its own filesystem
+// calls and nothing is ever written to the machine that runs the test.
+const AGENT_DIR = FAKE_AGENT;
+const SESSIONS_DIR = join(AGENT_DIR, SESSIONS_DIR_NAME);
+
+let made = 0;
+
 function store(): { root: string; cwd: (name: string) => string } {
-  const root = mkdtempSync(join(tmpdir(), "mu-projects-"));
+  made += 1;
+  const root = join(FAKE_TMP, `projects-${String(made)}`);
   return {
     root,
     cwd: (name: string): string => {
@@ -21,12 +31,6 @@ function store(): { root: string; cwd: (name: string) => string } {
     },
   };
 }
-
-const AGENT_DIR = mkdtempSync(join(tmpdir(), "mu-projects-agent-"));
-const SESSIONS_DIR = join(AGENT_DIR, SESSIONS_DIR_NAME);
-mock.module("@earendil-works/pi-coding-agent", () => ({
-  getAgentDir: () => AGENT_DIR,
-}));
 
 function session(
   root: string,
@@ -127,17 +131,16 @@ test("a path the disk no longer holds is dropped, whatever the header said", () 
 });
 
 test("a store that is not there answers with nothing rather than a crash", () => {
-  expect(projectsFromSessions(join(tmpdir(), "mu-no-such-store"))).toEqual([]);
+  expect(projectsFromSessions(join(FAKE_TMP, "no-such-store"))).toEqual([]);
 });
 
 test("the panel walks pi's own store, at pi's own path under its agent dir", () => {
   const { cwd } = store();
-  session(SESSIONS_DIR, "--work-named--", "a", cwd("named"), 1_000);
+  const named = cwd("named");
+  session(SESSIONS_DIR, "--work-named--", "a", named, 1_000);
 
   expect(sessionsRoot()).toBe(SESSIONS_DIR);
-  expect(scanProjectFolders().map((project) => project.path)).toEqual([
-    cwd("named"),
-  ]);
+  expect(scanProjectFolders().map((project) => project.path)).toEqual([named]);
 });
 
 test("the folder name decodes only where it cannot lie", () => {

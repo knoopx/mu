@@ -11,16 +11,8 @@ import type {
   PluginSetup,
   MemoryPageSurface,
   ToolRowSurface,
-  PluginTool,
+  Command,
 } from "./manifest";
-import {
-  addToolsets,
-  declarationCharsOf,
-  toolLineOf,
-  toolsetsOf,
-  type ToolsetIndex,
-  type ToolsetRecord,
-} from "./toolsets";
 import type { CallRule, Lens } from "../lenses/types";
 import type { TestProvider } from "../testing/types";
 import type { ToolTranscriptItem } from "../agent/transcriptState";
@@ -78,11 +70,16 @@ const rankOf = (surface: { rank?: number }): number =>
     : 0;
 
 export interface PluginSlots {
-  tools: PluginTool[];
+  // What the plugins declare. A command is the unit of this app: it names itself,
+  // states itself in its own words, and runs itself, all in the plugin that owns
+  // it. `nu` runs them, and nothing under `nu` knows any of their names.
+  commands: Command[];
+
+  // The one thing this app hands the model as a callable: `nu`, the interpreter.
+  // Everything else is reached through it. A second claim on this slot is refused.
+  agent: Command[];
 
   toolIcons: Map<string, IconName>;
-
-  toolsets: ToolsetIndex;
 
   extensions: ExtensionFactory[];
 
@@ -115,7 +112,7 @@ export interface PluginSlots {
 
   panels: PanelSurface[];
 
-  commands: CommandSurface[];
+  composerCommands: CommandSurface[];
 
   banners: BannerBlockSurface[];
 
@@ -168,12 +165,40 @@ export interface MemoryPage {
 export interface PluginApi {
   readonly plugin: string;
 
-  tools: {
-    register(...tool: PluginTool[]): void;
+  /**
+   * The commands this plugin owns. Each one carries its own name, its own one
+   * line, its own parameters and its own run: the host keeps no list of them, and
+   * no plugin declares a command it does not own.
+   */
+  commands: {
+    register(...command: Command[]): void;
 
-    mark(toolName: string, icon: IconName): void;
+    mark(commandName: string, icon: IconName): void;
 
-    toolsets(): ToolsetRecord[];
+    names(): string[];
+
+    /**
+     * Which plugin a command belongs to. A command's category is the plugin that
+     * declares it, so the answer comes from the registration, and no other
+     * plugin has to know anyone's name.
+     */
+    owner(commandName: string): string;
+
+    /**
+     * What the plugin states beside its own command: the advice it writes in
+     * its own sentences. The host keeps no list of commands; the answer comes
+     * from the command that was registered.
+     */
+    guidelines(commandName: string): string[];
+  };
+
+  /**
+   * The one callable this app gives the model: the interpreter that runs the
+   * commands. Declaring a second one is refused — a plugin adds a capability by
+   * declaring a command, never by handing the model another door.
+   */
+  agent: {
+    tool(...command: Command[]): void;
 
     names(): string[];
   };
@@ -234,9 +259,12 @@ export interface PluginApi {
 }
 
 export interface PluginContributions {
-  tools: string[];
-  panels: ComposerTarget[];
   commands: string[];
+
+  /** The one command this plugin declares as the model's door: `nu` owns it. */
+  agent: string[];
+  panels: ComposerTarget[];
+  composerCommands: string[];
   rows: string[];
 
   lenses: string[];
@@ -276,9 +304,9 @@ export function createPluginHost(
 ): PluginHost {
   const off = new Set(options.disarmed ?? []);
   const slots: PluginSlots = {
-    tools: [],
+    commands: [],
     toolIcons: new Map<string, IconName>(),
-    toolsets: new Map<string, ToolsetRecord>(),
+    agent: [],
     extensions: [],
     rows: [],
     lenses: [],
@@ -289,7 +317,7 @@ export function createPluginHost(
     blocks: [],
     answers: [],
     panels: [],
-    commands: [],
+    composerCommands: [],
     banners: [],
     memory: [],
   };
@@ -322,9 +350,10 @@ export function createPluginHost(
     const found = contributions.get(plugin);
     if (found !== undefined) return found;
     const fresh: PluginContributions = {
-      tools: [],
-      panels: [],
       commands: [],
+      agent: [],
+      panels: [],
+      composerCommands: [],
       rows: [],
       lenses: [],
       testing: [],
@@ -355,54 +384,67 @@ export function createPluginHost(
 
   const apiFor = (plugin: string): PluginApi => ({
     plugin,
-    tools: {
-      mark(toolName: string, icon: IconName): void {
-        const name = toolName?.trim() ?? "";
+    commands: {
+      mark(commandName: string, icon: IconName): void {
+        const name = commandName?.trim() ?? "";
         if (name === "")
-          throw new Error(`plugin ${plugin} marked a tool with no name`);
+          throw new Error(`plugin ${plugin} marked a command with no name`);
         if (typeof icon !== "string" || icon.trim() === "")
           throw new Error(
-            `plugin ${plugin} marked the tool ${JSON.stringify(name)} with no glyph`,
+            `plugin ${plugin} marked the command ${JSON.stringify(name)} with no glyph`,
           );
         slots.toolIcons.set(name.toLowerCase(), icon);
       },
-      toolsets(): ToolsetRecord[] {
-        return toolsetsOf(slots.toolsets);
+      names(): string[] {
+        return slots.commands.map((command) => command.name);
+      },
+      guidelines(commandName: string): string[] {
+        const name = commandName?.trim().toLowerCase() ?? "";
+        const found = [...slots.agent, ...slots.commands].find(
+          (command) => command.name.trim().toLowerCase() === name,
+        );
+        return [...(found?.promptGuidelines ?? [])];
+      },
+
+      owner(commandName: string): string {
+        const name = commandName?.trim().toLowerCase() ?? "";
+        for (const [registered, plugin] of owners)
+          if (registered.toLowerCase() === name) return plugin;
+        return "";
+      },
+      register(...commands: Command[]): void {
+        for (const command of commands) {
+          const name = command?.name ?? "";
+          if (name.trim() === "")
+            throw new Error(`plugin ${plugin} registered a command with no name`);
+          if (typeof command?.icon !== "string" || command.icon.trim() === "")
+            throw new Error(
+              `plugin ${plugin} registered the command ${JSON.stringify(name)} without the mark its log row wears`,
+            );
+          claim(owners, name, "command", plugin);
+          slots.toolIcons.set(name.toLowerCase(), command.icon);
+          slots.commands.push(command);
+          contributionOf(plugin).commands.push(name);
+        }
+      },
+    },
+    agent: {
+      tool(...commands: Command[]): void {
+        for (const command of commands) {
+          const name = command?.name ?? "";
+          if (slots.agent.length > 0)
+            throw new Error(
+              `plugin ${plugin} declared ${JSON.stringify(name)} as a second door to the model: this app hands the model ${JSON.stringify(slots.agent[0]?.name)} alone, and every other capability arrives as a command`,
+            );
+          claim(owners, name, "command", plugin);
+          if (typeof command?.icon === "string" && command.icon.trim() !== "")
+            slots.toolIcons.set(name.toLowerCase(), command.icon);
+          slots.agent.push(command);
+          contributionOf(plugin).agent.push(name);
+        }
       },
       names(): string[] {
-        return slots.tools.map((tool) => tool.name);
-      },
-      register(...tools: PluginTool[]): void {
-        for (const tool of tools) {
-          const name = tool?.name ?? "";
-          if (name.trim() === "")
-            throw new Error(`plugin ${plugin} registered a tool with no name`);
-          if (typeof tool?.icon !== "string" || tool.icon.trim() === "")
-            throw new Error(
-              `plugin ${plugin} registered the tool ${JSON.stringify(name)} without the mark its log row wears`,
-            );
-          claim(owners, name, "tool", plugin);
-          addToolsets(
-            slots.toolsets,
-            plugin,
-            { name, summary: toolLineOf(tool, name) },
-            tool.toolsets,
-            declarationCharsOf(tool),
-          );
-
-          if (tool.toolsets !== undefined && tool.toolsets.length > 0) {
-            tool.exposure ??= "deferred";
-            const [first] = tool.toolsets;
-            tool.namespace ??= {
-              name: first.name,
-              aliases: tool.toolsets.map((ref) => ref.name),
-              description: first.summary,
-            };
-          }
-          slots.toolIcons.set(name.toLowerCase(), tool.icon);
-          slots.tools.push(tool);
-          contributionOf(plugin).tools.push(name);
-        }
+        return slots.agent.map((command) => command.name);
       },
     },
     extensions: {
@@ -654,7 +696,7 @@ export function createPluginHost(
         contributionOf(plugin).panels.push(surface.target);
       },
       names(): string[] {
-        return slots.commands.map((command) => command.name);
+        return slots.composerCommands.map((command) => command.name);
       },
       command(surface: CommandSurface): void {
         if (surface === null || surface.name.trim() === "")
@@ -695,8 +737,8 @@ export function createPluginHost(
             `plugin ${plugin}'s command ${surface.name} names the chord ${JSON.stringify(surface.keybinding)}, which is not in the app's keymap`,
           );
         claim(commandNames, surface.name, "command", plugin);
-        slots.commands.push(surface);
-        contributionOf(plugin).commands.push(surface.name);
+        slots.composerCommands.push(surface);
+        contributionOf(plugin).composerCommands.push(surface.name);
       },
     },
     banner: {

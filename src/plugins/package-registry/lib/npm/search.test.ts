@@ -1,7 +1,8 @@
+import { fakeDisk } from "../../../../../test/disk";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "vitest";
 
 import { clampSearchLimit, hitsOf, searchNpm, totalOf } from "./search";
 
@@ -9,7 +10,7 @@ import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT } from "../../constants";
 import type { BytesReply } from "../../../core/lib/net/bytes";
 
 const HOME = process.env["XDG_CACHE_HOME"];
-process.env["XDG_CACHE_HOME"] = mkdtempSync(join(tmpdir(), "mu-registry-"));
+process.env["XDG_CACHE_HOME"] = fakeDisk.folder("mu-registry");
 
 afterAll(() => {
   if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];

@@ -8,11 +8,11 @@ import {
 } from "../../core/components/ToolStateBody";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
 import { toolColumn, toolLine } from "../../core/lib/ui/toolRows";
-import { FETCH_TOOL_NAME } from "../constants";
+import { FETCH_COMMAND_NAME } from "../constants";
 import { fetchDetailsOf } from "../lib/preview";
 
-export function isFetchTool(name: string): boolean {
-  return name.toLowerCase() === FETCH_TOOL_NAME;
+export function isFetchCommand(name: string): boolean {
+  return name.toLowerCase() === FETCH_COMMAND_NAME;
 }
 
 function PageSkeleton(): JSX.Element {

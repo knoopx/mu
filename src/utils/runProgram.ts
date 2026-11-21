@@ -24,6 +24,10 @@ export interface ProgramRun {
   timeoutMs?: number;
 
   maxOutputBytes?: number;
+
+  /** The words written to stdin. With them the program is handed a stdin and
+   * finds it closed when the words are done. */
+  stdin?: string;
 }
 
 export interface ProgramOutput {
@@ -55,6 +59,7 @@ export function runProgram({
   signal,
   timeoutMs = 60_000,
   maxOutputBytes = 4_000_000,
+  stdin,
 }: ProgramRun): Promise<ProgramOutput> {
   const run = runSignal(signal, timeoutMs);
 
@@ -65,9 +70,16 @@ export function runProgram({
     }
 
     const child = spawn(command, [...args], {
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       signal: run,
     });
+
+    // A program that reads none of what it was handed did not fail: the words go
+    // nowhere, and EPIPE off a closed stdin is not the run breaking.
+    if (stdin !== undefined) {
+      child.stdin?.on("error", () => {});
+      child.stdin?.end(stdin);
+    }
 
     let stdout = "";
     let stderr = "";

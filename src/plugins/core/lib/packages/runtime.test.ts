@@ -1,12 +1,13 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../../test/disk";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { RUNTIMES, runtimeAt } from "./runtime";
 
 const folder = (files: readonly string[]): string => {
-  const root = mkdtempSync(join(tmpdir(), "mu-project-runtime-"));
+  const root = fakeDisk.folder("mu-project-runtime");
   for (const name of files) writeFileSync(join(root, name), "", "utf8");
   return root;
 };

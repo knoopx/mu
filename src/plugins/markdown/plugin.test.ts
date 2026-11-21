@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { createPluginHost } from "../core/lib/plugin/host";
 import {
@@ -15,7 +15,7 @@ describe("the markdown plugin's registration", () => {
     const figures = host.contributionsFor(MARKDOWN_PLUGIN);
 
     expect(figures.rows).toEqual([MARKDOWN_PLUGIN]);
-    expect(figures.tools).toEqual([]);
+    expect(figures.commands).toEqual([]);
     expect(figures.extensions).toBe(0);
   });
 

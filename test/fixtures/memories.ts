@@ -1,8 +1,15 @@
-import { mock } from "bun:test";
+import { vi } from "vitest";
+import {
+  builtinConceptsOf,
+  builtinOf,
+  isBuiltinPage,
+  refusalOf,
+} from "../../src/plugins/memory/lib/builtin";
 import {
   filterConcepts,
   sortConcepts,
 } from "../../src/plugins/memory/lib/search";
+import type { MemoryPage } from "../../src/plugins/core/lib/plugin/host";
 import type {
   ConceptPage,
   WriteOutcome,
@@ -315,13 +322,29 @@ const NO_STATE: MemoryState = {
   loaded: false,
 };
 
+// The stub answers the panel and the screens the way the real store answers a
+// window: the records the scene holds, plus the built-in pages, which arrive
+// from the plugin host and are read but never written.
 class StubMemoryStore {
   private concepts: Concept[] = [];
   private past: PastRow[] = [];
   private state: MemoryState = NO_STATE;
   private session = "";
 
+  // The built-in pages arrive from the plugin host, exactly as they do for the
+  // real store, so a scene sees the pages its own plugins register.
+  private sources: () => MemoryPage[] = () => [];
+
   private readonly projectId = process.cwd();
+
+  setSources(sources: () => MemoryPage[]): void {
+    this.sources = sources;
+    if (this.state.loaded) this.reload();
+  }
+
+  private pages(): Concept[] {
+    return builtinConceptsOf(this.sources());
+  }
 
   holdRows(records: readonly SceneRecord[]): void {
     const now = Date.now();
@@ -379,7 +402,7 @@ class StubMemoryStore {
 
   reload(): MemoryState {
     this.state = {
-      concepts: sortConcepts(this.concepts),
+      concepts: sortConcepts([...this.pages(), ...this.concepts]),
       loadedAt: Date.now(),
       error: "",
       refused: 0,
@@ -435,11 +458,14 @@ class StubMemoryStore {
     return this.pastRows(name, limit).map((row) => row.version);
   }
 
-  counts(): { held: number; links: number } {
-    const held = this.concepts;
+  counts(): { held: number; links: number; builtin: number; written: number } {
+    const held = this.every();
+    const builtin = held.filter((concept) => isBuiltinPage(concept)).length;
     return {
       held: held.length,
       links: held.reduce((sum, concept) => sum + concept.links.length, 0),
+      builtin,
+      written: held.length - builtin,
     };
   }
 
@@ -449,6 +475,12 @@ class StubMemoryStore {
     reason: string,
   ): WriteOutcome {
     const found = this.find(name, "all");
+    if (found !== null && isBuiltinPage(found))
+      return {
+        status: "rejected",
+        concept: found,
+        error: refusalOf(found.name, builtinOf(found)),
+      };
     if (found === null)
       return {
         status: "not-found",
@@ -492,8 +524,14 @@ class StubMemoryStore {
     return true;
   }
 
+  // Every read sees the built-in pages beside the records the scene holds: a
+  // page stands in no folder, so it answers every ask but a project-only one.
+  private every(): Concept[] {
+    return [...this.pages(), ...this.concepts];
+  }
+
   private visible(scope: ReadScope): Concept[] {
-    return this.concepts.filter((concept) => {
+    return this.every().filter((concept) => {
       if (scope === "all") return true;
       if (scope === "global") return concept.scope === "global";
       return (
@@ -551,10 +589,6 @@ function snapshotOf(concept: Concept): MemorySnapshot {
 }
 
 export const memoryStub = new StubMemoryStore();
-
-mock.module(`${import.meta.dir}/../../src/plugins/memory/lib/store.ts`, () => ({
-  memoryStore: memoryStub,
-}));
 
 export function holdMemoryRows(
   records: readonly SceneRecord[] = MEMORY_PANEL_RECORDS,

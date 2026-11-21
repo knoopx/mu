@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import {
   readClipboardImage,
   readClipboardText,
@@ -35,7 +35,7 @@ describe("readClipboardText", () => {
     });
     const answer = await readClipboardText(run);
     expect(answer.value).toBe("hello world\n");
-    expect(answer.noTool).toBe(false);
+    expect(answer.noCommand).toBe(false);
     expect(answer.fromSelection).toBe(false);
     expect(calls).toContain("wl-paste --type text/plain");
   });
@@ -98,7 +98,7 @@ describe("readClipboardText", () => {
     });
     const answer = await readClipboardText(run);
     expect(answer.value).toBeNull();
-    expect(answer.noTool).toBe(false);
+    expect(answer.noCommand).toBe(false);
   });
 
   test("says when no clipboard program is installed at all", async () => {
@@ -110,14 +110,14 @@ describe("readClipboardText", () => {
     });
     const answer = await readClipboardText(run);
     expect(answer.value).toBeNull();
-    expect(answer.noTool).toBe(true);
+    expect(answer.noCommand).toBe(true);
   });
 
   test("an empty clipboard is an empty clipboard, not a missing tool", async () => {
     const { run } = stage({});
     const answer = await readClipboardText(run);
     expect(answer.value).toBeNull();
-    expect(answer.noTool).toBe(false);
+    expect(answer.noCommand).toBe(false);
   });
 });
 

@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
 import { limitParam } from "../../core/lib/agent/searchParams";
 import {
@@ -9,9 +9,8 @@ import {
   MAX_NEWS_LIMIT,
 } from "../lib/googleNews/constants";
 import { searchNews } from "../lib/googleNews/search";
-import { GOOGLE_NEWS_SEARCH_TOOL, NEWS_TOOL_LABEL } from "../constants";
+import { GOOGLE_NEWS_SEARCH_TOOL, NEWS_COMMAND_LABEL } from "../constants";
 import type { NewsSearchDetails, NewsSearchParams } from "../types";
-import { WEB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   query: Type.String({
@@ -28,14 +27,13 @@ const Parameters = Type.Object({
   limit: limitParam("headlines", DEFAULT_NEWS_LIMIT, MAX_NEWS_LIMIT),
 });
 
-export const googleNewsSearchTool: PluginTool<
+export const googleNewsSearchCommand: Command<
   typeof Parameters,
   NewsSearchDetails
 > = {
   name: GOOGLE_NEWS_SEARCH_TOOL,
-  toolsets: [WEB_TOOLSET],
   icon: "article",
-  label: NEWS_TOOL_LABEL,
+  label: NEWS_COMMAND_LABEL,
   description:
     "Searches Google News for a subject and returns headlines with the outlet that " +
     "published each, its publication age, and a link to it. Use it for what is being " +

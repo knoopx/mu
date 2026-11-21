@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { callPhaseOf } from "../lib/lenses/call";
 import { EMPTY_SHAPE } from "../lib/lenses/command";

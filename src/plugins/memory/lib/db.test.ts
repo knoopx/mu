@@ -1,11 +1,10 @@
-import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { fakeDisk, memoryDatabase } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
 import { join } from "node:path";
 
 import { memoryDbPath, openMemoryDb } from "./db";
 
-const dir = (): string => mkdtempSync(join(tmpdir(), "mu-db-"));
+const dir = (): string => fakeDisk.folder("mu-db");
 
 describe("opening the store", () => {
   test("the database lands in mu's state directory", () => {
@@ -15,12 +14,10 @@ describe("opening the store", () => {
     );
   });
 
-  test("a fresh path is created and carries this build's schema", () => {
-    const path = join(dir(), "deeper", "memory.db");
-    const opened = openMemoryDb(path);
+  test("a fresh database carries this build's schema", () => {
+    const opened = openMemoryDb(memoryDatabase("memory-schema"));
 
     expect(opened.error).toBe("");
-    expect(existsSync(path)).toBe(true);
 
     expect(
       (

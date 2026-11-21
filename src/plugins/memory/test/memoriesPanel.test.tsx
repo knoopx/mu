@@ -1,6 +1,14 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { holdMemoryRows, memoryStub } from "../../../../test/fixtures/memories";
+
+// The panel reads the store singleton, so this file hands it its own: the stub
+// stands for this file alone, and the next file gets the real store back.
+vi.mock("../lib/store", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/store")>();
+  const { memoryStub } = await import("../../../../test/fixtures/memories");
+  return { ...real, memoryStore: memoryStub };
+});
 import { releaseAll, type Screen } from "../../../../test/harness";
 import { pickMode } from "../../core/lib/composer/mode";
 import type { Plate } from "../../../../test/stage/log";

@@ -1,7 +1,8 @@
+import { fakeDisk } from "../../../../../test/disk";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "vitest";
 
 import { searchNews, windowOf } from "./search";
 import { DEFAULT_NEWS_WINDOW } from "./constants";
@@ -9,7 +10,7 @@ import { headlinesText, metaOf, windowPhrase } from "./text";
 import type { FeedLoader } from "./search";
 
 const HOME = process.env["XDG_CACHE_HOME"];
-process.env["XDG_CACHE_HOME"] = mkdtempSync(join(tmpdir(), "mu-news-"));
+process.env["XDG_CACHE_HOME"] = fakeDisk.folder("mu-news");
 
 afterAll(() => {
   if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];

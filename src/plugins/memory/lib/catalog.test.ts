@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { RECORD_MAX_CHARS } from "../constants";
 import { catalogOf, indexLinesOf, lineOf } from "./catalog";

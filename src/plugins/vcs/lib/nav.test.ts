@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { PANEL_LIST_CAP } from "../constants";
 import { lastIndex, navIndex, shownRows } from "./nav";
 

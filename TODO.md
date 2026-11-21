@@ -1,2 +1,1 @@
-- Autodiscover and load plugins from `<project>/.mu/plugins/<plugin>`. (2026-11-17)
-
+- cltr-c should only clear composer draft if focused

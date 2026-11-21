@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { memoryDatabase } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +11,7 @@ const PROJECT = "/work/shop";
 
 const scratch = (projectId: string = PROJECT): MemoryStore =>
   new MemoryStore({
-    db: join(mkdtempSync(join(tmpdir(), "mu-memory-")), "memory.db"),
+    db: memoryDatabase("mu-memory-memory"),
     projectId,
   });
 
@@ -315,7 +316,7 @@ describe("retrieval", () => {
 
 describe("two readers of one database", () => {
   test("a concept written by another window survives this one's write", () => {
-    const db = join(mkdtempSync(join(tmpdir(), "mu-memory-")), "memory.db");
+    const db = memoryDatabase("mu-memory-memory");
     const first = new MemoryStore({ db, projectId: PROJECT });
     const second = new MemoryStore({ db, projectId: PROJECT });
 
@@ -331,7 +332,7 @@ describe("two readers of one database", () => {
   });
 
   test("another project's rows are not this window's to read or name", () => {
-    const db = join(mkdtempSync(join(tmpdir(), "mu-memory-")), "memory.db");
+    const db = memoryDatabase("mu-memory-memory");
     const shop = new MemoryStore({ db, projectId: "/work/shop" });
     const other = new MemoryStore({ db, projectId: "/work/other" });
 
@@ -347,7 +348,7 @@ describe("two readers of one database", () => {
   });
 
   test("a row the database holds but the store cannot parse is counted, not swallowed", () => {
-    const db = join(mkdtempSync(join(tmpdir(), "mu-memory-")), "memory.db");
+    const db = memoryDatabase("mu-memory-memory");
     const store = new MemoryStore({ db, projectId: PROJECT });
     store.add(note);
 

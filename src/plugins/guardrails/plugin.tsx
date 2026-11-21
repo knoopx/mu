@@ -1,70 +1,36 @@
 import { definePlugin, type PanelSurface } from "../core/lib/plugin/manifest";
 import { GUARDRAILS_IDENTITY } from "./identity";
 import { bandFactsOf, bandPanelView } from "../core/lib/composer/panelView";
-import { keyOf, modsOf } from "../core/lib/ui/keyEvents";
-import { GuardrailRulePane } from "./components/GuardrailRulePane";
-import { DESCEND_WORD, matchLevelKey } from "./lib/shortcuts";
-import { PANEL_PANE_ROWS } from "./constants";
-import { useGuardrailsPanel } from "./hooks/useGuardrails";
-import type { GuardrailsPanelApi } from "./types";
+import { GuardrailBlockRows, externalBlockOf } from "./components/GuardrailBlockRows";
+import { ProgramPane } from "./components/ProgramPane";
+import {
+  useGuardrailsPanel,
+  type GuardrailsPanelState,
+} from "./hooks/useGuardrails";
 import { guardrailsExtension } from "./lib/guardrailsExtension";
-import { guardrailsCoverageTool } from "./tools/guardrailsCoverage";
-import { guardrailsFixtureUpdateTool } from "./tools/guardrailsFixtureUpdate";
-import { guardrailsListTool } from "./tools/guardrailsList";
-import { guardrailsPermitTool } from "./tools/guardrailsPermit";
-import { guardrailsUpdateTool } from "./tools/guardrailsUpdate";
-import { guardrailsTestTool } from "./tools/guardrailsTest";
-import {
-  GuardrailsToolRows,
-  guardrailsChipsOf,
-  guardrailsToolPreviewOf,
-  isGuardrailsTool,
-} from "./components/GuardrailsToolRows";
-import {
-  GuardrailBlockRows,
-  guardrailBlockOf,
-} from "./components/GuardrailBlockRows";
 
 export const guardrailsPlugin = definePlugin(
   "guardrails",
   GUARDRAILS_IDENTITY,
   (app) => {
-    app.tools.register(
-      guardrailsTestTool,
-      guardrailsFixtureUpdateTool,
-      guardrailsCoverageTool,
-      guardrailsListTool,
-      guardrailsUpdateTool,
-      guardrailsPermitTool,
-    );
-
     app.extensions.register(guardrailsExtension);
 
-    app.log.rows({
-      key: "guardrails",
-      owns: isGuardrailsTool,
-      body: (item) => <GuardrailsToolRows item={item} />,
-      preview: guardrailsToolPreviewOf,
-      chips: guardrailsChipsOf,
-    });
-
+    // A program refused at the gate says so in the tool's own words.
     app.log.block({
       tone: "failure",
       replacesAnswer: true,
       draw: (item) => {
-        const hit = guardrailBlockOf(item);
-        return hit === null ? null : <GuardrailBlockRows hit={hit} />;
+        const reason = externalBlockOf(item);
+        return reason === "" ? null : <GuardrailBlockRows reason={reason} />;
       },
     });
 
-    const panel: PanelSurface<GuardrailsPanelApi> = {
+    const panel: PanelSurface<GuardrailsPanelState> = {
       target: "guardrails",
       keybinding: "composer.guardrails",
       open: { type: "openPick", target: "guardrails" },
-      choose: "arm",
-
-      descend: DESCEND_WORD,
-      deletes: "remove",
+      choose: "flip",
+      deletes: "clear",
       use: (ctx) =>
         useGuardrailsPanel({
           query: ctx.query,
@@ -72,35 +38,22 @@ export const guardrailsPlugin = definePlugin(
           windowWidth: ctx.windowWidth,
           clearQuery: ctx.actions.clearQuery,
         }),
-
       panel: (state, data) =>
-        bandPanelView(bandFactsOf(state, "guardrails"), data, (cursor) => ({
-          placeholder: state.placeholder,
-          ...(state.level === "rules"
-            ? {
-                rowsForFit: PANEL_PANE_ROWS,
-                previewNode: (
-                  <GuardrailRulePane {...state.panePropsOf(cursor)} />
-                ),
-
-                cursor: state.cursorOf(cursor),
-              }
-            : {}),
-
-          onKey: (event) =>
-            state.runKey(
-              matchLevelKey(state.level, keyOf(event), modsOf(event)),
+        bandPanelView(bandFactsOf(state, "guardrails"),
+          data,
+          (cursor) => ({
+            placeholder: state.placeholder,
+            previewNode: (
+              <ProgramPane
+                entry={state.paneOf(cursor).entry}
+                emptyText={state.emptyText}
+              />
             ),
-        })),
-
+          }),
+        ),
       pick: (row, state, actions) => {
-        if (actions.intent === "complete") {
-          state.openDomain(row.key);
-          return;
-        }
-        actions.toast(state.toggle(row.key));
+        actions.toast(state.flip(row.key));
       },
-
       deleteRow: (row, state, actions) => {
         actions.toast(state.remove(row.key));
       },
@@ -109,7 +62,7 @@ export const guardrailsPlugin = definePlugin(
 
     app.composer.command({
       name: "guardrails",
-      description: "Arm the guardrail domains",
+      description: "Read the programs you allowed or refused",
       icon: "shield",
       target: "guardrails",
     });

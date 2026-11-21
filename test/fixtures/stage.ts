@@ -37,7 +37,7 @@ export const STAGE_SOURCE: ProjectSource = {
     bookmark: STAGE_BOOKMARK,
   }),
   projectMeta: () => ({ language: "TypeScript", license: null }),
-  readFile: (path) => {
+  readFile: async (path) => {
     const direct = FILES[path];
     if (direct !== undefined) return direct;
     const match = Object.entries(FILES).find(([name]) => path.endsWith(name));

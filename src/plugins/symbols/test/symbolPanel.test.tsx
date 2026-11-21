@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { stubSourceTree } from "../../../../test/fixtures/filetree";
+import { afterEach, describe, expect, test } from "vitest";
+import { holdSourceTree } from "../../../../test/fixtures/filetree";
 import { releaseAll, type Screen } from "../../../../test/harness";
 import { composerScene, hintWords } from "../../../../test/stage/composer";
 import { pickMode } from "../../core/lib/composer/mode";
@@ -29,7 +29,7 @@ function stageProject(): string {
       "export function buildIndex(cwd: string): string {\n  return cwd;\n}\n",
     ],
   ];
-  return stubSourceTree(Object.fromEntries(files));
+  return holdSourceTree(Object.fromEntries(files));
 }
 
 const codeLeft = (screen: Screen): number => {

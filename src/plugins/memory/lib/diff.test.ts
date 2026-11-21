@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { diffRowsOf } from "adwaita-gpuix";
 
 import { recordChangeOf, snapshotTextOf } from "./diff";

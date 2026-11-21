@@ -1,14 +1,13 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { VCS_HUNK_SPLIT_TOOL, VCS_TOOL_LABELS } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { VCS_HUNK_SPLIT_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import { unresolvedResult, type VcsBlank } from "../lib/answer";
 import { requiredText } from "../lib/params";
 import { hunkEntries, hunkSpec, resolveIds, runHunkSplit } from "../lib/ops";
 import { reportSplit, splitGuard } from "../lib/splitOutcome";
 import type { VcsHunkSplitParams, VcsSplitDetails } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   rev: requiredText(
@@ -73,12 +72,11 @@ async function executeVcsHunkSplit(
   );
 }
 
-export const vcsHunkSplitTool: PluginTool<typeof Parameters, VcsSplitDetails> =
+export const vcsHunkSplitCommand: Command<typeof Parameters, VcsSplitDetails> =
   {
     name: VCS_HUNK_SPLIT_TOOL,
-    toolsets: [VCS_TOOLSET],
     icon: "callSplit",
-    label: VCS_TOOL_LABELS[VCS_HUNK_SPLIT_TOOL],
+    label: VCS_COMMAND_LABELS[VCS_HUNK_SPLIT_TOOL],
     description:
       "Splits one revision into two by hunks, inside a single file. The revision you name " +
       "keeps its id and its position, holds only the hunks you listed, and takes the given " +

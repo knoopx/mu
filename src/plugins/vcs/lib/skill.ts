@@ -23,6 +23,13 @@ readable, so a mistake is recoverable — but restoring an operation moves the w
 not one change. Take the restore point before a chain of writes (\`vcs-oplog(limit: 1)\` answers the
 newest operation id) and leave it in the transcript; the human restores it with \`jj op restore <id>\`.
 
+## Where the \`vcs-*\` commands stand
+
+This build names one tool to the model, \`nu\`, and every \`vcs-*\` read and write is a command inside
+it: \`vcs-new "feat(vcs): read the fold as one change"\`. A session opened with the vcs tools named
+active can also call them as tools. When a \`vcs-*\` name is not in the tool list, do not go looking
+for it elsewhere: run it as a command, and \`help vcs-new\` answers the words it takes.
+
 ## Open a change before the work: \`vcs-new(message)\`
 
 jj files every edit in the working copy, so a session that never opens a change ends with one change

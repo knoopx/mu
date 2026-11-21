@@ -1,11 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import {
   changesLineOf,
   documentFigureOf,
   documentPreviewOf,
   documentRowsOf,
-  isMarkdownTool,
+  isMarkdownCommand,
 } from "./view";
 import { MARKDOWN_EDIT_TOOL, MARKDOWN_WRITE_TOOL } from "../constants";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
@@ -38,16 +38,16 @@ const item = (over: Partial<ToolTranscriptItem> = {}): ToolTranscriptItem => ({
 
 describe("which calls this plugin draws", () => {
   test("the two moves on the buffer", () => {
-    expect(isMarkdownTool(MARKDOWN_WRITE_TOOL)).toBe(true);
-    expect(isMarkdownTool(MARKDOWN_EDIT_TOOL)).toBe(true);
-    expect(isMarkdownTool("MARKDOWN-WRITE")).toBe(true);
+    expect(isMarkdownCommand(MARKDOWN_WRITE_TOOL)).toBe(true);
+    expect(isMarkdownCommand(MARKDOWN_EDIT_TOOL)).toBe(true);
+    expect(isMarkdownCommand("MARKDOWN-WRITE")).toBe(true);
   });
 
   test("no load, no save: there is no file behind this pane", () => {
-    expect(isMarkdownTool("markdown-load")).toBe(false);
-    expect(isMarkdownTool("markdown-save")).toBe(false);
-    expect(isMarkdownTool("write")).toBe(false);
-    expect(isMarkdownTool("read")).toBe(false);
+    expect(isMarkdownCommand("markdown-load")).toBe(false);
+    expect(isMarkdownCommand("markdown-save")).toBe(false);
+    expect(isMarkdownCommand("write")).toBe(false);
+    expect(isMarkdownCommand("read")).toBe(false);
   });
 });
 

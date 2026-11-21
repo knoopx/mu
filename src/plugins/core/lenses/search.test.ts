@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { lexicalShapeOf } from "../lib/lenses/command";
 import { searchLens } from "./search";
@@ -93,7 +93,7 @@ describe("search hits", () => {
     expect(read?.consumed).toBe(40);
 
     expect(read?.caption).toBe("40 hits · 1 file");
-    expect(read?.caption ?? "").not.toInclude("not shown");
+    expect(read?.caption ?? "").not.toContain("not shown");
   });
 
   const ONE_FILE = [
@@ -370,14 +370,14 @@ describe("search hits", () => {
     expect(read?.consumed).toBe(34);
 
     expect(read?.caption).toBe("1 hit · 1 file · 33 context lines");
-    expect(read?.caption ?? "").not.toInclude("not shown");
+    expect(read?.caption ?? "").not.toContain("not shown");
   });
 
   test("a search never counts its own hits above the plate of hits", () => {
     const read = searchLens.read(input("rg -n 'to json'", HITS));
 
     expect(searchLens.statesAbove).toBe(false);
-    expect(read?.caption ?? "").not.toInclude("not shown");
+    expect(read?.caption ?? "").not.toContain("not shown");
   });
 
   test("a hit printed on its own stands in the row's column, not the file's", () => {

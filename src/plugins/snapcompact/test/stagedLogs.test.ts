@@ -1,4 +1,4 @@
-import { describe } from "bun:test";
+import { describe } from "vitest";
 import { checkStagedLogs } from "../../../../test/stagedLogs";
 import { SNAPCOMPACT_ITEMS } from "./fixtures/snapcompact";
 

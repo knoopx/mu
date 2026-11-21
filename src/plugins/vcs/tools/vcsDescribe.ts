@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { VCS_DESCRIBE_TOOL } from "../constants";
 import {
   failedResult,
@@ -18,7 +18,6 @@ import {
 } from "../lib/ops";
 import { blocks, tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsDescribeDetails, VcsDescribeParams } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   hash: Type.String({
@@ -101,12 +100,11 @@ async function executeVcsDescribe(
   return toolResult(text, details);
 }
 
-export const vcsDescribeTool: PluginTool<
+export const vcsDescribeCommand: Command<
   typeof Parameters,
   VcsDescribeDetails
 > = {
   name: VCS_DESCRIBE_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "article",
   label: "VCS describe",
   description:

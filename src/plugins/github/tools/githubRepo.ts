@@ -1,14 +1,13 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { GITHUB_REPO_TOOL, GITHUB_TOOL_LABELS } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { GITHUB_REPO_TOOL, GITHUB_COMMAND_LABELS } from "../constants";
 import { readRepo } from "../lib/api/read/repo";
 import { ownerParam, refreshParam, repoParam } from "../lib/params";
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubRepoParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
-import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -23,11 +22,10 @@ async function executeGithubRepo(
   return runRead(readRepo, { ...params, signal });
 }
 
-export const githubRepoTool: PluginTool<typeof Parameters, GithubCall> = {
+export const githubRepoCommand: Command<typeof Parameters, GithubCall> = {
   name: GITHUB_REPO_TOOL,
-  toolsets: [GITHUB_TOOLSET],
   icon: "book",
-  label: GITHUB_TOOL_LABELS[GITHUB_REPO_TOOL],
+  label: GITHUB_COMMAND_LABELS[GITHUB_REPO_TOOL],
   description:
     "Reads one GitHub repository: description, stars, forks, language, licence, " +
     "visibility, open issues, size, when it was last pushed and its default branch. " +

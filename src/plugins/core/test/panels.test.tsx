@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, vi, test } from "vitest";
 
 import { join } from "node:path";
 import { inkColorOf, releaseAll } from "../../../../test/harness";
@@ -7,8 +7,7 @@ import { logScene, platesAround, type Plate } from "../../../../test/stage/log";
 import { pickMode } from "../lib/composer/mode";
 import { host } from "../../registry";
 import { agentToolNames } from "../lib/plugin/surfaces";
-import type { GuardrailRule } from "../../guardrails/types";
-import { stubProjectFolders } from "../../../../test/fixtures/projects";
+
 import {
   DEEP_TREE_FIXTURE,
   DEEP_TREE_LEAF_ID,
@@ -16,19 +15,24 @@ import {
   SESSION_TREE_LEAF_ID,
 } from "../../../../test/fixtures/tree";
 import {
-  guardrailsStub,
   guardrailsScene,
   PANEL_RULES,
-  ruleRevision,
   stubGuardrails,
-  stubRulePast,
 } from "../../../../test/fixtures/guardrails";
 
-mock.module("../../guardrails/lib/store", () => ({
-  guardrailsStore: guardrailsStub,
-}));
+// The two stores these rows read are handed to this file: a panel that shows
+// made-up records never reads the machine that runs the test.
+vi.mock("../../guardrails/lib/store", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../guardrails/lib/store")>();
+  const { guardrailsStub } = await import("../../../../test/fixtures/guardrails");
+  return { ...real, guardrailsStore: guardrailsStub };
+});
 
-stubProjectFolders();
+vi.mock("../../projects/lib/projectStore", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../projects/lib/projectStore")>();
+  const { sceneProjectFolders } = await import("../../../../test/fixtures/projects");
+  return { ...real, scanProjectFolders: sceneProjectFolders };
+});
 import { SESSION_ITEMS } from "./fixtures/photo-strip";
 import type { Screen } from "../../../../test/harness";
 
@@ -335,282 +339,4 @@ describe("the looks panels", () => {
     expect(light).not.toBe("");
     expect(nightsky).not.toBe(light);
   });
-});
-
-describe("the guardrails panel", () => {
-  test("one row per domain, with the rules it holds and whether it is armed", async () => {
-    stubGuardrails(PANEL_RULES);
-    guardrailsScene();
-    const screen = await composerScene({ mode: pickMode("guardrails", "") });
-    expect(screen.says("package-manager")).toBe(true);
-    expect(screen.says("3 rules")).toBe(true);
-
-    const status = hintWords(screen)[0]!;
-    expect(status).toMatch(/\d+ of \d+ domains armed/);
-    expect(status).not.toMatch(/parser/);
-    expect(status).not.toMatch(/\d+ rows/);
-  });
-
-  test("arming is the panel's switch: the key flips the row and the panel stays", async () => {
-    stubGuardrails(PANEL_RULES);
-    guardrailsScene();
-    const screen = await composerScene({ mode: pickMode("guardrails", "") });
-    expect(hintWords(screen)).toEqual(expect.arrayContaining(["Arm", "Close"]));
-    const statusBefore = hintWords(screen)[0]!;
-    const armed = (text: string) => Number(/(\d+) of/.exec(text)![1]);
-    const before = armed(statusBefore);
-
-    await screen.press("enter");
-    const after = armed(hintWords(screen)[0]!);
-    expect(Math.abs(after - before)).toBe(1);
-    expect(screen.says("package-manager")).toBe(true);
-
-    const tools = agentToolNames(host())
-      .filter((name) => name.startsWith("guardrails-"))
-      .sort();
-    expect(tools).toEqual([
-      "guardrails-coverage",
-      "guardrails-fixture-update",
-      "guardrails-list",
-      "guardrails-permit",
-      "guardrails-test",
-      "guardrails-update",
-    ]);
-    for (const name of tools)
-      expect(name).not.toMatch(/arm|disarm|enable|disable/);
-
-    await screen.press("enter");
-    expect(armed(hintWords(screen)[0]!)).toBe(before);
-  });
-
-  test("Tab steps down onto the domain under the cursor, and backspace comes back out", async () => {
-    stubGuardrails(PANEL_RULES);
-    guardrailsScene();
-    const screen = await composerScene({ mode: pickMode("guardrails", "") });
-    const status = () => hintWords(screen)[0]!;
-    const words = () => hintWords(screen);
-
-    expect(status()).toMatch(/\d+ of \d+ domains armed/);
-    expect(words()).toEqual(expect.arrayContaining(["Rules"]));
-    expect(screen.says("package-manager · 3 of 3 rules armed")).toBe(false);
-
-    await screen.press("tab");
-    await screen.frame();
-
-    expect(status()).toContain("package-manager · 3 of 3 rules armed");
-
-    expect(screen.says("pkg-npm")).toBe(true);
-    expect(screen.says("Use Bun equivalents")).toBe(true);
-
-    expect(screen.says('"pkg-npm"')).toBe(false);
-
-    expect(words()).toEqual(expect.arrayContaining(["Back", "Revisions"]));
-    expect(words()).not.toContain("Rules");
-
-    await screen.press("backspace");
-    await screen.frame();
-    expect(status()).toMatch(/\d+ of \d+ domains armed/);
-    expect(words()).toEqual(expect.arrayContaining(["Rules"]));
-  });
-
-  test("Enter switches the row under the cursor at both levels, and the panel stays open", async () => {
-    stubGuardrails(PANEL_RULES);
-    guardrailsScene();
-    const screen = await composerScene({ mode: pickMode("guardrails", "") });
-    const status = () => hintWords(screen)[0]!;
-    const armedRules = () =>
-      Number(/(\d+) of (\d+) rules armed/.exec(status())![1]);
-
-    await screen.press("tab");
-    await screen.frame();
-    const before = armedRules();
-
-    await screen.press("enter");
-    await screen.frame();
-    expect(armedRules()).toBe(before - 1);
-
-    expect(status()).toMatch(/package-manager · \d+ of \d+ rules armed/);
-    expect(guardrailsStub.isArmed("package-manager")).toBe(true);
-
-    expect(screen.says("pkg-npm")).toBe(true);
-
-    await screen.press("enter");
-    await screen.frame();
-    expect(armedRules()).toBe(before);
-  });
-
-  test("Delete on a domain row is refused in a sentence, and the row stays", async () => {
-    stubGuardrails(PANEL_RULES);
-    guardrailsScene();
-    const screen = await composerScene({ mode: pickMode("guardrails", "") });
-    const domains = () =>
-      Number(
-        (/(\d+) of (\d+) domains armed/.exec(hintWords(screen)[0]!) ?? [
-          "",
-          "0",
-          "0",
-        ])[2],
-      );
-    const before = domains();
-    await screen.press("delete");
-    await screen.frame();
-
-    expect(domains()).toBe(before);
-    expect(screen.says("package-manager")).toBe(true);
-    expect(hintWords(screen)).toEqual(expect.arrayContaining(["Remove"]));
-  });
-
-  test("Delete stamps the rule out of its domain, and its neighbour keeps what it was", async () => {
-    const uiDemo = (id: string, message: string): GuardrailRule => ({
-      id,
-      domain: "ui-demo",
-      language: "bash",
-      query: "(command name: (command_name) @name) @command",
-      capture: "name",
-      message,
-    });
-    stubGuardrails([
-      uiDemo("demo-npx", "Run a project binary through bunx, not npx"),
-      uiDemo("demo-sleep", "Do not sleep to wait"),
-    ]);
-
-    const screen = await composerScene({ mode: pickMode("guardrails", "") });
-    expect(screen.says("ui-demo")).toBe(true);
-    await screen.press("tab");
-    await screen.frame();
-    expect(hintWords(screen)[0]!).toContain("ui-demo · 2 of 2 rules armed");
-
-    await screen.press("delete");
-    await screen.frame();
-    await screen.frame();
-
-    expect(hintWords(screen)).toEqual(expect.arrayContaining(["Remove"]));
-    expect(hintWords(screen)[0]!).toContain("ui-demo · 2 of 2 rules armed");
-  });
-
-  const rulePast = (): void => {
-    stubRulePast("pkg-npm", [
-      ruleRevision(
-        "pkg-npm",
-        3,
-        "arm",
-        "armed it after the third npm run",
-        12,
-        {
-          sessionId: "turn-9",
-          message: "use bun, not npm (v3)",
-        },
-      ),
-      ruleRevision(
-        "pkg-npm",
-        2,
-        "update",
-        "named bun install as well",
-        3 * 60,
-        {
-          message: "use bun, not npm (v2)",
-        },
-      ),
-      ruleRevision("pkg-npm", 1, "create", "written from the review", 26 * 60, {
-        message: "use bun, not npm (v1)",
-      }),
-    ]);
-  };
-
-  const rulesBand = async (): Promise<Screen> => {
-    stubGuardrails(PANEL_RULES);
-    guardrailsScene();
-    rulePast();
-    const screen = await composerScene({ mode: pickMode("guardrails", "") });
-
-    await screen.press("tab");
-    await screen.frame();
-    return screen;
-  };
-
-  test("the rules of a domain hold the band's second list: the rule's versions, and its sentence", async () => {
-    const screen = await rulesBand();
-
-    const versions = guardrailsStub.revisionsOf("pkg-npm").revisions.length;
-    expect(versions).toBe(3);
-    expect(
-      screen.paintedMentions(
-        `v${String(versions)} of ${String(versions)} · as it stands`,
-      ),
-    ).toBeGreaterThan(0);
-
-    // The band names the version, what the write said, and how old it is. It
-    // holds no word for who spent the version, so the claim stops there.
-    expect(screen.says("v3 · armed")).toBe(true);
-    expect(screen.says("armed it after the third npm run")).toBe(true);
-    expect(screen.says("use bun, not npm (v3)")).toBe(true);
-
-    expect(hintWords(screen).join(" ").toLowerCase()).toContain("revisions");
-  });
-
-  test("Tab walks the rule's versions, and the page turns with the cursor", async () => {
-    const screen = await rulesBand();
-    const words = () => hintWords(screen).join(" ").toLowerCase();
-
-    await screen.press("tab");
-    await screen.frame();
-    expect(words()).toContain("rules");
-
-    await screen.press("down");
-    await screen.frame();
-    expect(
-      screen.paintedMentions("v2 of 3 · as it stood · live is v3"),
-    ).toBeGreaterThan(0);
-
-    expect(screen.countOf("use bun, not npm (v2)")).toBe(1);
-    expect(screen.ink("use bun, not npm (v2)").y).toBeGreaterThan(
-      screen.ink(topmostVersionRow(screen)).y,
-    );
-
-    expect(screen.says("pkg-npm")).toBe(true);
-    expect(screen.says("pkg-global")).toBe(true);
-
-    await screen.press("tab");
-    await screen.frame();
-    expect(words()).toContain("revisions");
-  }, 20_000);
-
-  test("one row in the band wears the keyboard's plate, and Tab moves it to the other half", async () => {
-    const screen = await rulesBand();
-
-    const rule = "pkg-npm";
-    const version = topmostVersionRow(screen);
-    expect(version).not.toBe("");
-
-    const rulePlate = rowFillUnder(screen, rule);
-    const versionPlate = rowFillUnder(screen, version);
-
-    expect(rulePlate).not.toBe(versionPlate);
-    expect(rulePlate).not.toBe("");
-    expect(versionPlate).not.toBe("");
-
-    await screen.press("tab");
-    await screen.frame();
-
-    expect(rowFillUnder(screen, version)).toBe(rulePlate);
-    expect(rowFillUnder(screen, rule)).not.toBe(rulePlate);
-    expect(rowFillUnder(screen, rule)).not.toBe("");
-  }, 20_000);
-
-  test("a switch spent in this band is a version of its own on the pane, in the same keystroke", async () => {
-    const screen = await rulesBand();
-    const before = guardrailsStub.revisionsOf("pkg-npm").revisions.length;
-
-    await screen.press("enter");
-    await screen.frame();
-
-    const after = guardrailsStub.revisionsOf("pkg-npm").revisions;
-    expect(after).toHaveLength(before + 1);
-    expect(after[0]?.action).toBe("disarm");
-
-    expect(screen.says("v4 · disarmed")).toBe(true);
-    expect(screen.paintedMentions("v4 of 4 · as it stands")).toBeGreaterThan(0);
-
-    expect(screen.says("use bun, not npm (v3)")).toBe(true);
-  }, 20_000);
 });

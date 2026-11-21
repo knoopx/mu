@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, window } from "./rig";
 import { NPM_PACKAGE_ITEM, NPM_SEARCH_ITEM } from "../test/fixtures/hub";
 import { userTurn } from "../test/fixtures/turn";

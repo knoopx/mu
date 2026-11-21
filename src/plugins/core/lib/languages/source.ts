@@ -4,6 +4,7 @@ import { readFileSync, statSync } from "node:fs";
 import type { SourceLanguage } from "./languages";
 
 export const EXTENSION_LANGUAGES: Record<string, SourceLanguage> = {
+  ".nu": "nu",
   ".sh": "bash",
   ".bash": "bash",
   ".zsh": "bash",
@@ -67,4 +68,17 @@ export function readSource(path: string): SourceRead {
   if (text.slice(0, 1024).includes("\u0000"))
     return { ok: false, reason: "binary", bytes: size };
   return { ok: true, text, bytes: size };
+}
+
+const NAMED_LANGUAGES: ReadonlySet<string> = new Set<string>(
+  Object.values(EXTENSION_LANGUAGES),
+);
+
+/**
+ * A language spelled as a word — the word a run carries in its answer — or
+ * null when the word is not one this app has a grammar for.
+ */
+export function languageNamed(word: string): SourceLanguage | null {
+  const named = word.trim().toLowerCase();
+  return NAMED_LANGUAGES.has(named) ? (named as SourceLanguage) : null;
 }

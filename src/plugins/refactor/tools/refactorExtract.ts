@@ -1,9 +1,9 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { missing, toolResult } from "../../core/lib/agent/toolText";
-import { EXTRACT_MARK, EXTRACT_TOOL, REFACTOR_TOOLSET } from "../constants";
+import { EXTRACT_MARK, EXTRACT_COMMAND } from "../constants";
 import { extractAnswerOf } from "../lib/answer";
 import { blankFigures, figuresOf, refusedOf } from "../lib/figures";
 import {
@@ -86,12 +86,11 @@ async function execute(
   return toolResult(extractAnswerOf(figure), figure);
 }
 
-export const refactorExtractTool: PluginTool<
+export const refactorExtractCommand: Command<
   typeof Parameters,
   ExtractDetails
 > = {
-  name: EXTRACT_TOOL,
-  toolsets: [REFACTOR_TOOLSET],
+  name: EXTRACT_COMMAND,
   icon: EXTRACT_MARK,
   label: "Extract a symbol into its own file",
   description:

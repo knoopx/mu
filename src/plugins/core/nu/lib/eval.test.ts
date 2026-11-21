@@ -1,0 +1,365 @@
+// The language the interpreter runs: pipelines, values, `let`, `def`, closures,
+// and the bounds. Every command here is one the test hands in, because there are
+// no built-ins to borrow.
+import { describe, expect, test } from "vitest";
+
+import { commandsForSnippet, sourceOf } from "../commands/environment";
+import { runScript } from "./eval";
+import { parseNu } from "./grammar";
+import {
+  ProgramMissingError,
+} from "../../../../utils/runProgram";
+import {
+  type ProgramAnswer,
+  type ProgramAsked,
+  type ProgramStarter,
+} from "./program";
+import type { NuCommand } from "../commands/api";
+import {
+  fieldOf,
+  isClosure,
+  isRecord,
+  listOf,
+  plainOf,
+  recordOf,
+  rowsOf,
+  type NuValue,
+} from "./values";
+
+// Commands the tests stand in where a real environment would have its own.
+const probe: readonly NuCommand[] = [
+  {
+    name: "probe-table",
+    summary: "a two-row fixture",
+    run: () =>
+      listOf([
+        recordOf([
+          ["name", "app.tsx"],
+          ["size", 12],
+        ]),
+        recordOf([
+          ["name", "README.md"],
+          ["size", 4],
+        ]),
+      ]),
+  },
+  {
+    name: "probe-count",
+    summary: "how many rows arrived",
+    run: (call) =>
+      Array.isArray(plainOf(call.input))
+        ? (plainOf(call.input) as unknown[]).length
+        : 1,
+  },
+  {
+    name: "probe-keep",
+    summary: "keep the rows a closure keeps",
+    run: async (call) => {
+      const closure = call.closure();
+      if (!isClosure(closure)) throw new Error("probe-keep wants a closure");
+      const kept: NuValue[] = [];
+      for (const row of rowsOf(call.input))
+        if (Boolean(await closure.call([row, 0]))) kept.push(row);
+      return listOf(kept);
+    },
+  },
+  {
+    name: "probe-names",
+    summary: "the name column of every row",
+    run: (call) =>
+      listOf(
+        rowsOf(call.input)
+          .filter(isRecord)
+          .map((row) => fieldOf(row, "name") ?? ""),
+      ),
+  },
+];
+
+const probeSource = sourceOf(probe);
+
+async function run(snippet: string) {
+  const { tree } = await parseNu(snippet);
+  return await runScript(tree, {
+    commands: commandsForSnippet([probeSource]),
+    maxSteps: 20_000,
+    maxItems: 2_000,
+  });
+}
+
+describe("pipelines", () => {
+  test("a stage's input is the last stage's value", async () => {
+    expect((await run("probe-table | probe-count")).value).toBe(2);
+  });
+
+  test("a middle stage that is not a built-in stops the pipeline", async () => {
+    const error = await run("probe-table | blurp | probe-count").catch(
+      (cause: unknown) => cause,
+    );
+    expect(String(error)).toContain("no command named");
+  });
+
+  test("the whole snippet's answer is its last value", async () => {
+    expect((await run("probe-table | probe-names | probe-count")).value).toBe(
+      2,
+    );
+  });
+});
+
+describe("values", () => {
+  test("lists, records and ranges are values", async () => {
+    expect((await run("[1 2 3] | probe-count")).value).toBe(3);
+    expect((await run("1..4 | probe-count")).value).toBe(4);
+    expect((await run("{a: 1, b: 2} | probe-count")).value).toBe(1);
+  });
+
+  test("a range counts inclusively, and `..<` does not", async () => {
+    expect((await run("1..4 | probe-count")).value).toBe(4);
+    expect((await run("1..<4 | probe-count")).value).toBe(3);
+  });
+
+  test("file sizes and durations carry their unit", async () => {
+    expect((await run("1mb + 1kb | probe-count")).value).toBe(1);
+    const { tree } = await parseNu("1mb");
+    const { value } = await runScript(tree, {
+      commands: commandsForSnippet(),
+      maxSteps: 99,
+      maxItems: 9,
+    });
+    expect(value).toBe(1_000_000);
+  });
+
+  test("a closure runs over every row a command hands it", async () => {
+    const { tree } = await parseNu(
+      "probe-table | probe-keep { |row| $row.size > 8 } | probe-count",
+    );
+    const { value } = await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+    });
+    expect(value).toBe(1);
+  });
+
+  test("let binds a name for the rest of the snippet", async () => {
+    expect((await run("let n = 6; $n + 1")).value).toBe(7);
+    expect((await run("let xs = [1 2 3]; $xs | probe-count")).value).toBe(3);
+  });
+
+  test("a table literal is a list of records", async () => {
+    const { tree } = await parseNu("[[n, v]; [a, 1] [b, 2]] | probe-column");
+    const { value } = await runScript(tree, {
+      // The table's columns are `n` and `v`; `probe-column` reads `v` out of each
+      // row, which only works if the rows arrived as records.
+      commands: commandsForSnippet([
+        sourceOf([
+          ...probe,
+          {
+            name: "probe-column",
+            summary: "one column of the rows",
+            run: (call) =>
+              listOf(
+                rowsOf(call.input)
+                  .filter(isRecord)
+                  .map((row) => fieldOf(row, "v") ?? ""),
+              ),
+          },
+        ]),
+      ]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+    });
+    expect(plainOf(value)).toEqual([1, 2]);
+  });
+
+  test("a cell path walks a record", async () => {
+    expect((await run("let r = {a: {b: 5}}; $r.a.b")).value).toBe(5);
+  });
+});
+
+describe("a flag that takes no value", () => {
+  // A command's stated parameters say which flags are switches. `open x.json --raw`
+  // and `search --limit 4` are the same shape in the tree, and only the command knows
+  // which flag is which — so the word after a switch is an argument, and the word
+  // after a value-flag is its value.
+  const flags: readonly NuCommand[] = [
+    {
+      name: "probe-flags",
+      summary: "answers the flags and words it was handed",
+      params: [
+        {
+          name: "raw",
+          type: "bool",
+          required: false,
+          description: "a switch",
+          short: "r",
+        },
+        { name: "limit", type: "int", required: false, description: "a value" },
+      ],
+      run: (call) =>
+        JSON.stringify({
+          flags: Object.fromEntries(call.flags),
+          words: call.positional,
+        }),
+    },
+  ];
+
+  const asked = async (snippet: string): Promise<Record<string, unknown>> => {
+    const { tree } = await parseNu(snippet);
+    const { value } = await runScript(tree, {
+      commands: commandsForSnippet([sourceOf(flags)]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+    });
+    return JSON.parse(String(value)) as Record<string, unknown>;
+  };
+
+  test("a switch stands on its own, and the word after it is an argument", async () => {
+    expect(await asked("probe-flags --raw x.json")).toEqual({
+      flags: { raw: true },
+      words: ["x.json"],
+    });
+  });
+
+  test("the one-letter spelling of a switch stands on its own too", async () => {
+    expect(await asked("probe-flags -r x.json")).toEqual({
+      flags: { r: true },
+      words: ["x.json"],
+    });
+  });
+
+  test("a flag that states a value takes the word after it", async () => {
+    expect(await asked("probe-flags --limit 4")).toEqual({
+      flags: { limit: 4 },
+      words: [],
+    });
+  });
+
+  test("a flag the command never stated keeps the older rule", async () => {
+    expect(await asked("probe-flags --nope x")).toEqual({
+      flags: { nope: "x" },
+      words: [],
+    });
+  });
+});
+
+describe("what the interpreter refuses", () => {
+  test("string interpolation is refused, not run", async () => {
+    const error = await run('let who = "nu"; "hi ($who)"').catch(
+      (cause: unknown) => cause,
+    );
+    expect(String(error)).toContain("interpolation");
+  });
+
+  test("a keyword the grammar knows is refused as the name it is not", async () => {
+    const error = await run("overlay use spam").catch(
+      (cause: unknown) => cause,
+    );
+    expect(String(error)).toContain("no command named");
+  });
+
+  test("a huge range is refused rather than built", async () => {
+    const { tree } = await parseNu("1..100000 | probe-count");
+    const failure = await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 20_000,
+      maxItems: 100,
+    }).then(
+      () => "it ran, and built the range",
+      (cause: unknown) => String(cause),
+    );
+    expect(failure).toContain("row cap");
+  });
+
+  test("a long pipeline stops at the step cap", async () => {
+    const { tree } = await parseNu(
+      "[1 2 3] | probe-count; [4 5 6] | probe-count; [7] | probe-count",
+    );
+    const failure = await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 12,
+      maxItems: 2_000,
+    }).then(
+      () => "it ran past the cap",
+      (cause: unknown) => String(cause),
+    );
+    expect(failure).toContain("steps");
+  });
+});
+
+describe("a caret call starts a program", () => {
+  // The runner is stood in, so these cases prove the words a snippet hands a
+  // program and what it hands back, rather than what one machine holds on PATH.
+  const asked: ProgramAsked[] = [];
+
+  const runner: ProgramStarter = async (call) => {
+    asked.push(call);
+    if (call.command === "broken")
+      return { stdout: "", stderr: "two findings", code: 2 };
+    if (call.command === "gone") throw new ProgramMissingError("gone");
+    const answer: ProgramAnswer = {
+      stdout: `${call.command} ${call.args.join(" ")}\n`,
+      stderr: "",
+      code: 0,
+    };
+    return answer;
+  };
+
+  const ran = async (snippet: string) => {
+    asked.length = 0;
+    const { tree } = await parseNu(snippet);
+    const { value } = await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+      startProgram: runner,
+    });
+    return { value, call: asked[0] };
+  };
+
+  const refused = async (snippet: string): Promise<string> =>
+    String(
+      await ran(snippet).catch(
+        (cause: unknown) =>
+          `${cause instanceof Error ? cause.message : String(cause)} ${
+            (cause as { hint?: string })?.hint ?? ""
+          }`,
+      ),
+    );
+
+  test("the caret names the program, and every word after it is an argument", async () => {
+    const { value, call } = await ran("^bun run typecheck");
+    expect(call.command).toBe("bun");
+    expect(call.args).toEqual(["run", "typecheck"]);
+    expect(value).toBe("bun run typecheck\n");
+  });
+
+  test("the caret never asks for a command of this environment", async () => {
+    const { call } = await ran("^probe-table");
+    expect(call.command).toBe("probe-table");
+  });
+
+  test("the stage before the caret is written to stdin as words", async () => {
+    expect((await ran("\"hello\" | ^cat")).call.stdin).toBe("hello");
+    expect((await ran("[1 2] | ^cat")).call.stdin).toBe("1\n2");
+  });
+
+  test("a value reaches the program as one word, spaces and all", async () => {
+    const { call } = await ran("let n = \"two words\"; ^echo $n \"one two\"");
+    expect(call.args).toEqual(["two words", "one two"]);
+  });
+
+  test("a flag is the program word, not a flag of this environment", async () => {
+    const { call } = await ran("^ls -la --color");
+    expect(call.args).toEqual(["-la", "--color"]);
+  });
+
+  test("a program that came back non-zero is a refusal carrying its words", async () => {
+    const error = await refused("^broken");
+    expect(error).toContain("exited with code 2");
+    expect(error).toContain("two findings");
+  });
+
+  test("a program nobody holds is refused by name", async () => {
+    expect(await refused("^gone")).toContain("is not on PATH");
+  });
+});

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { pageAnswer } from "./text";
 import { MAX_PAGE_CHARS } from "../constants";

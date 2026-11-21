@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import type {
   ComposerPanelRow,
@@ -101,6 +101,6 @@ describe("a list band's view", () => {
       return { onKey: () => false };
     });
     expect(asked).toEqual(["gamma"]);
-    expect(view.onKey).toBeFunction();
+    expect(view.onKey).toBeInstanceOf(Function);
   });
 });

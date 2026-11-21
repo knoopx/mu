@@ -1,8 +1,8 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { VCS_SQUASH_TOOL, VCS_TOOL_LABELS, VCS_TOOLSET } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { VCS_SQUASH_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import {
   failedResult,
   missingResult,
@@ -124,11 +124,10 @@ async function executeVcsSquash(
   return toolResult(text, details);
 }
 
-export const vcsSquashTool: PluginTool<typeof Parameters, VcsSquashDetails> = {
+export const vcsSquashCommand: Command<typeof Parameters, VcsSquashDetails> = {
   name: VCS_SQUASH_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "joinFull",
-  label: VCS_TOOL_LABELS[VCS_SQUASH_TOOL],
+  label: VCS_COMMAND_LABELS[VCS_SQUASH_TOOL],
   description:
     "Folds one revision into another: the changes of `from` move into `into`, `from` is " +
     "abandoned, and the merged revision takes `message` as its description. The result reports " +

@@ -4,16 +4,15 @@ import { Type } from "typebox";
 import {
   DEFAULT_RELEASE_LIMIT,
   GITHUB_RELEASE_TOOL,
-  GITHUB_TOOL_LABELS,
+  GITHUB_COMMAND_LABELS,
   MAX_RELEASE_LIMIT,
 } from "../constants";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { readRelease } from "../lib/api/read/release";
 import { limitParam, ownerParam, refreshParam, repoParam } from "../lib/params";
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubReleaseParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
-import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -36,11 +35,10 @@ async function executeGithubRelease(
   return runRead(readRelease, { ...params, signal });
 }
 
-export const githubReleaseTool: PluginTool<typeof Parameters, GithubCall> = {
+export const githubReleaseCommand: Command<typeof Parameters, GithubCall> = {
   name: GITHUB_RELEASE_TOOL,
-  toolsets: [GITHUB_TOOLSET],
   icon: "tagOutline",
-  label: GITHUB_TOOL_LABELS[GITHUB_RELEASE_TOOL],
+  label: GITHUB_COMMAND_LABELS[GITHUB_RELEASE_TOOL],
   description:
     "Reads GitHub releases. With a `tag` it reads one release — tag, name, whether it is a " +
     "prerelease or draft, its author, asset count and its notes as text. With no tag it lists " +

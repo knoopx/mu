@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { fakeDisk } from "../test/disk";
+import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const scratch = mkdtempSync(join(tmpdir(), "mu-test-scratch-"));
+const scratch = fakeDisk.folder("mu-test-scratch");
 
 const SCRATCH_DIRS = [
   "config",

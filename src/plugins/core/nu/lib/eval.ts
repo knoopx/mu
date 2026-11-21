@@ -1,0 +1,899 @@
+// Turns a parsed tree into values.
+//
+// Every node type is named here. Anything not named is refused with the node's
+// own name, which is what keeps a blank environment blank: an unsupported form
+// never falls through to something plausible, and the message names what the
+// snippet tried to do.
+import {
+  NuError,
+  type CommandSet,
+  type NuCommand,
+} from "../commands/api";
+import { callOf, longestName } from "../commands/set";
+import { cellFor, listOf, recordOf, type NuValue } from "./values";
+import { startExternal, type ProgramStarter } from "./program";
+import { MAX_PROGRAM_ARGS } from "../constants";
+
+export interface RunOptions {
+  commands: CommandSet;
+  maxSteps: number;
+  maxItems: number;
+
+  /**
+   * Called after every finished pipeline stage, with what that stage answered.
+   * A tool uses it to show a pipeline arriving a stage at a time instead of all
+   * at once; it carries the stage's own words, so the band can name what it
+   * reached. It is not counted as a step.
+   */
+  onStage?: (stage: { text: string; value: NuValue; steps: number }) => void;
+
+  /**
+   * Called by a command that read a file, with the path it read it at. A tool
+   * uses it to name the language a page of answer words is written in. It is
+   * not counted as a step.
+   */
+  onRead?: (path: string) => void;
+
+  /** A signal that stops a program this snippet started, the same way it stops
+   * the snippet itself. */
+  signal?: AbortSignal;
+
+  /** How a caret call starts its program. The app runner answers this by
+   * default, and a test stands in one of its own. */
+  startProgram?: ProgramStarter;
+}
+
+interface Scope {
+  locals: Map<string, NuValue>;
+  steps: number;
+  options: RunOptions;
+  defined: CommandSet;
+}
+
+const UNITS: Record<string, number> = {
+  b: 1,
+  kb: 1000,
+  mb: 1000 ** 2,
+  gb: 1000 ** 3,
+  tb: 1000 ** 4,
+  kib: 1024,
+  mib: 1024 ** 2,
+  gib: 1024 ** 3,
+  ns: 1,
+  us: 1000,
+  ms: 1000 ** 2,
+  sec: 1000 ** 3,
+  min: 60 * 1000 ** 2,
+  hr: 3600 * 1000 ** 2,
+  day: 86400 * 1000 ** 2,
+  wk: 604800 * 1000 ** 2,
+};
+
+const OPERATORS = new Set([
+  "+",
+  "-",
+  "*",
+  "/",
+  "//",
+  "%",
+  "**",
+  "==",
+  "!=",
+  "<",
+  ">",
+  "<=",
+  ">=",
+  "=~",
+  "!~",
+  "and",
+  "or",
+  "++",
+  "like",
+  "not-like",
+]);
+
+const named = (node: any): any[] =>
+  node.children.filter((child: any) => child.isNamed);
+
+// The parameter types that mean a switch: a flag that stands on its own.
+const SWITCH_TYPES = new Set(["bool", "boolean", "switch"]);
+
+const words = (node: any): string => node.text.trim();
+
+export async function runScript(
+  tree: any,
+  options: RunOptions,
+): Promise<{ value: NuValue; steps: number }> {
+  const scope: Scope = {
+    locals: new Map<string, NuValue>([
+      ["true", true],
+      ["false", false],
+      ["null", null],
+    ]),
+    steps: 0,
+    options,
+    defined: options.commands,
+  };
+
+  let last: NuValue = null;
+  for (const statement of named(tree.rootNode)) {
+    if (statement.type === "comment") continue;
+    last = await statementOf(statement, scope, null);
+  }
+  return { value: last, steps: scope.steps };
+}
+
+function step(scope: Scope): void {
+  scope.steps += 1;
+  if (scope.steps > scope.options.maxSteps)
+    throw new NuError(
+      `the snippet ran past ${scope.options.maxSteps} steps`,
+      "narrow the pipeline: fewer rows, fewer calls",
+    );
+}
+
+async function statementOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  step(scope);
+  switch (node.type) {
+    case "pipeline":
+      return pipelineOf(node, scope, input);
+    case "stmt_let": {
+      const name = named(node).find((child) => child.type === "identifier");
+      const body = named(node).find((child) => child.type === "pipeline");
+      if (name === undefined) throw new NuError("`let` names nothing");
+      scope.locals.set(words(name), await bodyOf(body, scope, null));
+      return null;
+    }
+    case "decl_def":
+      return defineOf(node, scope);
+    case "ERROR":
+    case "MISSING":
+      // The grammar gave up inside the snippet. The tool checks `hasError` first,
+      // so this path is for a caller that did not: name the words the parser
+      // choked on rather than the node type it produced.
+      throw new NuError(
+        `the snippet does not parse as Nushell near ${JSON.stringify(node.text.trim().slice(0, 40))}`,
+        `line ${node.startPosition.row + 1}, column ${node.startPosition.column + 1}`,
+      );
+    default:
+      throw new NuError(
+        `${JSON.stringify(node.type)} is not a form this environment runs`,
+        "this environment runs pipelines, let, and def",
+      );
+  }
+}
+
+async function pipelineOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  let current = input;
+  for (const element of named(node)) {
+    if (element.type !== "pipe_element")
+      throw new NuError(`a pipeline holds ${element.type}, not a stage`);
+    current = await bodyOf(element, scope, current ?? null);
+    scope.options.onStage?.({
+      text: stageWords(element),
+      value: current ?? null,
+      steps: scope.steps,
+    });
+  }
+  return current ?? null;
+}
+
+/** A stage's own words, for a band that says how far a pipeline got. */
+function stageWords(node: any): string {
+  const text = node.text.trim().replace(/\s+/g, " ");
+  return text.length <= 60 ? text : `${text.slice(0, 59)}…`;
+}
+
+async function bodyOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  if (node === undefined) return input;
+  const stages = named(node);
+  if (node.type === "pipe_element") {
+    if (stages.length !== 1)
+      throw new NuError(`a stage holds ${stages.length} expressions`);
+    return expressionOf(stages[0], scope, input);
+  }
+  if (node.type === "pipeline") return pipelineOf(node, scope, input);
+  return expressionOf(node, scope, input);
+}
+
+async function expressionOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  step(scope);
+  switch (node.type) {
+    case "command":
+    case "where_command":
+      return await commandOf(node, scope, input);
+    case "pipeline":
+      return await pipelineOf(node, scope, input);
+    case "block":
+      return await closureOf(node, [], scope);
+    case "val_closure":
+      return await closureOf(node, paramsOf(node), scope);
+    case "expr_binary":
+      return await binaryOf(node, scope, input);
+    case "expr_parentheses":
+      return bodyOf(named(node)[0], scope, input);
+    case "val_number":
+      return Number(node.text);
+    case "val_filesize":
+    case "val_duration":
+      return unitOf(node);
+    case "val_bool":
+      return node.text === "true";
+    case "val_nothing":
+    case "val_null":
+      return null;
+    case "val_string":
+      return await stringOf(node, scope);
+    case "val_variable":
+      return await variableOf(node, scope);
+    case "val_cellpath":
+      return cellFor(input, pathOf(node));
+    case "val_list": {
+      const items: NuValue[] = [];
+      for (const child of named(node)
+        .flatMap((child) =>
+          child.type === "list_body" ? named(child) : [child],
+        )
+        .filter((child) => child.type !== "val_comment"))
+        items.push(await valueOf(child, scope, null));
+      return listOf(items);
+    }
+    case "val_table": {
+      // `[[n, v]; [a, 1] [b, 2]]` is a list of records: the first row names the
+      // columns, the rest fill them. A short row gets `null`, not a guess.
+      const sides = named(node).filter((child) => child.type === "val_list");
+      if (sides.length === 0)
+        throw new NuError("a table names its columns", "[[a, b]; [1, 2]]");
+      const columns = named(sides[0])
+        .flatMap((entry) =>
+          entry.type === "list_body" ? named(entry) : [entry],
+        )
+        .map((entry) => (entry.type === "val_entry" ? entry.text.trim() : ""))
+        .map((word) => word.replace(/^"|"$/g, ""));
+      const rows: NuValue[] = [];
+      for (const row of sides.slice(1)) {
+        const cells = named(row)
+          .flatMap((entry) =>
+            entry.type === "list_body" ? named(entry) : [entry],
+          )
+          .map((entry) =>
+            entry.type === "val_entry" ? (entry.children[0] ?? entry) : entry,
+          );
+        const filled: [string, NuValue][] = [];
+        for (const [index, column] of columns.entries())
+          filled.push([
+            column,
+            cells[index] === undefined
+              ? null
+              : await valueOf(cells[index], scope, null),
+          ]);
+        rows.push(recordOf(filled));
+      }
+      return listOf(rows);
+    }
+    case "val_record":
+      return recordOf(await recordEntries(node, scope));
+    case "val_range":
+      return rangeOf(node, scope);
+    case "val_entry":
+    case "record_entry":
+      return valueOf(named(node).at(-1), scope, input);
+    default:
+      throw new NuError(
+        `${JSON.stringify(node.type)} is not a value this environment runs`,
+        "numbers, strings, bools, nothing, lists, records, ranges, closures",
+      );
+  }
+}
+
+async function valueOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  return node.type === "val_entry" || node.type === "record_entry"
+    ? valueOf(named(node).at(-1), scope, input)
+    : expressionOf(node, scope, input);
+}
+
+async function recordEntries(
+  node: any,
+  scope: Scope,
+): Promise<[string, NuValue][]> {
+  const entries: [string, NuValue][] = [];
+  for (const child of named(node)) {
+    if (child.type !== "record_body") continue;
+    for (const entry of named(child)) {
+      const parts = named(entry);
+      const key = parts[0]?.text.trim().replace(/^"|"$/g, "") ?? "";
+      const value = parts.at(-1);
+      if (key === "") throw new NuError("a record entry names nothing");
+      entries.push([key, await valueOf(value, scope, null)]);
+    }
+  }
+  return entries;
+}
+
+function unitOf(node: any): number {
+  const unit = named(node).find(
+    (child) => child.type === "filesize_unit" || child.type === "duration_unit",
+  );
+  const amount = Number(named(node)[0]?.text ?? node.text);
+  const scale = UNITS[(unit?.text ?? "").toLowerCase()];
+  if (!Number.isFinite(amount) || scale === undefined)
+    throw new NuError(
+      `${JSON.stringify(node.text)} has no unit this environment knows`,
+    );
+  return amount * scale;
+}
+
+async function rangeOf(node: any, scope: Scope): Promise<NuValue> {
+  const sides = named(node);
+  if (sides.length !== 2) throw new NuError("a range has a start and an end");
+  const first = Number(await expressionOf(sides[0], scope, null));
+  const last = Number(await expressionOf(sides[1], scope, null));
+  if (!Number.isFinite(first) || !Number.isFinite(last))
+    throw new NuError(
+      "a range counts between two numbers",
+      `it asked for ${JSON.stringify(node.text.trim())}`,
+    );
+  // `1..4` holds four rows and `1..<4` holds three — the bare `..` is inclusive,
+  // which is the opposite of the range operator most readers expect.
+  const exclusive = node.children.some((child: any) => child.text === "..<");
+  const items: NuValue[] = [];
+  for (let value = first; value <= last; value += 1) {
+    if (!Number.isFinite(value))
+      throw new NuError("a range has to count in whole steps");
+    if (items.length >= scope.options.maxItems)
+      throw new NuError(
+        `a range of ${first}..${last} is past the ${scope.options.maxItems}-row cap`,
+        "take a slice of it",
+      );
+    items.push(value);
+  }
+  if (exclusive && items.length > 0) items.pop();
+  return listOf(items);
+}
+
+function paramsOf(node: any): string[] {
+  const pipes = node.children.find(
+    (child: any) => child.type === "parameter_pipes",
+  );
+  if (pipes === undefined) return [];
+  // `{ |x| … }` carries each parameter as an unnamed node holding the name, and
+  // the pipes are siblings of it, so the pipes themselves have to be skipped.
+  return pipes.children
+    .filter((child: any) => child.type === "parameter")
+    .map((child: any) =>
+      (
+        child.children.find((inner: any) => inner.type === "identifier")
+          ?.text ?? child.text
+      )
+        .trim()
+        .replace(/[?\[\]]/g, ""),
+    )
+    .filter((name: string) => name !== "");
+}
+
+async function closureOf(
+  node: any,
+  params: string[],
+  scope: Scope,
+): Promise<NuValue> {
+  const body = named(node).find((child) => child.type === "pipeline");
+  return {
+    kind: "closure",
+    params,
+    call: (args: NuValue[]) => {
+      const outer = scope.locals;
+      params.forEach((name, index) => outer.set(name, args[index] ?? null));
+      try {
+        return bodyOf(body, scope, null);
+      } finally {
+        scope.locals = outer;
+      }
+    },
+  };
+}
+
+async function defineOf(node: any, scope: Scope): Promise<NuValue> {
+  const head = named(node).find((child) => child.type === "cmd_identifier");
+  const params = named(node)
+    .filter((child) => child.type === "parameter_bracks")
+    .flatMap((bracks) => named(bracks))
+    .filter((child) => child.type === "parameter")
+    .map((parameter) => named(parameter)[0]?.text.trim() ?? "")
+    .filter((name) => name !== "");
+  // A `def` body runs; a block handed to a command is a closure. Both are the
+  // same node, so the definition reads the pipeline inside it and evaluates that.
+  const block = named(node).find((child) => child.type === "block");
+  const body =
+    block === undefined
+      ? undefined
+      : named(block).find((child) => child.type === "pipeline");
+  if (head === undefined) throw new NuError("a definition names nothing");
+  const name = words(head);
+  if (scope.options.commands.find(name) !== undefined)
+    throw new NuError(
+      `${name} is already a command here`,
+      "a definition cannot take a built-in command's name",
+    );
+  scope.defined = childSet(scope.defined, {
+    name,
+    summary: "defined by the snippet",
+    run: (call) => {
+      const outer = scope.locals;
+      params.forEach((parameter, index) =>
+        outer.set(parameter, call.positional[index] ?? call.input),
+      );
+      try {
+        return bodyOf(body, scope, call.input);
+      } finally {
+        scope.locals = outer;
+      }
+    },
+  });
+  return null;
+}
+
+async function commandOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  // `where` is its own node in the grammar and carries no `cmd_identifier`, so
+  // it is answered before the search for a name — otherwise the row-condition
+  // form, whose keyword is an unnamed token, reads as a nameless command.
+  if (node.type === "where_command") return whereOf(node, scope, input);
+
+  const kids = named(node);
+  const head = kids.find((child) => child.type === "cmd_identifier");
+  if (head === undefined) throw new NuError("a command has no name here");
+
+  // A caret asks for a program instead of a command, and it is spelled the way
+  // Nushell spells it: the word under the caret names the program, and every word
+  // after it is an argument of that program rather than a name looked up here.
+  // Permission stands outside the interpreter: the guardrails engine reads this
+  // same tree, and its rule on a caret call refuses the snippet until the person
+  // at the window stands that rule down for one call.
+  if (node.children.some((child: any) => child.text === "^"))
+    return externalOf(words(head), kids.slice(kids.indexOf(head) + 1), scope, input);
+
+  const rest = kids.slice(kids.indexOf(head) + 1);
+  const bare: any[] = [];
+  for (const child of rest) {
+    if (!isBareWord(child)) break;
+    bare.push(child);
+  }
+  const wordsList = [words(head), ...bare.map(words)];
+  const taken = longestName(wordsList, scope.defined);
+  const name = taken.join(" ");
+  const command = scope.defined.find(name);
+  if (command === undefined)
+    throw new NuError(
+      `there is no command named ${JSON.stringify(name)} in this environment`,
+      knownNames(scope),
+    );
+
+  const args = rest.slice(taken.length - 1);
+  const positional: NuValue[] = [];
+  const flags = new Map<string, NuValue | boolean>();
+  // A switch takes no value, so the word after it is an argument of the command.
+  // Which flags are switches comes from the command's own stated parameters: a
+  // snippet's `open x.json --raw` and a tool's `search --limit 4` are the same shape
+  // in the tree, and only the command knows which flag is which. A flag the command
+  // never stated keeps the older rule, and takes the next word.
+  const statedParams = command.params ?? [];
+  const standsAlone = (flag: string): boolean => {
+    const param = statedParams.find(
+      (entry) => entry.name === flag || (entry.short ?? "") === flag,
+    );
+    return (
+      param !== undefined &&
+      SWITCH_TYPES.has((param.type ?? "").trim().toLowerCase())
+    );
+  };
+
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index];
+    if (arg.type === "long_flag" || arg.type === "short_flag") {
+      const flag = named(arg).at(-1)?.text.trim() ?? "";
+      const next = args[index + 1];
+      if (
+        next !== undefined &&
+        next.type !== "long_flag" &&
+        next.type !== "short_flag" &&
+        !standsAlone(flag)
+      ) {
+        flags.set(flag, await expressionOf(next, scope, null));
+        index += 1;
+      } else {
+        flags.set(flag, true);
+      }
+      continue;
+    }
+    positional.push(await expressionOf(arg, scope, null));
+  }
+
+  return command.run(
+    callOf(
+      input ?? null,
+      positional,
+      flags,
+      name || words(head),
+      scope.options.commands,
+      scope.options.onRead,
+    ),
+  );
+}
+
+function isBareWord(node: any): boolean {
+  return (
+    node.type === "val_string" &&
+    !node.children.some((child: any) => child.type === '"' || child.type === "'")
+  );
+}
+
+// A word a caret call hands its program: the quotes the snippet wrote around
+// it are gone, and everything between them is one argument.
+const unquote = (text: string): string =>
+  text.trim().replace(/^[\x27"]|[\x27"]$/g, "");
+
+// Which words a caret call reads as a value rather than as a word. A value is
+// read the way the snippet wrote it, so `^echo $name` and `^echo "two words"`
+// each hand over one argument. Everything else is passed as spelled, flags
+// included: a program reads its own flags, and this environment takes no vote on
+// them.
+const PROGRAM_WORDS = new Set([
+  "val_string",
+  "val_number",
+  "val_variable",
+  "val_bool",
+  "val_nothing",
+  "val_null",
+  "val_filesize",
+  "val_duration",
+  "val_list",
+  "val_record",
+  "val_range",
+  "expr_parentheses",
+]);
+
+/** The words a caret call hands its program. A value is read the way the snippet
+ * wrote it, so it arrives as one word, spaces and all. Anything else is the word
+ * as spelled — a flag keeps the dashes the snippet gave it — and only a group of
+ * words is taken apart, into the words that stand in it.
+ */
+async function programWords(node: any, scope: Scope): Promise<string[]> {
+  if (PROGRAM_WORDS.has(node.type))
+    return [stringify(await expressionOf(node, scope, null))];
+  const word = node.text.trim();
+  if (word !== "" && !/\s/.test(word)) return [unquote(word)];
+  const parts = named(node);
+  if (parts.length === 0) return [unquote(word)];
+  const found: string[] = [];
+  for (const part of parts) found.push(...(await programWords(part, scope)));
+  return found;
+}
+
+/** Starts the program a caret call named, and answers what it wrote. */
+async function externalOf(
+  asked: string,
+  args: any[],
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  const name = unquote(asked);
+  if (name === "")
+    throw new NuError("a caret names no program", "`^bun run typecheck`");
+  const argv: string[] = [];
+  const push = (word: string): void => {
+    if (argv.length >= MAX_PROGRAM_ARGS)
+      throw new NuError(
+        `^${name} takes more than ${String(MAX_PROGRAM_ARGS)} arguments`,
+        "the program reads its own arguments; shape the value in the pipeline instead",
+      );
+    argv.push(word);
+  };
+  for (const arg of args) for (const word of await programWords(arg, scope)) push(word);
+  return startExternal(
+    { command: name, args: argv },
+    input ?? null,
+    scope.options.startProgram,
+    scope.options.signal,
+  );
+}
+
+async function whereOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  const predicate = named(node).find((child) =>
+    ["where_predicate", "val_closure"].includes(child.type),
+  );
+  if (predicate === undefined)
+    throw new NuError("`where` states nothing to keep");
+  const where = scope.defined.find("where");
+  if (where === undefined)
+    throw new NuError(
+      'there is no command named "where" in this environment',
+      knownNames(scope),
+    );
+  const closure =
+    predicate.type === "val_closure"
+      ? await expressionOf(predicate, scope, null)
+      : await predicateClosure(predicate, scope);
+  return await where.run(
+    callOf(input ?? null, [closure], new Map(), "where", scope.options.commands),
+  );
+}
+
+/** `where size > 1mb` becomes a closure over the row it is handed. */
+async function predicateClosure(node: any, scope: Scope): Promise<NuValue> {
+  const parts = node.children.filter(
+    (child: any) =>
+      child.type !== "where_predicate" && child.text.trim() !== "",
+  );
+  const operator = parts.find((child: any) => OPERATORS.has(child.text.trim()));
+  if (operator === undefined)
+    throw new NuError(
+      "this `where` form is not one this environment runs",
+      "where <column> <op> <value>, or where { |row| … }",
+    );
+  const left = parts.find(
+    (child: any) =>
+      child.isNamed && parts.indexOf(child) < parts.indexOf(operator),
+  );
+  const right = parts.find(
+    (child: any) =>
+      child.isNamed && parts.indexOf(child) > parts.indexOf(operator),
+  );
+  const column = left?.text.trim() ?? "";
+  if (column === "") throw new NuError("`where` names no column");
+  return {
+    kind: "closure",
+    params: ["row"],
+    call: async ([row]) =>
+      binary(
+        { type: "expr_binary" },
+        cellFor(row as any, column.split(".")),
+        await expressionOf(right, scope, row ?? null),
+        operator.text.trim(),
+      ),
+  };
+}
+
+async function binaryOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  const [left, right] = named(node);
+  const operator = node.children
+    .find((child: any) => OPERATORS.has(child.text.trim()))
+    ?.text.trim();
+  if (left === undefined || right === undefined || operator === undefined)
+    throw new NuError("an expression is missing one of its sides");
+  return binary(
+    node,
+    await expressionOf(left, scope, input),
+    await expressionOf(right, scope, input),
+    operator,
+  );
+}
+
+function binary(
+  node: any,
+  left: NuValue,
+  right: NuValue,
+  operator: string,
+): NuValue {
+  switch (operator) {
+    case "+":
+      return numberPair(node, left, right, (a, b) => a + b);
+    case "-":
+      return numberPair(node, left, right, (a, b) => a - b);
+    case "*":
+      return numberPair(node, left, right, (a, b) => a * b);
+    case "/":
+      return numberPair(node, left, right, (a, b) => a / b);
+    case "//":
+      return numberPair(node, left, right, (a, b) => Math.floor(a / b));
+    case "%":
+      return numberPair(node, left, right, (a, b) => a % b);
+    case "**":
+      return numberPair(node, left, right, (a, b) => a ** b);
+    case "++":
+      if (
+        Array.isArray(left) ||
+        (typeof left === "object" && left !== null && left.kind === "list")
+      )
+        return {
+          kind: "list",
+          items: [...(left as any).items, ...((right as any).items ?? [])],
+        };
+      if (typeof left === "string" && typeof right === "string")
+        return left + right;
+      throw new NuError("++ joins two lists or two strings");
+    case "==":
+      return same(left, right);
+    case "!=":
+      return !same(left, right);
+    case "<":
+      return numberPair(node, left, right, (a, b) => a < b) as boolean;
+    case ">":
+      return numberPair(node, left, right, (a, b) => a > b) as boolean;
+    case "<=":
+      return numberPair(node, left, right, (a, b) => a <= b) as boolean;
+    case ">=":
+      return numberPair(node, left, right, (a, b) => a >= b) as boolean;
+    case "=~":
+    case "like":
+      return typeof left === "string" && new RegExp(String(right)).test(left);
+    case "!~":
+    case "not-like":
+      return typeof left === "string" && !new RegExp(String(right)).test(left);
+    case "and":
+      return Boolean(left) && Boolean(right);
+    case "or":
+      return Boolean(left) || Boolean(right);
+    default:
+      throw new NuError(`${operator} is not an operator this environment runs`);
+  }
+}
+
+function numberPair(
+  node: any,
+  left: NuValue,
+  right: NuValue,
+  join: (a: number, b: number) => number | boolean,
+): NuValue {
+  if (typeof left !== "number" || typeof right !== "number")
+    throw new NuError(
+      `${JSON.stringify(node.type)} needs two numbers`,
+      `got ${typeof left} and ${typeof right}`,
+    );
+  return join(left, right) as NuValue;
+}
+
+function same(left: NuValue, right: NuValue): boolean {
+  if (typeof left === "object" || typeof right === "object")
+    return JSON.stringify(left) === JSON.stringify(right);
+  return left === right;
+}
+
+async function stringOf(node: any, scope: Scope): Promise<string> {
+  // Single quotes are text in Nushell: escapes, `$(…)` and all stay as written.
+  if (node.children.some((child: any) => child.type === "'"))
+    return node.children
+      .filter((child: any) => child.type !== "'")
+      .map((child: any) => child.text)
+      .join("");
+  // A bare word — `get name`, `to json`, `open x.json` — is its own text. It
+  // reaches here with no children at all, so this test comes before the quoted
+  // case: a bare word has no content node to read, and reading one is how every
+  // unquoted argument silently became the empty string.
+  if (!node.children.some((child: any) => child.type === '"'))
+    return node.text.trim();
+  const inner = node.children.filter((child: any) => child.type !== '"');
+  if (inner.length === 0) return "";
+  // `"hi ($who)"` looks like text and is a program. Running it would mean a
+  // second evaluator inside a string, so it is refused by name instead.
+  const raw = node.text;
+  if (/\$\(|\(\s*[^()]*\$/.test(raw))
+    throw new NuError(
+      "string interpolation is not run in this environment",
+      `write the text out, or build it with a command: ${raw.slice(0, 40)}`,
+    );
+  let out = "";
+  for (const child of inner) {
+    if (child.type === "string_content") out += contentText(child);
+    else if (child.type === "escape_sequence") out += unescape(child.text);
+    else out += stringify(await expressionOf(child, scope, null));
+  }
+  return out;
+}
+
+/** One run of a string's own words. The grammar hangs an `escape_sequence` node
+ *  *inside* the content it belongs to, so the content's text still wears the
+ *  backslash: taking it whole is how `"[{\"n\":1}]"` reached `from json` with
+ *  the escapes uncooked. */
+function contentText(node: any): string {
+  // The content's text is the run as typed, escapes and all; the escape nodes
+  // inside it say where each escape stands. So the run is cooked in place:
+  // every escape node's own words replaced by what they mean.
+  let out = node.text;
+  for (const part of node.children.filter((child: any) => child.isNamed))
+    if (part.type === "escape_sequence")
+      out = out.replace(part.text, unescape(part.text));
+  return out;
+}
+
+function unescape(text: string): string {
+  return text
+    .replace("\\n", "\n")
+    .replace("\\t", "\t")
+    .replace('\\"', '"')
+    .replace("\\\\", "\\");
+}
+
+async function variableOf(node: any, scope: Scope): Promise<NuValue> {
+  // `$env` and `$nu` are their own token in the grammar, not an identifier, and
+  // the blank environment has neither: no process environment to read, no shell
+  // to introspect. Naming them apart is the difference between "unknown name"
+  // and the actual reason.
+  const name =
+    node.children
+      .find((child: any) => child.type !== "$" && child.type !== "cell_path")
+      ?.text.trim() ?? "";
+  if (name === "env" || name === "nu")
+    throw new NuError(
+      `there is no $${name} in this environment`,
+      name === "env"
+        ? "this shell has no process environment; let binds the names a snippet needs"
+        : "this shell does not report on itself",
+    );
+  if (!scope.locals.has(name))
+    throw new NuError(
+      `there is no name $${name} in this environment`,
+      "let binds one; there is no $env and no $nu",
+    );
+  const path = named(node).find((child) => child.type === "cell_path");
+  const value = scope.locals.get(name) as NuValue;
+  return path === undefined ? value : cellFor(value, pathOf(path));
+}
+
+function pathOf(node: any): string[] {
+  // The grammar carries each step as a `path` node whose text still wears its
+  // leading dot — `.name`, `.0` — so the dot is part of the node, not a
+  // separator to search for.
+  return node.children
+    .map((child: any) => child.text.trim())
+    .join("")
+    .split(".")
+    .filter((step: string) => step !== "");
+}
+
+function stringify(value: NuValue): string {
+  if (value === null) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean")
+    return String(value);
+  return JSON.stringify(value);
+}
+
+function knownNames(scope: Scope): string {
+  const names = scope.defined.names();
+  if (names.length === 0)
+    return "there are no built-in commands in this environment";
+  return `the built-in commands: ${names.slice(0, 12).join(", ")}${names.length > 12 ? `, … ${names.length - 12} more` : ""}`;
+}
+
+/** A def lives for this snippet only: the shared set is never written to. */
+function childSet(parent: CommandSet, command: NuCommand): CommandSet {
+  const extra = new Map<string, NuCommand>([[command.name, command]]);
+  return {
+    add: () => {
+      throw new NuError("a snippet cannot register commands outside itself");
+    },
+    find: (name) => extra.get(name) ?? parent.find(name),
+    names: () => [...new Set([...parent.names(), ...extra.keys()])].sort(),
+  };
+}

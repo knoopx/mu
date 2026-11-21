@@ -1,13 +1,12 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
 import { limitParam } from "../../core/lib/agent/searchParams";
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT } from "../constants";
 import { searchAnswerOf } from "../lib/registry/answer";
 import { searchNpm } from "../lib/npm/search";
 import type { SearchFigure } from "../types";
-import { PACKAGE_REGISTRIES_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   query: Type.String({
@@ -19,12 +18,11 @@ const Parameters = Type.Object({
   limit: limitParam("packages", DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT),
 });
 
-export const npmSearchPackagesTool: PluginTool<
+export const npmSearchPackagesCommand: Command<
   typeof Parameters,
   SearchFigure
 > = {
   name: "npm-search-packages",
-  toolsets: [PACKAGE_REGISTRIES_TOOLSET],
   icon: "search",
   label: "npm Search",
   description:

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { lexicalShapeOf } from "../../core/lib/lenses/command";
 import { statLens } from "./stat";
@@ -125,7 +125,7 @@ describe("a diff's stat", () => {
     expect(block.files).toHaveLength(24);
     expect(block.hidden).toBe(6);
 
-    expect(read?.caption ?? "").not.toInclude("not shown");
+    expect(read?.caption ?? "").not.toContain("not shown");
   });
 
   test("a table with a number in it is not a stat", () => {

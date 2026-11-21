@@ -1,4 +1,4 @@
-import { describe } from "bun:test";
+import { describe } from "vitest";
 import { checkStagedLogs } from "../../../../test/stagedLogs";
 import { PROJECT_SWITCH_ITEMS } from "./fixtures/project-switch";
 

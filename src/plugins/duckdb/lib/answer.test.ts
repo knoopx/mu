@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { gridTextOf, queryAnswerOf } from "./answer";
 import type { QueryFigure } from "../types";

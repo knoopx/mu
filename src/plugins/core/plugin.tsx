@@ -39,10 +39,11 @@ import {
 import { TREE_HINTS } from "./lib/session/shortcuts";
 import {
   CodemodeToolRows,
-  isCodemodeTool,
+  isCodemodeCommand,
 } from "./components/CodemodeToolRows";
 import { bannerHeaderBlock } from "./components/BannerBlocks";
 import { codemodePreviewOf } from "./lib/codemode/script";
+import { registerNu } from "./nu/register";
 import { checksExtension } from "./lib/checks/hook";
 import { checkSwitches } from "./lib/checks/switches";
 import { listingRule } from "./lenses/listed";
@@ -58,6 +59,11 @@ import { lensOf } from "./lib/testing/providers";
 import { writtenRule } from "./lenses/written";
 
 export const corePlugin = definePlugin("core", CORE_IDENTITY, (app) => {
+  // The interpreter first: this app hands the model one name, and core declares it.
+  // Every other capability is a command some plugin declares for itself, and a
+  // snippet reaches it through this.
+  registerNu(app);
+
   app.banner.register(bannerHeaderBlock);
 
   app.extensions.register(checksExtension(() => app.checks.sources()));
@@ -81,7 +87,7 @@ export const corePlugin = definePlugin("core", CORE_IDENTITY, (app) => {
 
   app.log.rows({
     key: "codemode",
-    owns: isCodemodeTool,
+    owns: isCodemodeCommand,
 
     frame: "page",
     body: (item) => (

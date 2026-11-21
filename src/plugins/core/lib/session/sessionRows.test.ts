@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 import { sessionRows, sessionStatusText } from "./sessionRows";
 import { SESSION_ROWS_CAP, type SessionListRow } from "./sessionList";
 

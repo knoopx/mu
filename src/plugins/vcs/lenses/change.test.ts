@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { changeLens } from "./change";
 import { patchLens } from "./patch";
@@ -159,7 +159,7 @@ describe("a change in jj's own form", () => {
   test("a file jj moved names the file it came from and the file it became", () => {
     const moved = [
       "Modified regular file src/plugins/agenda/test/agendaPane.test.tsx (test/ui/agendaPane.test.tsx => src/plugins/agenda/test/agendaPane.test.tsx):",
-      '   1    1: import { test } from "bun:test";',
+      '   1    1: import { test } from "vitest";',
       "   2    2: ",
     ].join("\n");
 

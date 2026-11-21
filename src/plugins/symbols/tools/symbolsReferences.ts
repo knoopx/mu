@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -26,7 +26,6 @@ import type {
   SymbolsReferencesParams,
   SymbolsStatus,
 } from "../types";
-import { SYMBOLS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   name: nameParam(),
@@ -169,12 +168,11 @@ async function execute(
   );
 }
 
-export const symbolsReferencesTool: PluginTool<
+export const symbolsReferencesCommand: Command<
   typeof Parameters,
   SymbolsReferencesDetails
 > = {
   name: SYMBOLS_REFERENCES_TOOL,
-  toolsets: [SYMBOLS_TOOLSET],
   icon: REFERENCES_MARK,
   label: "Symbol references",
   description:

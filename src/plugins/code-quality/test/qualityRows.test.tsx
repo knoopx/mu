@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { releaseAll } from "../../../../test/harness";
 import { ink, logScene, plates } from "../../../../test/stage/log";
 import { METER_RULE_HEIGHT, METER_TRACK_WIDTH } from "../../core/lib/ui/tokens";

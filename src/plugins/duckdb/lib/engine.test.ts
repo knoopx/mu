@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { afterAll, describe, expect, test } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,7 +8,7 @@ import { endSession, engineVersion, sessionDatabase } from "./engine";
 import { queryAnswerOf } from "./answer";
 import { runQuery } from "./query";
 
-const dir = mkdtempSync(join(tmpdir(), "mu-duckdb-"));
+const dir = fakeDisk.folder("mu-duckdb");
 
 describe("the engine", () => {
   test("it starts, and names itself", async () => {

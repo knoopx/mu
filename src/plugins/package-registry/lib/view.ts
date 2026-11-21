@@ -27,7 +27,7 @@ import type {
   SearchFigure,
 } from "../types";
 import { bytesLabel } from "../../core/lib/utils/measures";
-import { ownsTool } from "../../core/lib/agent/toolNames";
+import { ownsCommand } from "../../core/lib/agent/toolNames";
 import {
   answerPairOf,
   hitRowsOf,
@@ -47,8 +47,8 @@ export interface RegistryToolView {
   detail: DetailFigure | null;
 }
 
-export const isRegistryTool = (name: string): boolean =>
-  ownsTool(REGISTRY_TOOLS, name);
+export const isRegistryCommand = (name: string): boolean =>
+  ownsCommand(REGISTRY_TOOLS, name);
 
 function sourceOf(value: unknown): RegistrySource {
   return detailWord(value, SOURCES) ?? "npm";
@@ -157,7 +157,7 @@ export function registryViewOf(
   details: unknown,
   itemStatus: string,
 ): RegistryToolView | null {
-  if (!isRegistryTool(name)) return null;
+  if (!isRegistryCommand(name)) return null;
 
   const pair = answerPairOf(
     details,

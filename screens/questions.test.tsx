@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, window } from "./rig";
 import { askStore } from "../src/plugins/interaction/lib/store";
 import { HISTORY_ITEMS } from "../src/plugins/core/test/fixtures/history-tree";

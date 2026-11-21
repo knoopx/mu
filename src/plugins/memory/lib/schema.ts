@@ -1,4 +1,9 @@
-export const MEMORY_MIGRATIONS: readonly string[] = [
+/** The tables and indexes a new memory database is built from. They run over
+ * an empty file, the first time that file is opened. Nothing here is replayed
+ * against a database that already holds tables: the shape of a store the person
+ * has is changed by the person, at the sqlite prompt.
+ */
+export const MEMORY_SCHEMA: readonly string[] = [
   `CREATE TABLE IF NOT EXISTS memories (
    name TEXT PRIMARY KEY,
    scope TEXT NOT NULL CHECK (scope IN ('global', 'project')),

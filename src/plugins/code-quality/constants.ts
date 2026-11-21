@@ -1,5 +1,3 @@
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
-
 import type { BadgeVariant } from "adwaita-gpuix";
 
 export const CODE_COMPLEXITY_TOOL = "code-complexity";
@@ -44,9 +42,3 @@ export const MAX_FINDING_LIMIT = 200;
 
 export const DEFAULT_TRACE_DEPTH = 2;
 export const MAX_TRACE_DEPTH = 5;
-
-export const JAVASCRIPT_TOOLSET: ToolsetRef = {
-  name: "javascript",
-  summary:
-    "Grade a TypeScript or JavaScript project for complexity, dead code and duplicated code",
-};

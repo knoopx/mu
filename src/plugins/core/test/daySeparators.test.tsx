@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 
 import type { TranscriptItem } from "../lib/agent/transcriptState";
 import { PAGE_INSET } from "../lib/ui/transcriptLayout";

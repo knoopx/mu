@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import {
   blockStatementOf,
@@ -367,7 +367,7 @@ describe("which lens reads an answer", () => {
 
   test("a command that printed a source file is read as that file, not as text", () => {
     const source = [
-      'import { describe, expect, test } from "bun:test";',
+      'import { describe, expect, test } from "vitest";',
       "",
       'describe("a lens", () => {',
       '  test("reads a listing", () => expect(1).toBe(1));',

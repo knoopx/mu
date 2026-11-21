@@ -1,13 +1,12 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { limitOf, limitParam } from "../../core/lib/agent/searchParams";
 import { toolResult } from "../../core/lib/agent/toolText";
 import {
   DEFAULT_RESULT_LIMIT,
   MAX_RESULT_LIMIT,
   MEMORY_CATALOG_TOOL,
-  MEMORY_TOOLSET,
 } from "../constants";
 import { catalogAnswerOf } from "../lib/answer";
 import {
@@ -32,17 +31,16 @@ const Parameters = Type.Object({
   ),
 });
 
-export const memoryCatalogTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memoryCatalogCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_CATALOG_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "list-alt",
   label: "List memories",
   description:
     "Lists what the store holds: this project's records, the user's own, and the instruction pages" +
-    " of kind `skill` — shipped by this build or kept by an earlier conversation — in one store" +
+    " of kind `skill` — built-in to this build or kept by an earlier conversation — in one store" +
     " that outlives the conversation. The order is this project's knowledge first, then importance," +
     " then what was reached for most recently. Each line gives the name, kind, scope and one-line" +
-    " summary. `kinds: [\"skill\"]` answers with the pages alone. The answer states the whole count," +
+    ' summary. `kinds: ["skill"]` answers with the pages alone. The answer states the whole count,' +
     " so a short list is not the whole store. It carries summaries and not details, so use" +
     " `memory-search` when there is a question.",
   promptSnippet:

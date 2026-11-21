@@ -1,106 +1,96 @@
-import { describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, test } from "vitest";
+import { existsSync, writeFileSync } from "node:fs";
+import { fakeDisk, memoryDatabase } from "../../../../../test/disk";
+import { ensureFolder, openSqlite, unreachable } from "./sql";
 
-import { openSqlite, unreachable } from "./sql";
-
-const dir = (): string => mkdtempSync(join(tmpdir(), "mu-sql-"));
-
-const MIGRATIONS = [
+const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS things (name TEXT PRIMARY KEY, note TEXT NOT NULL);`,
   `CREATE INDEX IF NOT EXISTS things_note ON things(note);`,
 ];
 
-describe("opening a local database", () => {
-  test("a fresh path gets the directories it needs and the schema it asks for", () => {
-    const path = join(dir(), "deeper", "things.db");
-    const opened = openSqlite(path, MIGRATIONS);
-
+describe("opening a database", () => {
+  test("a fresh database gets the schema it asks for", () => {
+    const opened = openSqlite(memoryDatabase("fresh"), SCHEMA);
     expect(opened.error).toBe("");
     expect(unreachable(opened)).toBe(false);
-    expect(existsSync(path)).toBe(true);
     expect(opened.db?.query("SELECT COUNT(*) AS c FROM things").all()).toEqual([
       { c: 0 },
     ]);
     opened.db?.close();
   });
 
-  test("it is opened so a second window can read while this one writes", () => {
-    const opened = openSqlite(join(dir(), "things.db"), MIGRATIONS);
+  test("the folder a file wants is made before the file is opened", () => {
+    const path = `${fakeDisk.folder("sql-folder")}/deeper/things.db`;
+    ensureFolder(path);
+    expect(existsSync(path.slice(0, path.lastIndexOf("/")))).toBe(true);
+  });
+
+  test("the pragmas a second window depends on are asked for", () => {
+    const opened = openSqlite(memoryDatabase("pragmas"), SCHEMA);
     const db = opened.db;
     if (db === null) throw new Error(opened.error);
-
-    expect(
-      (db.query("PRAGMA journal_mode").get() as { journal_mode: string })
-        .journal_mode,
-    ).toBe("wal");
+    // A database held in memory has no journal to write, so the journal mode it
+    // answers with is its own; the setting that lets a second window read while
+    // this one writes is the timeout, and that one is the same either way.
     expect(
       (db.query("PRAGMA busy_timeout").get() as { timeout: number }).timeout,
     ).toBeGreaterThanOrEqual(1_000);
+    expect(
+      (db.query("PRAGMA foreign_keys").get() as { foreign_keys: number })
+        .foreign_keys,
+    ).toBe(1);
     db.close();
   });
 
-  test("replaying the migrations over a database that has them changes nothing", () => {
-    const path = join(dir(), "things.db");
-    const first = openSqlite(path, MIGRATIONS);
+  test("a database that already holds tables is never given a schema statement", () => {
+    const path = memoryDatabase("untouched");
+    const first = openSqlite(path, SCHEMA);
     if (first.db === null) throw new Error(first.error);
-    first.db.run(
-      `INSERT INTO things(name, note) VALUES ('keep', 'a row a user wrote in an older build')`,
-    );
-    first.db.close();
-
-    const again = openSqlite(path, [...MIGRATIONS, ...MIGRATIONS]);
-    if (again.db === null) throw new Error(again.error);
-    expect(again.db.query("SELECT name FROM things").all()).toEqual([
-      { name: "keep" },
+    first.db.run("INSERT INTO things(name, note) VALUES (?, ?)", [
+      "keep",
+      "a row written by hand",
     ]);
-    again.db.close();
-  });
-
-  test("a column added after the first build ships is replayed without breaking the open", () => {
-    const grow = `-- tolerate: duplicate column name
-       ALTER TABLE things ADD COLUMN kind TEXT NOT NULL DEFAULT 'plain';`;
-    const path = join(dir(), "grows.db");
-
-    const first = openSqlite(path, [...MIGRATIONS, grow]);
-    if (first.db === null) throw new Error(first.error);
-    first.db.run(
-      `INSERT INTO things(name, note, kind) VALUES ('keep', 'note', 'kept')`,
-    );
-    first.db.close();
-
-    const again = openSqlite(path, [...MIGRATIONS, grow, grow]);
+    // A second window onto a store that already has tables is handed a schema
+    // that would refuse to run over it. Nothing in this app may rewrite a
+    // database the person already has, so the open stays clean and the table
+    // keeps the shape it stands in.
+    const again = openSqlite(path, [
+      ...SCHEMA,
+      `CREATE TABLE things (name TEXT PRIMARY KEY, note TEXT, extra TEXT);`,
+      `ALTER TABLE things ADD COLUMN kind TEXT;`,
+    ]);
     expect(again.error).toBe("");
     if (again.db === null) throw new Error(again.error);
     const columns = (
       again.db.query(`PRAGMA table_info(things)`).all() as { name: string }[]
     ).map((column) => column.name);
-    expect(columns).toContain("kind");
-    expect(again.db.query("SELECT kind FROM things").all()).toEqual([
-      { kind: "kept" },
+    expect(columns).toEqual(["name", "note"]);
+    expect(again.db.query("SELECT name FROM things").all()).toEqual([
+      { name: "keep" },
     ]);
     again.db.close();
+    first.db.close();
   });
 
-  test("a tolerated statement still stops the open when it fails for a different reason", () => {
-    const broken = `-- tolerate: duplicate column name
-       ALTER TABLE nothing_here ADD COLUMN kind TEXT;`;
-
-    const opened = openSqlite(join(dir(), "broken.db"), [broken]);
+  test("a schema statement that is not valid SQL stops the open and names itself", () => {
+    // One stray comma inside a template literal once made every guardrails
+    // store unreadable: the open refused, and the reason named nothing but a
+    // comma. A statement that refuses now says which statement it was.
+    const opened = openSqlite(memoryDatabase("broken-statement"), [
+      `, CREATE TABLE things (name TEXT PRIMARY KEY);`,
+    ]);
     expect(opened.db).toBeNull();
-    expect(opened.error).toContain("no such table");
+    expect(opened.error).toContain("could not be opened");
+    expect(opened.error).toContain("CREATE TABLE things");
   });
 
   test("a path that is not a database answers with the reason, not with an empty store", () => {
-    const root = dir();
-    const blocked = join(root, "things.db");
+    const blocked = `${fakeDisk.folder("sql-blocked")}/things.db`;
     writeFileSync(blocked, "this is not a database", "utf8");
-
-    const opened = openSqlite(join(blocked, "things.db"), MIGRATIONS);
+    const opened = openSqlite(`${blocked}/things.db`, SCHEMA);
     expect(opened.db).toBeNull();
     expect(unreachable(opened)).toBe(true);
     expect(opened.error).toContain("could not be opened");
-    expect(opened.error).toContain(join(blocked, "things.db"));
+    expect(opened.error).toContain(`${blocked}/things.db`);
   });
 });

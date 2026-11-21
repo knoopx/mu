@@ -1,4 +1,4 @@
-import { FETCH_TOOL_NAME } from "../../constants";
+import { FETCH_COMMAND_NAME } from "../../constants";
 import { capPage } from "../../lib/clean";
 import { pageAnswer } from "../../lib/text";
 import type { WebFetchDetails } from "../../types";
@@ -57,7 +57,7 @@ export const ORIENTATION_DETAILS: WebFetchDetails = {
 
 const ORIENTATION_ITEM = ran(
   "call-fetch-orientation",
-  FETCH_TOOL_NAME,
+  FETCH_COMMAND_NAME,
   { url: ORIENTATION_URL },
   pageAnswer(ORIENTATION_DETAILS),
   2_000,
@@ -72,7 +72,7 @@ const ORIENTATION_AGAIN_DETAILS: WebFetchDetails = {
 
 const ORIENTATION_AGAIN_ITEM = ran(
   "call-fetch-orientation-again",
-  FETCH_TOOL_NAME,
+  FETCH_COMMAND_NAME,
   { url: ORIENTATION_URL },
   pageAnswer(ORIENTATION_AGAIN_DETAILS),
   9_000,
@@ -123,7 +123,7 @@ export const API_DETAILS: WebFetchDetails = {
 
 const API_ITEM = ran(
   "call-fetch-api",
-  FETCH_TOOL_NAME,
+  FETCH_COMMAND_NAME,
   { url: API_URL },
   pageAnswer(API_DETAILS),
   12_000,
@@ -132,7 +132,7 @@ const API_ITEM = ran(
 
 const DEAD_ITEM = failed(
   "call-fetch-dead",
-  FETCH_TOOL_NAME,
+  FETCH_COMMAND_NAME,
   { url: "https://docs.rs/photon/latest/photon/imageops/resize/index.html" },
   "web-fetch failed: The page could not be read: Error: Failed to navigate to https://docs.rs/photon/latest/photon/imageops/resize/index.html: Network error: timed out",
   30_000,

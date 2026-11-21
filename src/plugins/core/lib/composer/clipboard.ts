@@ -46,7 +46,7 @@ export type ClipboardRunner = (
 export interface ClipboardAnswer<T> {
   value: T | null;
 
-  noTool: boolean;
+  noCommand: boolean;
 
   fromSelection: boolean;
 }
@@ -73,7 +73,7 @@ function candidates(
   return [...new Set([...named, ...rest])];
 }
 
-interface ClipboardTool {
+interface ClipboardCommand {
   command: string;
 
   offerArgs: Record<ClipboardSource, string[]>;
@@ -85,7 +85,7 @@ interface ClipboardTool {
   ) => string[];
 }
 
-const TOOLS: ClipboardTool[] = [
+const TOOLS: ClipboardCommand[] = [
   {
     command: "wl-paste",
     offerArgs: {
@@ -116,7 +116,7 @@ const TOOLS: ClipboardTool[] = [
 ];
 
 interface Offer {
-  tool: ClipboardTool;
+  tool: ClipboardCommand;
 
   source: ClipboardSource;
 
@@ -147,7 +147,7 @@ const runProgram: ClipboardRunner = (command, args, timeoutMs) =>
 async function readOffers(
   run: ClipboardRunner,
   source: ClipboardSource,
-): Promise<{ offers: Offer[]; noTool: boolean }> {
+): Promise<{ offers: Offer[]; noCommand: boolean }> {
   const offers: Offer[] = [];
   let asked = false;
   for (const tool of TOOLS) {
@@ -164,7 +164,7 @@ async function readOffers(
 
     break;
   }
-  return { offers, noTool: !asked };
+  return { offers, noCommand: !asked };
 }
 
 async function readBytes(
@@ -216,23 +216,23 @@ async function readKind<T>(
   run: ClipboardRunner,
   kind: (offer: Offer) => Promise<T | null>,
 ): Promise<ClipboardAnswer<T>> {
-  let noTool = true;
+  let noCommand = true;
   for (const source of SOURCES) {
     const found = await readOffers(run, source);
-    noTool = noTool && found.noTool;
+    noCommand = noCommand && found.noCommand;
     for (const offer of found.offers) {
       const value = await kind(offer);
       if (value !== null) {
         return {
           value,
-          noTool: false,
+          noCommand: false,
           fromSelection: source === "selection",
         };
       }
     }
-    if (found.offers.length > 0 || found.noTool) break;
+    if (found.offers.length > 0 || found.noCommand) break;
   }
-  return { value: null, noTool, fromSelection: false };
+  return { value: null, noCommand, fromSelection: false };
 }
 
 export function readClipboardImage(

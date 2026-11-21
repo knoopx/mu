@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { budgetPrintedParts, elidedLine } from "./printBudget";
 import type { AnswerPart } from "../../core/lib/lenses/types";

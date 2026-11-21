@@ -1,31 +1,27 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import "../registry";
 import { createPluginHost } from "../core/lib/plugin/host";
 import { interactionPlugin } from "./plugin";
-import { ASK_TOOL_NAME } from "./constants";
+import { ASK_COMMAND_NAME } from "./constants";
 
 const HOST_FOR_TEST = createPluginHost([interactionPlugin]);
 
 describe("the interaction plugin's registration", () => {
-  test("it registers the one tool, on the name a guardrail rule points at", () => {
-    expect(HOST_FOR_TEST.slots.tools.map((tool) => tool.name)).toEqual([
-      ASK_TOOL_NAME,
+  test("it declares the one command, on the name a guardrail rule points at", () => {
+    expect(HOST_FOR_TEST.slots.commands.map((command) => command.name)).toEqual([
+      ASK_COMMAND_NAME,
     ]);
   });
 
-  test("the tool names no toolset, so it is core and declared with every request", () => {
-    const [tool] = HOST_FOR_TEST.slots.tools;
-
-    expect(tool.toolsets).toBeUndefined();
-
-    expect(HOST_FOR_TEST.slots.toolsets.size).toBe(0);
-    expect(tool.exposure).toBeUndefined();
+  test("the command is a command: it claims no door to the model", () => {
+    expect(HOST_FOR_TEST.slots.agent).toEqual([]);
+    expect(HOST_FOR_TEST.contributionsFor("interaction").agent).toEqual([]);
   });
 
   test("its calls are drawn by this plugin's rows", () => {
     const surfaces = HOST_FOR_TEST.slots.rows.filter((surface) =>
-      surface.owns(ASK_TOOL_NAME),
+      surface.owns(ASK_COMMAND_NAME),
     );
 
     expect(surfaces.map((surface) => surface.key)).toEqual(["ask"]);

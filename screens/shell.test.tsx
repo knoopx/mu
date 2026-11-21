@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, waitInk, window } from "./rig";
 import { pickMode } from "../src/plugins/core/lib/composer/mode";
 import { AGENT_JOB_ITEMS } from "../src/plugins/core/test/fixtures/agent-jobs";

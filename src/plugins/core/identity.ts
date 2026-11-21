@@ -2,7 +2,7 @@ import type { PluginIdentity } from "./lib/plugin/manifest";
 
 export const CORE_IDENTITY: PluginIdentity = {
   title: "Built-in",
-  summary: "Draws the log, the composer and every picker the app has.",
+  summary: "The one tool, the log, the composer and every picker.",
   icon: "dashboard",
   category: "core",
 };

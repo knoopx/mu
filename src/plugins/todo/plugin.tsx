@@ -16,7 +16,7 @@ import {
 import { useTodoPanel, type TodoPanelApi } from "./hooks/useTodoPanel";
 import { TODO_COMPOSE_HINTS } from "./lib/shortcuts";
 import { draftStatusText } from "./lib/status";
-import { todoAddTool, todoDropTool, todosTool } from "./tools/todos";
+import { todoAddCommand, todoDropCommand, todosCommand } from "./tools/todos";
 
 // The band's `ctrl+n` stands a composer of its own, the shape the root composer
 // has: one empty line of its own with a status row under it, no list and no
@@ -35,7 +35,7 @@ const draftView = (state: TodoPanelApi): PanelView => ({
 });
 
 export const todoPlugin = definePlugin(TODO_PLUGIN, TODO_IDENTITY, (app) => {
-  app.tools.register(todosTool, todoAddTool, todoDropTool);
+  app.commands.register(todosCommand, todoAddCommand, todoDropCommand);
 
   // The list is the file: a line opening with a dash is a todo, and so is an
   // annotation such as `FIX:`, and the panel writes into the same file the

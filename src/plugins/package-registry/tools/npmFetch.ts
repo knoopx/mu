@@ -1,7 +1,7 @@
 import { readNpmPackage } from "../lib/npm/detail";
-import { fetchToolOf } from "../lib/registry/fetchTool";
+import { fetchToolOf } from "../lib/registry/fetchCommand";
 
-export const npmFetchTool = fetchToolOf(
+export const npmFetchCommand = fetchToolOf(
   "npm",
   {
     tool: "npm-fetch",

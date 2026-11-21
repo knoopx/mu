@@ -131,7 +131,7 @@ function ToolOutputBody(props: {
     return (
       <ToolContent open>
         <ToolBand tone="failure" style={{ flexShrink: 1 }}>
-          <PrintedOutput text={printed} mode={outputMode} failure />
+          <PrintedOutput text={printed} mode={outputMode} />
         </ToolBand>
       </ToolContent>
     );

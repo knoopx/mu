@@ -15,9 +15,14 @@ function appLaunch(): AppLaunch {
   const idx = argv.findIndex(
     (arg) => !arg.startsWith("-") && ENTRY_PATTERN.test(arg),
   );
+  // The words that start another mu. When argv names an entry file, this is
+  // a source run: the entry of mu, made absolute so the folder the child starts
+  // in cannot move it. When argv names no entry, this process is itself the
+  // whole launch — a `bun build --compile` binary — so nothing goes after it.
+  // "run" and "dev" are words for bun, and the child this starts is mu.
   const args =
     idx === -1
-      ? ["run", "dev"]
+      ? []
       : [
           resolve(process.cwd(), argv[idx] as string),
           ...argv.slice(idx + 1).filter((arg) => !arg.startsWith("-")),

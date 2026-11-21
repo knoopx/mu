@@ -1,14 +1,13 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { VCS_LOG_TOOL } from "../constants";
 import { failedResult, noRepoResult, type VcsBlank } from "../lib/answer";
 import { limitParam, offsetParam, oldestFirstParam } from "../lib/params";
 import { jjRoot, runLog } from "../lib/ops";
 import { blocks, tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsLogDetails, VcsLogParams } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   rev: Type.Optional(
@@ -78,9 +77,8 @@ async function executeVcsLog(
   });
 }
 
-export const vcsLogTool: PluginTool<typeof Parameters, VcsLogDetails> = {
+export const vcsLogCommand: Command<typeof Parameters, VcsLogDetails> = {
   name: VCS_LOG_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "list",
   label: "VCS log",
   description:

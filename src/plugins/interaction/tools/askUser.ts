@@ -5,8 +5,8 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { ASK_TOOL_NAME } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { ASK_COMMAND_NAME } from "../constants";
 import {
   assertUniqueOptionLabels,
   assertUniqueQuestions,
@@ -106,11 +106,11 @@ async function executeAskUser(
   return buildToolResult(answers, cancelled);
 }
 
-export const askUserTool: PluginTool<
+export const askUserCommand: Command<
   typeof AskUserParametersSchema,
   AskUserDetails
 > = {
-  name: ASK_TOOL_NAME,
+  name: ASK_COMMAND_NAME,
   icon: "help",
   label: "Ask User",
   description:

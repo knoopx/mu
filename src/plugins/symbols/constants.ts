@@ -1,5 +1,3 @@
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
-
 import type { BadgeVariant, IconName } from "adwaita-gpuix";
 import type { SourceLanguage } from "../core/lib/languages/languages";
 
@@ -8,7 +6,7 @@ export const SYMBOLS_FIND_TOOL = "symbols-find";
 export const SYMBOLS_REFERENCES_TOOL = "symbols-references";
 export const SYMBOLS_DEPENDENCIES_TOOL = "symbols-dependencies";
 
-export const SYMBOLS_TOOL_NAMES: readonly string[] = [
+export const SYMBOLS_COMMAND_NAMES: readonly string[] = [
   SYMBOLS_OUTLINE_TOOL,
   SYMBOLS_FIND_TOOL,
   SYMBOLS_REFERENCES_TOOL,
@@ -89,10 +87,4 @@ export const SYMBOL_KIND_BADGES: Readonly<Record<string, BadgeVariant>> = {
   namespace: "secondary",
   type: "secondary",
   unused: "warning",
-};
-
-export const SYMBOLS_TOOLSET: ToolsetRef = {
-  name: "symbols",
-  summary:
-    "Find a name's definition, every place that uses it, and what a file depends on",
 };

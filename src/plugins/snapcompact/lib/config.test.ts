@@ -1,12 +1,13 @@
-import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { DEFAULT_MAX_FRAMES, MAX_MAX_FRAMES } from "../constants";
 import { readSnapcompactConfig } from "./config";
 
-const scratch = (): string => mkdtempSync(join(tmpdir(), "mu-snapcompact-"));
+const scratch = (): string => fakeDisk.folder("mu-snapcompact");
 
 const envOf = (config: string): NodeJS.ProcessEnv => ({
   HOME: scratch(),

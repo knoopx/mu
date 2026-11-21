@@ -1,16 +1,15 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { limitParam } from "../../core/lib/agent/searchParams";
 import {
   DEFAULT_RESULT_LIMIT,
   MAX_RESULT_LIMIT,
 } from "../lib/duckduckgo/constants";
 import { searchDuckDuckGo } from "../lib/duckduckgo/search";
-import { DUCKDUCKGO_SEARCH_TOOL, SEARCH_TOOL_LABEL } from "../constants";
+import { DUCKDUCKGO_SEARCH_TOOL, SEARCH_COMMAND_LABEL } from "../constants";
 import type { WebSearchDetails, WebSearchParams } from "../types";
-import { WEB_TOOLSET } from "../constants";
 
 const SearchParametersSchema = Type.Object({
   query: Type.String({
@@ -44,14 +43,13 @@ async function executeWebSearch(
   };
 }
 
-export const duckduckgoSearchTool: PluginTool<
+export const duckduckgoSearchCommand: Command<
   typeof SearchParametersSchema,
   WebSearchDetails
 > = {
   name: DUCKDUCKGO_SEARCH_TOOL,
-  toolsets: [WEB_TOOLSET],
   icon: "search",
-  label: SEARCH_TOOL_LABEL,
+  label: SEARCH_COMMAND_LABEL,
   description:
     "Searches the open web on DuckDuckGo and answers with ranked results — title, URL and " +
     "snippet — each URL a direct link to the page it points at, ready for `web-fetch` to " +

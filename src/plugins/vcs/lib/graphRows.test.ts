@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { MAX_GRAPH_LANES } from "../constants";
 import { laneRowsOf } from "./graphRows";
 import type { VcsLaneRow, VcsRowView } from "../types";

@@ -1,12 +1,16 @@
 # mu
 
-mu is a harness I built for myself to fulfill my personal use cases, ranging from coding, research, data exploration, personal assistance, bookkeeping, etc, after 3 years of building agentic systems at several companies. It is my daily main harness, still experimental and in constant evolution. It is designed to be minimal, efficient and simple, and it focuses on self-hosted inference. It is fast because there is nothing to wait for. The model runs on your own machine, the window answers as you type, and the keyboard reaches everything. It grabs the best ideas I found and personally evaluated from other popular harnesses. It is built on gpuix and on top of pi, but it tries to be a feature rich GUI version of the pi-coding-agent TUI instead of another multiplexer or multi-workspace shell.
+mu is a harness I built for myself to fulfill my personal use cases, ranging from coding, research, data exploration, personal assistance, bookkeeping, etc, after 3 years of building agentic systems at several companies. It is my daily main harness, still experimental and in constant evolution. It is designed to be minimal, efficient and simple, and it focuses on self-hosted inference. It is fast because there is nothing to wait for. The model runs on your own machine, the window answers as you type, and the keyboard reaches everything. It grabs the best ideas I found and personally evaluated from other popular harnesses. It is built on gpuix and on top of pi, but it tries to be a feature rich GUI version of the pi-coding-agent TUI instead of another multiplexer or multi-workspace shell. mu is now a one-tool harness: `nu`, a sandboxed nu-shell execution environment, is the only tool the model is ever handed, and the harness is extended by nu commands — every capability mu offers is a command the model reaches through one `nu` snippet, declared by a plugin or written into the core.
 
 mu is engineered for an agentic closed feedback loop and human supervision, inspired by many of the ideas of Bret Victor "Inventing on Principle", where humans and agents interact together in an interactive visual canvas, where discovery and learning principles are kept as part of software engineering at a time when we have lost touch with what we build, and see the result only after it is finished.
 
+## nu
+
+`nu` is the one tool mu hands the model: the only callable the app declares, and the only name a snippet can reach. It emulates a command sandboxed nu-shell execution environment — one Nushell pipeline in, its last value out. mu's own built-ins are the Nushell families written for this environment: the filters and the strings, the math and the formats, the viewer and the files. Everything else the harness can do is a command a plugin declares — its own parameters, its own words, its own run — and each is callable through the same interpreter behind its own name. The harness is extended by nu commands, not by tools: a plugin registers what it brings, `nu` runs it, and the model reaches it by naming it in a snippet. What is not a command here is refused, and the refusal lists the set: `http`, `sys`, `ps`, `\$env` and `\$nu` are refused by name, and a name the environment does not know is refused too. A caret starts a program the way Nushell does it — `^bun run typecheck` — and the person is asked before any program starts. `help commands` answers the set as a value, and `help <name>` answers one command: its line, its family, its plugin's advice and the words it takes.
+
 ## artifacts
 
-artifacts keeps what the session made, above the conversation. A deliverable is an artifact: a document, a diagram, a chart, a table a query returned, a map, a board of cards, a week of events, the programs a run started. The strip names the kinds the calls made, and the chosen one draws its preview with the figures of its own state — counts, a range, a word for what it is, the file or path it came from — and the calls that stand behind it. An artifact is read out of the conversation log the same way a lens reads an answer, so nothing is kept twice: a session opened again shows the same artifacts, at the state its last call left them, newest answer whole and never merged with an older one. A tool that changes a deliverable asks what the log says it is, patches that, and answers with the whole new state, so the tool has no copy of its own to fall out of date.
+artifacts keeps what the session made, above the conversation. A deliverable is an artifact: a document, a diagram, a chart, a table a query returned, a map, a board of cards, a week of events, the programs a run started. The strip names the kinds the calls made, and the chosen one draws its preview with the figures of its own state — counts, a range, a word for what it is, the file or path it came from — and the calls that stand behind it. An artifact is read out of the conversation log the same way a lens reads an answer, so nothing is kept twice: a session opened again shows the same artifacts, at the state its last call left them, newest answer whole and never merged with an older one. A command that changes a deliverable asks what the log says it is, patches that, and answers with the whole new state, so the command has no copy of its own to fall out of date.
 
 ## lenses
 
@@ -35,12 +39,6 @@ figures plots numbers as chart: bars across category axis, or line with markers,
 ![Chart with its unit and range on header line](docs/screens/charts.png)
 
 ![The plot on the pane above the conversation](docs/screens/figures-pane.png)
-
-## codemode
-
-codemode runs several calls as one script. Each call inside it keeps its own row with what it asked for, how long it ran, and whether it was stopped, and the script's answer prints what each call returned.
-
-![A script run: its calls listed with durations, and what each answered](docs/screens/figures.png)
 
 ## duckdb
 
@@ -132,12 +130,6 @@ question asks person at window one or more questions with choices, and waits for
 
 ![A question over the input box, with its options listed](docs/screens/questions.png)
 
-## toolsets
-
-toolsets lists app tools by group, for agent to reach. Each group says what it is for, how many tools it holds, and whether model can see them yet. Declaring one group makes its tools available from next request, and group stays open for rest of conversation.
-
-![The tools this build has, by group, with what each group is for](docs/screens/toolsets.png)
-
 ## memory
 
 memory keeps records in two scopes. Project records belong to folder and outlive conversation. Global records follow you to every folder, and write must name global scope. Store lists what it holds with kind, scope and one-line summary, answers words with matching records, brings one record whole with links, labelled facts, and who wrote each version and why. Update names version it read, so two writers cannot overwrite each other in silence. Mark that says you stood behind record yourself cannot be set by tool. Page of instructions for one kind of task is a record of kind skill: one line per page stands in front of model on every turn, and model reads body only when task matches. Page build ships arrives with that build, and conversation cannot overwrite or remove it.
@@ -158,7 +150,7 @@ projects lists folders this app has worked in, each with name, where it is, and 
 
 ## plugins
 
-plugins lists what build is made of and what each part brings. Switch takes part out from next start, and part that is out is never read: its tools, its panels and its dependencies cost nothing. App itself is only part that always stays in, and agent cannot arm or remove part.
+plugins lists what build is made of and what each part brings. Switch takes part out from next start, and part that is out is never read: its commands, its panels and its dependencies cost nothing. App itself is only part that always stays in, and agent cannot arm or remove part.
 
 ![Parts of this build with what each registered, and a switch to turn one off](docs/screens/plugins.png)
 

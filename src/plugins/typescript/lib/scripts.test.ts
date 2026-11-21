@@ -1,13 +1,14 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { MAX_SCRIPT_COMMANDS } from "../constants";
 import { readScripts } from "./scripts";
 
 const folder = (files: Record<string, string>): string => {
-  const root = mkdtempSync(join(tmpdir(), "mu-typescript-"));
+  const root = fakeDisk.folder("mu-typescript");
   for (const [name, text] of Object.entries(files))
     writeFileSync(join(root, name), text, "utf8");
   return root;
@@ -48,7 +49,7 @@ describe("readScripts", () => {
   });
 
   test("a folder with no package.json has no scripts", () => {
-    expect(namesOf(mkdtempSync(join(tmpdir(), "mu-empty-")))).toEqual([]);
+    expect(namesOf(fakeDisk.folder("mu-empty"))).toEqual([]);
   });
 
   test("a package.json that is not JSON has no scripts", () => {
@@ -121,7 +122,7 @@ describe("readScripts", () => {
   });
 
   test("a directory named package.json is not a project", () => {
-    const root = mkdtempSync(join(tmpdir(), "mu-typescript-dir-"));
+    const root = fakeDisk.folder("mu-typescript-dir");
     mkdirSync(join(root, "package.json"));
 
     expect(namesOf(root)).toEqual([]);

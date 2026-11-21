@@ -1,8 +1,8 @@
-import { describe, expect, test } from "bun:test";
+import { fakeDisk } from "../../../../../test/disk";
+import { describe, expect, test } from "vitest";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 
 import { muSetting, muSettingsPath, writeMuSetting } from "./settings";
 
-const scratch = (): string => mkdtempSync(join(tmpdir(), "mu-settings-"));
+const scratch = (): string => fakeDisk.folder("mu-settings");
 
 /** An environment that reaches no settings file of the machine running the test. */
 const noSettings = (): NodeJS.ProcessEnv => ({

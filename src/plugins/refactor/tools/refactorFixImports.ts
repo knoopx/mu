@@ -1,13 +1,9 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
-import {
-  FIX_IMPORTS_MARK,
-  FIX_IMPORTS_TOOL,
-  REFACTOR_TOOLSET,
-} from "../constants";
+import { FIX_IMPORTS_MARK, FIX_IMPORTS_TOOL } from "../constants";
 import { fixImportsAnswerOf } from "../lib/answer";
 import { blankFigures, figuresOf, refusedOf } from "../lib/figures";
 import {
@@ -58,12 +54,11 @@ async function execute(
   return toolResult(fixImportsAnswerOf(figure), figure);
 }
 
-export const refactorFixImportsTool: PluginTool<
+export const refactorFixImportsCommand: Command<
   typeof Parameters,
   FixImportsDetails
 > = {
   name: FIX_IMPORTS_TOOL,
-  toolsets: [REFACTOR_TOOLSET],
   icon: FIX_IMPORTS_MARK,
   label: "Fix import paths after a move",
   description:

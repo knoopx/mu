@@ -1,13 +1,12 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { VCS_CONFLICTS_TOOL } from "../constants";
 import { failedResult, noRepoResult, type VcsBlank } from "../lib/answer";
 import { jjRoot, runConflicts } from "../lib/ops";
 import { blocks, tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsConflictsDetails, VcsConflictsParams } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   rev: Type.Optional(
@@ -63,12 +62,11 @@ async function executeVcsConflicts(
   });
 }
 
-export const vcsConflictsTool: PluginTool<
+export const vcsConflictsCommand: Command<
   typeof Parameters,
   VcsConflictsDetails
 > = {
   name: VCS_CONFLICTS_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "merge",
   label: "VCS conflicts",
   description:

@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { createContext, useContext, type ReactNode } from "react";
 import { readProjectMeta, type ProjectMeta } from "../lib/project/projectMeta";
 import {
@@ -11,12 +11,25 @@ export interface ProjectSource {
 
   projectMeta(cwd: string): ProjectMeta;
 
-  readFile(path: string): string | null;
+  /**
+   * The text of a project file, or null when it is gone, is a folder, or stands
+   * too big to read.
+   *
+   * The answer is always promised, never handed: a row of the log asks for a file
+   * while it draws, and the thread that draws is the one that would stop.
+   */
+  readFile(path: string): Promise<string | null>;
 }
 
-function readText(path: string): string | null {
+// A row paints forty lines of a file, not a whole build log: past this size the
+// answer is that the file is not worth holding.
+const MAX_PROJECT_TEXT_BYTES = 512 * 1024;
+
+async function readText(path: string): Promise<string | null> {
   try {
-    return readFileSync(path, "utf8");
+    const info = await stat(path);
+    if (info.size > MAX_PROJECT_TEXT_BYTES) return null;
+    return await readFile(path, "utf8");
   } catch {
     return null;
   }

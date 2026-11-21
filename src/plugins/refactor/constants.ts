@@ -1,28 +1,21 @@
 import type { IconName } from "adwaita-gpuix";
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
 import type { SourceLanguage } from "../core/lib/languages/languages";
 
 export const REFACTOR_LABEL = "Refactoring";
 export const REFACTOR_SUMMARY =
   "Renames, extracts and repairs imports across the whole project";
 
-export const RENAME_TOOL = "refactor-rename";
-export const EXTRACT_TOOL = "refactor-extract";
+export const RENAME_COMMAND = "refactor-rename";
+export const EXTRACT_COMMAND = "refactor-extract";
 export const DROP_IMPORTS_TOOL = "refactor-drop-imports";
 export const FIX_IMPORTS_TOOL = "refactor-fix-imports";
 
-export const REFACTOR_TOOL_NAMES: readonly string[] = [
-  RENAME_TOOL,
-  EXTRACT_TOOL,
+export const REFACTOR_COMMAND_NAMES: readonly string[] = [
+  RENAME_COMMAND,
+  EXTRACT_COMMAND,
   DROP_IMPORTS_TOOL,
   FIX_IMPORTS_TOOL,
 ];
-
-export const REFACTOR_TOOLSET: ToolsetRef = {
-  name: "refactor",
-  summary:
-    "Rename a name, extract a symbol into its own file, and repair imports across the project",
-};
 
 export const PLUGIN_MARK: IconName = "transform";
 export const RENAME_MARK: IconName = "drive-file-rename";

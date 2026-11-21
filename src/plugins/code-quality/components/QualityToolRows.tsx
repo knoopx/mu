@@ -73,7 +73,7 @@ const QUALITY_WORDS: ToolPreviewVocabulary = {
   stated: STATED_STATUS,
 };
 
-export function isCodeQualityTool(name: string): boolean {
+export function isCodeQualityCommand(name: string): boolean {
   return CODE_QUALITY_TOOL_NAMES.includes(name.toLowerCase());
 }
 

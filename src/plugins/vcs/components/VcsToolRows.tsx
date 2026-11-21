@@ -43,7 +43,7 @@ import {
   VCS_LOG_TOOL,
   VCS_OPLOG_TOOL,
   VCS_SQUASH_TOOL,
-  VCS_TOOL_NAMES,
+  VCS_COMMAND_NAMES,
 } from "../constants";
 import { laneRowsOf } from "../lib/graphRows";
 import { vcsToolViewOf } from "../lib/toolView";
@@ -113,8 +113,8 @@ const VCS_WORDS: ToolPreviewVocabulary = {
   stated: {},
 };
 
-export function isVcsTool(name: string): boolean {
-  return VCS_TOOL_NAMES.includes(name.toLowerCase());
+export function isVcsCommand(name: string): boolean {
+  return VCS_COMMAND_NAMES.includes(name.toLowerCase());
 }
 
 export const vcsToolPreviewOf = (item: ToolTranscriptItem): string =>

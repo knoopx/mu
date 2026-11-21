@@ -1,13 +1,12 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
 import { MAX_REPO_CHARS } from "../constants";
 import { detailAnswerOf } from "../lib/answer";
 import { readModel } from "../lib/detail";
 import { repoRefOf } from "../lib/urls";
 import type { DetailFigure } from "../types";
-import { AI_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   model: Type.String({
@@ -18,9 +17,8 @@ const Parameters = Type.Object({
   }),
 });
 
-export const hfFetchTool: PluginTool<typeof Parameters, DetailFigure> = {
+export const hfFetchCommand: Command<typeof Parameters, DetailFigure> = {
   name: "hf-fetch",
-  toolsets: [AI_TOOLSET],
   icon: "download",
   label: "HF Model",
   description:

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { emptyIndex } from "./index";
 import { kindCounts, nameCrowd, searchSymbols, symbolScore } from "./search";

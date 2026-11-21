@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { levelHints, matchLevelKey, type SymbolsLevel } from "./shortcuts";
 

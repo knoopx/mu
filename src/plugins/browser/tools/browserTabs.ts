@@ -1,10 +1,9 @@
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   BROWSER_TABS_TOOL,
-  BROWSER_TOOLSET,
   DEFAULT_TAB_LIMIT,
   MAX_TAB_LIMIT,
 } from "../constants";
@@ -24,9 +23,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const browserTabsTool: PluginTool<typeof Parameters, BrowserFigure> = {
+export const browserTabsCommand: Command<typeof Parameters, BrowserFigure> = {
   name: BROWSER_TABS_TOOL,
-  toolsets: [BROWSER_TOOLSET],
   icon: "list",
   label: "Browser tabs",
   description:

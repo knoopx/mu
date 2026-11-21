@@ -12,11 +12,11 @@ import {
   type ToolPaintRow,
   type ToolRowCell,
 } from "../../core/lib/ui/toolRowPaint";
-import { ownsTool } from "../../core/lib/agent/toolNames";
+import { ownsCommand } from "../../core/lib/agent/toolNames";
 import { kindLabel, MEMORY_KINDS, slugOf, titleOf } from "./kinds";
-import { ANSWER_ROWS, HISTORY_ROWS, MEMORY_TOOL_NAMES } from "../constants";
+import { ANSWER_ROWS, HISTORY_ROWS, MEMORY_COMMAND_NAMES } from "../constants";
 import { relativeAge } from "../../core/lib/utils/time";
-import { isBuildPage } from "./build";
+import { isBuiltinPage } from "./builtin";
 import type {
   Concept,
   MemoryEdge,
@@ -55,8 +55,8 @@ const VERSION_ACTIONS: readonly MemoryVersion["action"][] = [
 
 const SCOPES: readonly ReadScope[] = ["all", "global", "project"];
 
-export const isMemoryTool = (name: string): boolean =>
-  ownsTool(MEMORY_TOOL_NAMES, name);
+export const isMemoryCommand = (name: string): boolean =>
+  ownsCommand(MEMORY_COMMAND_NAMES, name);
 
 function conceptOf(value: unknown): Concept | null {
   if (typeof value !== "object" || value === null) return null;
@@ -192,8 +192,8 @@ export function memoryRowsOf(figure: MemoryFigure | null): ToolPaintRow[] {
     badge: kindLabel(concept.kind),
 
     members: concept.summary === "" ? [] : [concept.summary],
-    trailing: isBuildPage(concept)
-      ? "this build"
+    trailing: isBuiltinPage(concept)
+      ? "built-in"
       : concept.version > 0
         ? `v${String(concept.version)}`
         : concept.updatedAt > 0

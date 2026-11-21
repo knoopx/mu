@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import {
   releaseAll,
   type Ink,
@@ -16,7 +16,7 @@ import {
   FILETREE_ABSENT,
   FILETREE_CWD,
   PATHTREE_CWD,
-  stubFileTree,
+  holdFileTree,
 } from "../../../../test/fixtures/filetree";
 import {
   commandsMode,
@@ -36,7 +36,7 @@ import {
 import { USER_MESSAGE_FIXTURE } from "../../../../test/fixtures/composer";
 import { SESSION_ITEMS } from "./fixtures/photo-strip";
 
-stubFileTree();
+holdFileTree();
 
 afterEach(releaseAll);
 

@@ -15,7 +15,6 @@ import {
   createAgentSessionFromServices,
   createAgentSessionRuntime,
   createAgentSessionServices,
-  createCodemodeExtension,
   getAgentDir,
   SessionManager,
   type ContextUsage,
@@ -32,7 +31,7 @@ import { enabledModelScope, inScope } from "./modelScope";
 import { agentSettingsManager } from "./settings";
 import { sessionToolSelection } from "./toolSelection";
 import { host } from "../../../registry";
-import { agentExtensions, agentTools } from "../plugin/surfaces";
+import { agentExtensions, agentTools, declaredToolNames } from "../plugin/surfaces";
 
 export type { SessionInfo } from "@earendil-works/pi-coding-agent";
 
@@ -57,14 +56,14 @@ export interface AgentOptions {
 const RESUME_DOOR = "mu:resume";
 const RESUME_PRESS = "Continue.";
 
-const appToolSelection = () => sessionToolSelection(agentTools(host()));
+const appToolSelection = () => sessionToolSelection(declaredToolNames(host()));
 
 const isolatedResourceLoaderOptions = () => ({
   noExtensions: true,
   disabledBuiltinExtensions: ["mcp", "codemode", "tool-search"],
   noSkills: true,
   noThemes: true,
-  extensionFactories: [...agentExtensions(host()), createCodemodeExtension()],
+  extensionFactories: [...agentExtensions(host())],
 });
 
 function readDefaultModelRef(agentDir: string): string | undefined {

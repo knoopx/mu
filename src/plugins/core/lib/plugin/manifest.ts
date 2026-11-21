@@ -8,7 +8,6 @@ import type { ToastFn } from "adwaita-gpuix";
 import type { IconName } from "adwaita-gpuix";
 import type { TSchema } from "typebox";
 import type { ToolRowCell } from "../ui/toolRowPaint";
-import type { ToolsetRef } from "./toolsets";
 import type {
   ComposerEvent,
   ComposerTarget,
@@ -28,14 +27,25 @@ import type { PluginApi } from "./host";
 
 export const NO_PREVIEW = Symbol("the header states nothing beyond its name");
 
-export interface PluginTool<
+/**
+ * One command, as the plugin that owns it declares it.
+ *
+ * A command names itself, states itself in its own words, declares its own
+ * parameters and runs itself. It is not a callable the model is handed: the
+ * `exposure`, `namespace`, `defaultActive` and `prepareLoadout` a pi tool uses to
+ * say how the model reaches it are not part of a command, because a command is not
+ * reached that way. It is run — by `nu`, in a snippet, or by the app itself — and
+ * the shape below is what running it needs, nothing more.
+ */
+export interface Command<
   TParams extends TSchema = any,
   TDetails = any,
   TState = any,
-> extends ToolDefinition<TParams, TDetails, TState> {
+> extends Omit<
+  ToolDefinition<TParams, TDetails, TState>,
+  "exposure" | "namespace" | "defaultActive" | "prepareLoadout"
+> {
   icon: IconName;
-
-  toolsets?: readonly ToolsetRef[];
 }
 
 export interface ToolRowSurface {

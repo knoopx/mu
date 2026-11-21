@@ -1,4 +1,5 @@
 import type { AssistantUsage, TranscriptItem } from "./transcriptState";
+import { sharedPrefixOf } from "../utils/sharedPrefix";
 
 const UP = "↑";
 const DOWN = "↓";
@@ -88,8 +89,6 @@ export function formatInboundOutbound(input: number, output: number): string {
   return `${UP}${inbound} ${DOWN}${outbound}`;
 }
 
-type UsageItem = { id: string; usage: AssistantUsage };
-
 type AssistantItem = Extract<TranscriptItem, { kind: "assistant" }>;
 
 type ToolItem = Extract<TranscriptItem, { kind: "tool" }>;
@@ -107,10 +106,6 @@ function startTsOf(item: TranscriptItem): number | undefined {
   return undefined;
 }
 
-function sumBy<T>(rows: readonly T[], pick: (row: T) => number): number {
-  return rows.reduce((acc, row) => acc + pick(row), 0);
-}
-
 function tokensOf(chars: number): number {
   return Math.round(chars / CHARS_PER_TOKEN);
 }
@@ -121,22 +116,98 @@ interface LiveDecode {
   chars: number;
 }
 
+/**
+ * What one stretch of the log adds up to.
+ *
+ * The figures stand as running totals rather than as the rows they were read off.
+ * A turn in flight redraws the log for every piece that arrives, and both boards —
+ * the line under the turn and the strip over the composer — ask for the same sums:
+ * held as rows, each of those paints walked the whole conversation again and
+ * opened a record per row that carried usage.
+ */
 interface Scan {
-  used: UsageItem[];
+  used: number;
+
+  input: number;
+  output: number;
+  cost: number;
+
+  /** The figures of the last row that carried usage, which answer a settled turn. */
+  lastOutput: number;
+  lastGenMs: number;
+
+  firstStartTs: number | undefined;
 
   decode: LiveDecode | null;
 
-  endTs: number;
+  /** Call characters the running lines added before any row was answering. */
+  waitingChars: number;
+
+  /** And those added while a row was answering: they count against that answer. */
+  liveChars: number;
 
   runningTools: number;
+
+  endTs: number;
+
+  earliest: number | undefined;
+}
+
+const emptyScan = (): Scan => ({
+  used: 0,
+  input: 0,
+  output: 0,
+  cost: 0,
+  lastOutput: 0,
+  lastGenMs: 0,
+  firstStartTs: undefined,
+  decode: null,
+  waitingChars: 0,
+  liveChars: 0,
+  runningTools: 0,
+  endTs: 0,
+  earliest: undefined,
+});
+
+// How large a running call's arguments are, told once per row. The row stands for
+// as long as the call runs, and the strip over the composer asks again every
+// second it runs.
+const callChars = new WeakMap<ToolItem, number>();
+
+function callCharsOf(item: ToolItem): number {
+  const kept = callChars.get(item);
+  if (kept !== undefined) return kept;
+  const chars = JSON.stringify(item.args).length;
+  callChars.set(item, chars);
+  return chars;
+}
+
+function streamedCharsOf(item: AssistantItem): number {
+  return item.text.length + (item.reasoning?.length ?? 0);
+}
+
+function noteEarliest(figures: Scan, at: number | undefined): void {
+  if (at === undefined || at <= 0) return;
+  if (figures.earliest === undefined || at < figures.earliest)
+    figures.earliest = at;
+}
+
+function noteUsage(figures: Scan, usage: AssistantUsage): void {
+  figures.used += 1;
+  figures.input += usage.input;
+  figures.output += usage.output;
+  figures.cost += usage.cost;
+  figures.lastOutput = usage.output;
+  figures.lastGenMs = usage.genMs;
+  if (figures.firstStartTs === undefined) figures.firstStartTs = usage.startTs;
+  figures.endTs = Math.max(figures.endTs, usage.endTs);
 }
 
 function noteRow(figures: Scan, item: TranscriptItem): void {
   const usage = usageOf(item);
-  if (usage !== undefined) {
-    figures.used.push({ id: item.id, usage });
-    figures.endTs = Math.max(figures.endTs, usage.endTs);
-  }
+  if (usage !== undefined) noteUsage(figures, usage);
+
+  noteEarliest(figures, startTsOf(item));
 
   if (item.kind === "assistant") {
     if (item.streaming)
@@ -149,36 +220,150 @@ function noteRow(figures: Scan, item: TranscriptItem): void {
     figures.endTs = Math.max(figures.endTs, item.endTs ?? 0);
     return;
   }
+
   figures.runningTools += 1;
-  if (figures.decode !== null)
-    figures.decode = {
-      ...figures.decode,
-      chars: figures.decode.chars + callCharsOf(item),
-    };
+  const chars = callCharsOf(item);
+  if (figures.decode === null) figures.waitingChars += chars;
+  else figures.liveChars += chars;
 }
 
-function scan(items: readonly TranscriptItem[]): Scan {
-  const figures: Scan = { used: [], decode: null, endTs: 0, runningTools: 0 };
-  for (const item of items) noteRow(figures, item);
-  return figures;
+/**
+ * One turn of the log: the rows between one question and the next, and what they
+ * add up to.
+ *
+ * The turns are what the walk of the log keeps. An answer in flight changes one
+ * row — the row that is answering — and the rows above it stand where they were,
+ * so the turns below the change are already counted and their figures are handed
+ * back rather than walked again.
+ */
+interface TurnCut {
+  begin: number;
+  end: number;
+  rows: TranscriptItem[];
+  figures: Scan;
+
+  startTs?: number;
+
+  /** The question that opened the turn, whose own stamp the span counts. */
+  openerTs?: number;
+
+  footerId?: string;
+
+  stats?: TurnStats | null;
 }
 
-function earliestStartOf(items: readonly TranscriptItem[]): number | undefined {
+interface CutWalk {
+  items: readonly TranscriptItem[];
+  cuts: TurnCut[];
+}
+
+// One walk stands here at a time. A window showing two logs at once — the
+// conversation and the preview of a session picked out of the history — alternates
+// between them and pays for a whole walk of each; only one of those is streaming.
+let cutWalk: CutWalk | null = null;
+
+const openCut = (begin: number): TurnCut => ({
+  begin,
+  end: begin - 1,
+  rows: [],
+  figures: emptyScan(),
+});
+
+function noteTurnRow(cut: TurnCut, item: TranscriptItem): void {
+  cut.rows.push(item);
+  noteRow(cut.figures, item);
+
+  if (item.kind === "assistant" && item.usage !== undefined)
+    cut.footerId = item.id;
+  if (cut.startTs === undefined) {
+    const began = startTsOf(item);
+    if (began !== undefined) cut.startTs = began;
+  }
+}
+
+function closedTurn(cut: TurnCut, kept: number): boolean {
+  // A turn stands only once the question that closed it stands too, and the turns
+  // run one after another without a gap, so the row below a turn is the one that
+  // closed it. The last turn of the log has no such row: it is the one answering,
+  // and it is counted again every piece that arrives.
+  return cut.end + 1 < kept;
+}
+
+function turnCuts(items: readonly TranscriptItem[]): TurnCut[] {
+  const walked = cutWalk;
+  const kept = walked === null ? 0 : sharedPrefixOf(walked.items, items);
+  const cuts =
+    walked === null ? [] : walked.cuts.filter((cut) => closedTurn(cut, kept));
+
+  // Counting starts again at the first row of the first turn that is not standing.
+  const standing = cuts[cuts.length - 1];
+  let cut = openCut(standing === undefined ? 0 : standing.end + 1);
+
+  for (let index = cut.begin; index < items.length; index += 1) {
+    const item = items[index]!;
+
+    if (item.kind === "user") {
+      cut.end = index - 1;
+      if (cut.rows.length > 0) cuts.push(cut);
+      cut = openCut(index);
+      cut.openerTs = item.ts;
+      if (item.ts !== undefined) cut.startTs = item.ts;
+      continue;
+    }
+
+    noteTurnRow(cut, item);
+  }
+
+  cut.end = items.length - 1;
+  if (cut.rows.length > 0 || cuts.length === 0) cuts.push(cut);
+
+  cutWalk = { items, cuts };
+  return cuts;
+}
+
+const earliestOf = (...moments: (number | undefined)[]): number | undefined => {
   let earliest: number | undefined;
-  for (const item of items) {
-    const ts = startTsOf(item);
-    if (ts === undefined || ts <= 0) continue;
-    if (earliest === undefined || ts < earliest) earliest = ts;
+  for (const moment of moments) {
+    if (moment === undefined || moment <= 0) continue;
+    if (earliest === undefined || moment < earliest) earliest = moment;
   }
   return earliest;
-}
+};
 
-function streamedCharsOf(item: AssistantItem): number {
-  return item.text.length + (item.reasoning?.length ?? 0);
-}
+/**
+ * The turns added up into one figure for the whole log.
+ *
+ * A turn's call characters count against an answer only once some row is
+ * answering, so the fold carries whether an answer was open when the turn was
+ * reached and keeps the last answer it saw as the live one.
+ */
+function foldTurns(cuts: readonly TurnCut[]): Scan {
+  const total = emptyScan();
 
-function callCharsOf(item: ToolItem): number {
-  return JSON.stringify(item.args).length;
+  for (const cut of cuts) {
+    const figures = cut.figures;
+
+    total.used += figures.used;
+    total.input += figures.input;
+    total.output += figures.output;
+    total.cost += figures.cost;
+    total.runningTools += figures.runningTools;
+    total.endTs = Math.max(total.endTs, figures.endTs);
+    if (figures.firstStartTs !== undefined && total.firstStartTs === undefined)
+      total.firstStartTs = figures.firstStartTs;
+    if (figures.used > 0) {
+      total.lastOutput = figures.lastOutput;
+      total.lastGenMs = figures.lastGenMs;
+    }
+
+    total.liveChars +=
+      figures.liveChars + (total.decode === null ? 0 : figures.waitingChars);
+    if (figures.decode !== null) total.decode = figures.decode;
+
+    total.earliest = earliestOf(total.earliest, figures.earliest, cut.openerTs);
+  }
+
+  return total;
 }
 
 interface Measured {
@@ -197,6 +382,13 @@ interface Measured {
   live: boolean;
 }
 
+function liveDecodeOf(figures: Scan): LiveDecode | null {
+  const decode = figures.decode;
+  return decode === null
+    ? null
+    : { startTs: decode.startTs, chars: decode.chars + figures.liveChars };
+}
+
 function liveRateOf(
   decode: LiveDecode,
   now: number,
@@ -207,61 +399,31 @@ function liveRateOf(
   return { tpsOutput: tokensOf(decode.chars), genMs };
 }
 
-function measuredOf(rows: Scan, now: number): Measured {
-  const { used, decode } = rows;
-  const last = used[used.length - 1];
+function measuredOf(figures: Scan, now: number): Measured {
+  const decode = liveDecodeOf(figures);
   const rate = decode === null ? null : liveRateOf(decode, now);
-  return {
-    input: sumBy(used, (a) => a.usage.input),
-    output:
-      sumBy(used, (a) => a.usage.output) +
-      (decode === null ? 0 : tokensOf(decode.chars)),
-    cost: sumBy(used, (a) => a.usage.cost),
-    tpsOutput: rate?.tpsOutput ?? last?.usage.output ?? 0,
-    genMs: rate?.genMs ?? last?.usage.genMs ?? 0,
 
-    endTs: decode === null ? rows.endTs : Math.max(rows.endTs, now),
+  return {
+    input: figures.input,
+    output: figures.output + (decode === null ? 0 : tokensOf(decode.chars)),
+    cost: figures.cost,
+    tpsOutput: rate?.tpsOutput ?? figures.lastOutput,
+    genMs: rate?.genMs ?? figures.lastGenMs,
+
+    endTs: decode === null ? figures.endTs : Math.max(figures.endTs, now),
     live: decode !== null,
   };
 }
 
-function sessionSpanOf(
-  items: readonly TranscriptItem[],
-  figures: Measured,
-  clock: SessionClock,
+function spanOf(
+  endTs: number,
+  startTs: number | undefined,
   sessionStart: number | undefined,
+  clock: SessionClock,
 ): number {
-  const startTs = earliestStartOf(items) ?? sessionStart ?? figures.endTs;
-  const endTs = clock.running
-    ? Math.max(figures.endTs, clock.now)
-    : figures.endTs;
-  return Math.max(0, endTs - startTs);
-}
-
-interface Turn {
-  startTs?: number;
-  rows: TranscriptItem[];
-
-  footerId?: string;
-}
-
-function statsOfTurn(turn: Turn): TurnStats | null {
-  const rows = scan(turn.rows);
-  if (rows.used.length === 0) return null;
-
-  const figures = measuredOf({ ...rows, decode: null }, 0);
-  const startTs =
-    turn.startTs ?? earliestStartOf(turn.rows) ?? rows.used[0].usage.startTs;
-  return {
-    input: figures.input,
-    output: figures.output,
-    cost: figures.cost,
-    durMs: Math.max(0, figures.endTs - startTs),
-    tpsOutput: figures.tpsOutput,
-    genMs: figures.genMs,
-
-    settled: rows.decode === null && rows.runningTools === 0,
-  };
+  const start = startTs ?? sessionStart ?? endTs;
+  const end = clock.running ? Math.max(endTs, clock.now) : endTs;
+  return Math.max(0, end - start);
 }
 
 const statsCache = new Map<string, TurnStats>();
@@ -280,6 +442,9 @@ function sameStats(a: TurnStats, b: TurnStats): boolean {
   );
 }
 
+// A turn whose figures did not move keeps the object it had. The row that carries
+// the line of figures is memoised on that object, so a new one for a paint that
+// changed no figure repaints the row for nothing.
 function rememberedStats(footerId: string, stats: TurnStats): TurnStats {
   const previous = statsCache.get(footerId);
   if (previous !== undefined && sameStats(previous, stats)) return previous;
@@ -288,36 +453,44 @@ function rememberedStats(footerId: string, stats: TurnStats): TurnStats {
   return stats;
 }
 
+function statsOfTurn(cut: TurnCut): TurnStats | null {
+  if (cut.stats !== undefined) return cut.stats;
+
+  const figures = cut.figures;
+  if (figures.used === 0) {
+    cut.stats = null;
+    return null;
+  }
+
+  const measured = measuredOf({ ...figures, decode: null }, 0);
+  const startTs =
+    cut.startTs ?? figures.earliest ?? figures.firstStartTs ?? measured.endTs;
+
+  const stats: TurnStats = {
+    input: measured.input,
+    output: measured.output,
+    cost: measured.cost,
+    durMs: Math.max(0, measured.endTs - startTs),
+    tpsOutput: measured.tpsOutput,
+    genMs: measured.genMs,
+
+    settled: figures.decode === null && figures.runningTools === 0,
+  };
+
+  cut.stats = stats;
+  return stats;
+}
+
 export function turnStatsById(
   items: readonly TranscriptItem[],
 ): Map<string, TurnStats> {
   const out = new Map<string, TurnStats>();
-  let turn: Turn = { rows: [] };
-  const flush = (): void => {
-    const stats = statsOfTurn(turn);
-    if (stats !== null && turn.footerId !== undefined)
-      out.set(turn.footerId, rememberedStats(turn.footerId, stats));
-    turn = { rows: [] };
-  };
-  for (const item of items) {
-    if (item.kind === "user") {
-      flush();
-      turn = {
-        rows: [],
-        ...(item.ts === undefined ? {} : { startTs: item.ts }),
-      };
-      continue;
-    }
-    turn.rows.push(item);
-
-    if (item.kind === "assistant" && item.usage !== undefined)
-      turn.footerId = item.id;
-    if (turn.startTs === undefined) {
-      const ts = startTsOf(item);
-      if (ts !== undefined) turn.startTs = ts;
-    }
+  for (const cut of turnCuts(items)) {
+    const stats = statsOfTurn(cut);
+    if (stats !== null && cut.footerId !== undefined)
+      out.set(cut.footerId, rememberedStats(cut.footerId, stats));
   }
-  flush();
+
   return out;
 }
 
@@ -326,18 +499,19 @@ export function conversationStats(
   clock: SessionClock,
   sessionStart?: number,
 ): ConversationStats | null {
-  const rows = scan(items);
-  if (rows.used.length === 0 && rows.decode === null) return null;
-  const figures = measuredOf(rows, clock.now);
-  return {
-    turns: rows.used.length + (rows.decode === null ? 0 : 1),
-    input: figures.input,
-    output: figures.output,
-    cost: figures.cost,
-    durMs: sessionSpanOf(items, figures, clock, sessionStart),
-    tpsOutput: figures.tpsOutput,
-    genMs: figures.genMs,
+  const figures = foldTurns(turnCuts(items));
+  if (figures.used === 0 && figures.decode === null) return null;
+  const measured = measuredOf(figures, clock.now);
 
-    live: figures.live,
+  return {
+    turns: figures.used + (figures.decode === null ? 0 : 1),
+    input: measured.input,
+    output: measured.output,
+    cost: measured.cost,
+    durMs: spanOf(measured.endTs, figures.earliest, sessionStart, clock),
+    tpsOutput: measured.tpsOutput,
+    genMs: measured.genMs,
+
+    live: measured.live,
   };
 }

@@ -8,7 +8,7 @@ import {
   figureOf,
 } from "../../core/lib/agent/toolDetails";
 import { countLabel } from "../../core/lib/utils/measures";
-import { ownsTool } from "../../core/lib/agent/toolNames";
+import { ownsCommand } from "../../core/lib/agent/toolNames";
 import { DUCKDB_TOOLS, MAX_ROWS_DRAWN } from "../constants";
 import type {
   DuckdbStatus,
@@ -28,8 +28,8 @@ const STATUSES: readonly DuckdbStatus[] = [
 
 const KINDS: readonly StatementKind[] = ["read", "write", "other"];
 
-export const isDuckdbTool = (name: string): boolean =>
-  ownsTool(DUCKDB_TOOLS, name);
+export const isDuckdbCommand = (name: string): boolean =>
+  ownsCommand(DUCKDB_TOOLS, name);
 
 function columnsOf(value: unknown): ResultColumn[] {
   return detailList<unknown>(value).map((entry) => {

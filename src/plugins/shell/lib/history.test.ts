@@ -1,12 +1,13 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SHELL_HISTORY_CAP } from "../constants";
 import { ShellHistory } from "./history";
 
 const stateEnv = (): { XDG_STATE_HOME: string } => ({
-  XDG_STATE_HOME: mkdtempSync(join(tmpdir(), "mu-shell-store-")),
+  XDG_STATE_HOME: fakeDisk.folder("mu-shell-store"),
 });
 
 const storePath = (env: { XDG_STATE_HOME: string }): string =>

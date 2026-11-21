@@ -1,7 +1,8 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "vitest";
 
 import { fetchWebPage } from "./read";
 import { pageTextOf } from "./clean";
@@ -9,8 +10,8 @@ import { MAX_PAGE_CHARS, MAX_PREVIEW_LINES } from "../constants";
 
 const HOME = process.env["XDG_CACHE_HOME"];
 const TMP = process.env["TMPDIR"];
-process.env["XDG_CACHE_HOME"] = mkdtempSync(join(tmpdir(), "mu-webfetch-"));
-process.env["TMPDIR"] = mkdtempSync(join(tmpdir(), "mu-webfetch-tmp-"));
+process.env["XDG_CACHE_HOME"] = fakeDisk.folder("mu-webfetch");
+process.env["TMPDIR"] = fakeDisk.folder("mu-webfetch-tmp");
 
 afterAll(() => {
   if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];

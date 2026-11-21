@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { CODE_REVIEW_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { inspectDiff } from "../lib/review";
 import {
@@ -15,7 +15,6 @@ import {
 import { answerUnlessOk } from "../lib/answer";
 import { limitParam } from "../lib/params";
 import type { CodeReviewDetails, CodeReviewParams } from "../types";
-import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   target: Type.String({
@@ -121,10 +120,9 @@ async function executeCodeReview(
   );
 }
 
-export const codeReviewTool: PluginTool<typeof Parameters, CodeReviewDetails> =
+export const codeReviewCommand: Command<typeof Parameters, CodeReviewDetails> =
   {
     name: CODE_REVIEW_TOOL,
-    toolsets: [JAVASCRIPT_TOOLSET],
     icon: "rateReview",
     label: "Change review",
     description:

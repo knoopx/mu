@@ -1,4 +1,5 @@
 import { unlinkSync } from "node:fs";
+import { forgetProjectText } from "./projectText";
 import { projectFile } from "./projectPath";
 
 export interface FileDeleteResult {
@@ -12,6 +13,7 @@ export function deleteFile(cwd: string, path: string): FileDeleteResult {
 
   try {
     unlinkSync(file.target);
+    forgetProjectText(file.target);
     return { ok: true };
   } catch (err) {
     const reason = err instanceof Error ? err.message : String(err);

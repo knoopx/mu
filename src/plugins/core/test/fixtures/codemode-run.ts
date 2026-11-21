@@ -33,14 +33,14 @@ export const CODEMODE_ITEMS: TranscriptItem[] = [
     {
       code: [
         "const sessions = await tools.vcs_log({ limit: 200 });",
-        "const byTool = new Map();",
+        "const byCommand = new Map();",
         "for (const s of sessions)",
-        "  for (const c of s.calls) byTool.set(c.name, (byTool.get(c.name) ?? 0) + 1);",
+        "  for (const c of s.calls) byCommand.set(c.name, (byCommand.get(c.name) ?? 0) + 1);",
         "const blocked = (await tools.guardrails_coverage({ days: 7 })).domains",
         "  .filter((d) => d.blocks > 0);",
-        'text([...byTool].sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n}: ${k} calls`).join("\\n"));',
+        'text([...byCommand].sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n}: ${k} calls`).join("\\n"));',
         'text(blocked.map((d) => `${d.domain}: ${d.blocks} blocked`).join("\\n"));',
-        'await tools.chart_render({ points: [...byTool].map(([n, k]) => [n, k]), unit: "calls" });',
+        'await tools.chart_render({ points: [...byCommand].map(([n, k]) => [n, k]), unit: "calls" });',
       ].join("\n"),
     },
     SCRIPT_OUTPUT,

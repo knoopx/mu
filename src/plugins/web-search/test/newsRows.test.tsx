@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { releaseAll } from "../../../../test/harness";
 import { ink, logScene } from "../../../../test/stage/log";
 import { NEWS_ITEM, QUIET_NEWS_ITEM } from "./news";

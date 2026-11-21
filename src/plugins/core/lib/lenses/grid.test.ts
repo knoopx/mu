@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { gridColumnsOf, gridRowsOf } from "./grid";
 
 const HEAD = ["USER", "PID", "%CPU", "SIZE", "COMMAND"];

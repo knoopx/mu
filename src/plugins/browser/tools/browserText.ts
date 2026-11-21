@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { BROWSER_TEXT_TOOL, BROWSER_TOOLSET } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { BROWSER_TEXT_TOOL } from "../constants";
 import { pageCharsParam, tabIdsParam } from "../lib/params";
 import { readTabs } from "../lib/read";
 import type { BrowserFigure } from "../types";
@@ -11,9 +11,8 @@ const Parameters = Type.Object({
   max_chars: pageCharsParam("text"),
 });
 
-export const browserTextTool: PluginTool<typeof Parameters, BrowserFigure> = {
+export const browserTextCommand: Command<typeof Parameters, BrowserFigure> = {
   name: BROWSER_TEXT_TOOL,
-  toolsets: [BROWSER_TOOLSET],
   icon: "article",
   label: "Browser tab text",
   description:

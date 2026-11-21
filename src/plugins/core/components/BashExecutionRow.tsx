@@ -112,7 +112,6 @@ export const BashExecutionRow = memo(function BashExecutionRow({
               <PrintedOutput
                 text={output}
                 mode="code"
-                {...(failed ? { failure: true } : {})}
               />
             </ToolBand>
           )}

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { bookmarkMark } from "./rowText";
 
 describe("the bookmark mark", () => {

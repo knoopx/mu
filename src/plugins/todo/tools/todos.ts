@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   ADD_ICON,
   DROP_ICON,
@@ -10,8 +10,7 @@ import {
   MAX_TODO_CHARS,
   TODO_ADD_TOOL,
   TODO_DROP_TOOL,
-  TODOS_TOOL,
-  TODO_TOOLSET,
+  TODOS_COMMAND,
 } from "../constants";
 import { todoAnswerOf } from "../lib/answer";
 import { addTodo, listTodos, removeTodo } from "../lib/edit";
@@ -46,9 +45,8 @@ const DropParameters = Type.Object({
   file: fileParam,
 });
 
-export const todosTool: PluginTool<typeof ListParameters, TodoFigure> = {
-  name: TODOS_TOOL,
-  toolsets: [TODO_TOOLSET],
+export const todosCommand: Command<typeof ListParameters, TodoFigure> = {
+  name: TODOS_COMMAND,
   icon: LIST_ICON,
   label: "Read the to-do list",
   description:
@@ -77,9 +75,8 @@ export const todosTool: PluginTool<typeof ListParameters, TodoFigure> = {
   },
 };
 
-export const todoAddTool: PluginTool<typeof AddParameters, TodoFigure> = {
+export const todoAddCommand: Command<typeof AddParameters, TodoFigure> = {
   name: TODO_ADD_TOOL,
-  toolsets: [TODO_TOOLSET],
   icon: ADD_ICON,
   label: "Add a todo",
   description:
@@ -104,9 +101,8 @@ export const todoAddTool: PluginTool<typeof AddParameters, TodoFigure> = {
   },
 };
 
-export const todoDropTool: PluginTool<typeof DropParameters, TodoFigure> = {
+export const todoDropCommand: Command<typeof DropParameters, TodoFigure> = {
   name: TODO_DROP_TOOL,
-  toolsets: [TODO_TOOLSET],
   icon: DROP_ICON,
   label: "Drop a todo",
   description:

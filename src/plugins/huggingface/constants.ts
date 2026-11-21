@@ -1,5 +1,3 @@
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
-
 export const HF_SEARCH_TOOL = "hf-search";
 export const HF_FETCH_TOOL = "hf-fetch";
 
@@ -24,9 +22,3 @@ export const MAX_TAG_ROWS = 12;
 export const MAX_REPO_CHARS = 100;
 
 export const MAX_TAG_CHARS = 60;
-
-export const AI_TOOLSET: ToolsetRef = {
-  name: "ai",
-  summary:
-    "Compare Hugging Face model repositories by downloads, licence, size and task tags",
-};

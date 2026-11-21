@@ -1,11 +1,10 @@
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   BRUVTAB_TIMEOUT_MS,
   BROWSER_EVAL_TOOL,
-  BROWSER_TOOLSET,
   MAX_EXPRESSION_CHARS,
   MAX_TARGET_CHARS,
 } from "../constants";
@@ -32,9 +31,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const browserEvalTool: PluginTool<typeof Parameters, BrowserFigure> = {
+export const browserEvalCommand: Command<typeof Parameters, BrowserFigure> = {
   name: BROWSER_EVAL_TOOL,
-  toolsets: [BROWSER_TOOLSET],
   icon: "javascript",
   label: "Run JavaScript in a tab",
   description:

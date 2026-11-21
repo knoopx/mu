@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
-import { chartRenderTool } from "./chartRender";
+import { chartRenderCommand } from "./chartRender";
 
 interface Answer {
   text: string;
@@ -8,7 +8,7 @@ interface Answer {
 }
 
 const call = async (params: Record<string, unknown>): Promise<Answer> => {
-  const result = await chartRenderTool.execute(
+  const result = await chartRenderCommand.execute(
     "call",
     params as never,
     undefined,

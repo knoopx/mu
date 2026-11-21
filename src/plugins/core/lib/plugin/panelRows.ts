@@ -32,10 +32,10 @@ const CONTRIBUTIONS: readonly {
   icon: IconName;
   count: (contributions: PluginContributions) => number;
 }[] = [
-  { icon: "build", count: (c) => c.tools.length },
+  { icon: "build", count: (c) => c.commands.length },
   {
     icon: "viewAgenda",
-    count: (c) => c.panels.length + c.commands.length,
+    count: (c) => c.panels.length + c.composerCommands.length,
   },
   {
     icon: "article",
@@ -57,7 +57,7 @@ function contributionFigures(
 }
 
 function pluginToolNames(name: string): string[] {
-  return host().contributionsFor(name).tools;
+  return host().contributionsFor(name).commands;
 }
 
 export type PluginPanelRow = Extract<ComposerPanelRow, { kind: "option" }>;

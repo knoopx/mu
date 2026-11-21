@@ -1,9 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { fakeDisk } from "../../test/disk";
+import { describe, expect, test } from "vitest";
 import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +18,7 @@ import {
 import { fetchPlugins, pluginRoster } from "./registry";
 import { createPluginHost } from "./core/lib/plugin/host";
 
-const scratch = (): string => mkdtempSync(join(tmpdir(), "mu-plugin-folders-"));
+const scratch = (): string => fakeDisk.folder("mu-plugin-folders");
 
 // A pair of plugin folders: the person's beside mu's settings, and the
 // project's, each addressed the way the app addresses them.
@@ -302,7 +302,7 @@ describe("the plugin folder this build documents", () => {
   test("is a plugin the host takes, with its tool and its row", async () => {
     const folders = twoFolders();
     cpSync(
-      join(import.meta.dir, "..", "..", "docs", "plugin-folders", "wordcount"),
+      join(import.meta.dirname, "..", "..", "docs", "plugin-folders", "wordcount"),
       join(folders.project, "wordcount"),
       { recursive: true },
     );
@@ -318,8 +318,8 @@ describe("the plugin folder this build documents", () => {
 
     const host = createPluginHost(taken.registrations);
 
-    expect(host.slots.tools.map((tool) => tool.name)).toEqual(["word-count"]);
+    expect(host.slots.commands.map((tool) => tool.name)).toEqual(["word-count"]);
     expect(host.slots.rows.map((row) => row.key)).toEqual(["wordcount"]);
-    expect(host.contributionsFor("wordcount").tools).toEqual(["word-count"]);
+    expect(host.contributionsFor("wordcount").commands).toEqual(["word-count"]);
   });
 });

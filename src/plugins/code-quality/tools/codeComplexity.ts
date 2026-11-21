@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { CODE_COMPLEXITY_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { fallowComplexity } from "../lib/fallow";
 import {
@@ -14,7 +14,6 @@ import {
 import { answerUnlessOk } from "../lib/answer";
 import { limitParam } from "../lib/params";
 import type { CodeComplexityDetails, CodeComplexityParams } from "../types";
-import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.Optional(
@@ -78,12 +77,11 @@ async function executeCodeComplexity(
   );
 }
 
-export const codeComplexityTool: PluginTool<
+export const codeComplexityCommand: Command<
   typeof Parameters,
   CodeComplexityDetails
 > = {
   name: CODE_COMPLEXITY_TOOL,
-  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "analytics",
   label: "Code complexity",
   description:

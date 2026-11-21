@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -32,7 +32,6 @@ import type {
   SymbolsDependenciesParams,
   SymbolsStatus,
 } from "../types";
-import { SYMBOLS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.Optional(
@@ -250,12 +249,11 @@ function projectView(
   );
 }
 
-export const symbolsDependenciesTool: PluginTool<
+export const symbolsDependenciesCommand: Command<
   typeof Parameters,
   SymbolsDependenciesDetails
 > = {
   name: SYMBOLS_DEPENDENCIES_TOOL,
-  toolsets: [SYMBOLS_TOOLSET],
   icon: DEPENDENCIES_MARK,
   label: "File dependencies",
   description:

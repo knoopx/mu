@@ -1,3 +1,5 @@
+import { sharedPrefixOf } from "../utils/sharedPrefix";
+
 const WEEKDAYS = [
   "Sunday",
   "Monday",
@@ -67,43 +69,57 @@ const beganAt = (row: StampedRow): number | null => {
   return null;
 };
 
-const seamCache = new WeakMap<readonly StampedRow[], number[]>();
+interface SeamWalk {
+  rows: readonly StampedRow[];
+  starts: number[];
+}
+
+// The walk that marked the seams last time. A cache keyed on the rows themselves
+// never hit while an answer streamed: the log handed over a new array per piece,
+// so every piece walked the whole log again and opened a Date for every row in it.
+let seamWalk: SeamWalk | null = null;
 
 export function dayStartIndexesOf(rows: readonly StampedRow[]): number[] {
-  const remembered = seamCache.get(rows);
-  if (remembered !== undefined) return remembered;
+  const kept = seamWalk === null ? 0 : sharedPrefixOf(seamWalk.rows, rows);
+  const starts =
+    seamWalk === null ? [] : seamWalk.starts.filter((at) => at < kept);
 
-  const starts: number[] = [];
+  // The kept rows ended on some day; the walk carries on from there, so a seam is
+  // still told by the row above it and not by the piece that just arrived.
   let last: number | null = null;
+  for (let at = kept - 1; at >= 0 && last === null; at -= 1) {
+    const began = beganAt(rows[at]!);
+    if (began !== null) last = dayNumberOf(began);
+  }
 
-  rows.forEach((row, index) => {
-    const at = beganAt(row);
-    if (at === null) return;
+  for (let index = kept; index < rows.length; index += 1) {
+    const began = beganAt(rows[index]!);
+    if (began === null) continue;
 
-    const day = dayNumberOf(at);
+    const day = dayNumberOf(began);
     if (last === null) {
       last = day;
-      return;
+      continue;
     }
-    if (day === last) return;
+    if (day === last) continue;
 
     starts.push(index);
     last = day;
-  });
+  }
 
-  seamCache.set(rows, starts);
+  seamWalk = { rows, starts };
   return starts;
 }
 
-export const latestStampOf = (rows: readonly StampedRow[]): number | null => {
-  let latest: number | null = null;
-  for (const row of rows) {
-    const at = beganAt(row);
-    if (at === null) continue;
-    if (latest === null || at > latest) latest = at;
+// The rows stand in the order they happened, so the newest stamp is the last row
+// that carries one: the walk starts at the end and stops at the first answer.
+export function latestStampOf(rows: readonly StampedRow[]): number | null {
+  for (let at = rows.length - 1; at >= 0; at -= 1) {
+    const began = beganAt(rows[at]!);
+    if (began !== null) return began;
   }
-  return latest;
-};
+  return null;
+}
 
 export const daySeparatorCount = (rows: readonly StampedRow[]): number =>
   dayStartIndexesOf(rows).length;

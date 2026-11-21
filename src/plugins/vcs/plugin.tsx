@@ -42,20 +42,20 @@ import {
   type ChangesPanelState,
 } from "./hooks/useChangesPanel";
 import { useOplogPanel, type OplogPanelState } from "./hooks/useOplogPanel";
-import { vcsConflictsTool } from "./tools/vcsConflicts";
-import { vcsNewTool } from "./tools/vcsNew";
-import { vcsDescribeTool } from "./tools/vcsDescribe";
-import { vcsFileDiffTool } from "./tools/vcsFileDiff";
-import { vcsFileHistoryShowTool } from "./tools/vcsFileHistoryShow";
-import { vcsFileHistoryTool } from "./tools/vcsFileHistory";
-import { vcsFileSplitTool } from "./tools/vcsFileSplit";
-import { vcsHunkListTool } from "./tools/vcsHunkList";
-import { vcsHunkSplitTool } from "./tools/vcsHunkSplit";
-import { vcsLogTool } from "./tools/vcsLog";
-import { vcsOplogTool } from "./tools/vcsOplog";
-import { vcsSquashTool } from "./tools/vcsSquash";
+import { vcsConflictsCommand } from "./tools/vcsConflicts";
+import { vcsNewCommand } from "./tools/vcsNew";
+import { vcsDescribeCommand } from "./tools/vcsDescribe";
+import { vcsFileDiffCommand } from "./tools/vcsFileDiff";
+import { vcsFileHistoryShowCommand } from "./tools/vcsFileHistoryShow";
+import { vcsFileHistoryCommand } from "./tools/vcsFileHistory";
+import { vcsFileSplitCommand } from "./tools/vcsFileSplit";
+import { vcsHunkListCommand } from "./tools/vcsHunkList";
+import { vcsHunkSplitCommand } from "./tools/vcsHunkSplit";
+import { vcsLogCommand } from "./tools/vcsLog";
+import { vcsOplogCommand } from "./tools/vcsOplog";
+import { vcsSquashCommand } from "./tools/vcsSquash";
 import {
-  isVcsTool,
+  isVcsCommand,
   vcsChipsOf,
   vcsToolPreviewOf,
   VcsToolRows,
@@ -68,19 +68,19 @@ import {
 export const vcsPlugin = definePlugin("vcs", VCS_IDENTITY, (app) => {
   app.lenses.register(patchLens, changeLens, statLens, commitsLens, commitLens);
 
-  app.tools.register(
-    vcsLogTool,
-    vcsFileDiffTool,
-    vcsFileHistoryTool,
-    vcsFileHistoryShowTool,
-    vcsConflictsTool,
-    vcsOplogTool,
-    vcsDescribeTool,
-    vcsNewTool,
-    vcsSquashTool,
-    vcsFileSplitTool,
-    vcsHunkListTool,
-    vcsHunkSplitTool,
+  app.commands.register(
+    vcsLogCommand,
+    vcsFileDiffCommand,
+    vcsFileHistoryCommand,
+    vcsFileHistoryShowCommand,
+    vcsConflictsCommand,
+    vcsOplogCommand,
+    vcsDescribeCommand,
+    vcsNewCommand,
+    vcsSquashCommand,
+    vcsFileSplitCommand,
+    vcsHunkListCommand,
+    vcsHunkSplitCommand,
   );
 
   app.memory.register({
@@ -93,7 +93,7 @@ export const vcsPlugin = definePlugin("vcs", VCS_IDENTITY, (app) => {
 
   app.log.rows({
     key: "vcs",
-    owns: isVcsTool,
+    owns: isVcsCommand,
     body: (item) => <VcsToolRows item={item} />,
     preview: vcsToolPreviewOf,
     chips: vcsChipsOf,

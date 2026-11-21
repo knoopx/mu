@@ -62,7 +62,7 @@ const CHART_BADGE_VARIANTS: Readonly<Record<string, BadgeVariant>> = {
   invalid: "destructive",
 };
 
-export function isChartTool(name: string): boolean {
+export function isChartCommand(name: string): boolean {
   return name.toLowerCase() === CHART_RENDER_TOOL;
 }
 

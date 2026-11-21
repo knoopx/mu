@@ -1,8 +1,8 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { GITHUB_PR_TOOL, GITHUB_TOOL_LABELS } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { GITHUB_PR_TOOL, GITHUB_COMMAND_LABELS } from "../constants";
 import { readPull } from "../lib/api/read/pr";
 import {
   flagParam,
@@ -14,7 +14,6 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubPullParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
-import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -33,11 +32,10 @@ async function executeGithubPr(
   return runRead(readPull, { ...params, signal });
 }
 
-export const githubPrTool: PluginTool<typeof Parameters, GithubCall> = {
+export const githubPrCommand: Command<typeof Parameters, GithubCall> = {
   name: GITHUB_PR_TOOL,
-  toolsets: [GITHUB_TOOLSET],
   icon: "pullRequest",
-  label: GITHUB_TOOL_LABELS[GITHUB_PR_TOOL],
+  label: GITHUB_COMMAND_LABELS[GITHUB_PR_TOOL],
   description:
     "Reads one GitHub pull request: title, state (open, draft, closed, merged), author, " +
     "head and base branches, commit and line counts, and its description. `files` adds the " +

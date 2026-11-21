@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import type { ToolTranscriptItem } from "../lib/agent/transcriptState";
 import { errorLineOf } from "../lib/agent/toolPreview";

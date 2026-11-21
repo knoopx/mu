@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { host } from "../../../registry";
 import { hasChord } from "../../../../keybindings/manager";

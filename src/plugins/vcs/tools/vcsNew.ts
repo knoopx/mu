@@ -1,8 +1,8 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { VCS_NEW_TOOL, VCS_TOOL_LABELS, VCS_TOOLSET } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { VCS_NEW_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import {
   failedResult,
   missingResult,
@@ -213,11 +213,10 @@ async function executeVcsNew(
   return reportLanded(base, at, "created");
 }
 
-export const vcsNewTool: PluginTool<typeof Parameters, VcsNewDetails> = {
+export const vcsNewCommand: Command<typeof Parameters, VcsNewDetails> = {
   name: VCS_NEW_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "add-circle",
-  label: VCS_TOOL_LABELS[VCS_NEW_TOOL],
+  label: VCS_COMMAND_LABELS[VCS_NEW_TOOL],
   description:
     "Opens a new, empty change carrying `message` and moves the working copy onto it, so the " +
     "work that follows lands on its own change. The result reports the new change's change id " +

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { createPluginHost } from "../core/lib/plugin/host";
 import { SCRIPT_ICON, TYPESCRIPT_ICON } from "./constants";
@@ -8,7 +8,7 @@ import { typescriptPlugin } from "./plugin";
 describe("the typescript plugin's registration", () => {
   const host = createPluginHost([typescriptPlugin]);
   const scripts = readScripts(process.cwd());
-  const commands = host.slots.commands;
+  const commands = host.slots.composerCommands;
 
   test("one command per script the project writes, and no more", () => {
     expect(commands.map((command) => command.name)).toEqual(
@@ -45,7 +45,7 @@ describe("the typescript plugin's registration", () => {
 
   test("it registers a formatter, a linter, runners and commands, and nothing that opens", () => {
     const figures = host.contributionsFor("typescript");
-    expect(figures.tools).toEqual([]);
+    expect(figures.commands).toEqual([]);
     expect(figures.panels).toEqual([]);
     expect(figures.rows).toEqual([]);
     expect(figures.lenses).toEqual([]);

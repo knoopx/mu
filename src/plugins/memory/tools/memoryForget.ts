@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { MEMORY_FORGET_TOOL, MEMORY_TOOLSET } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { MEMORY_FORGET_TOOL } from "../constants";
 import { nameParam, reasonParam, versionParam } from "../lib/params";
 import { memoryStore } from "../lib/store";
 import { writeResultOf } from "../lib/write";
@@ -13,9 +13,8 @@ const Parameters = Type.Object({
   reason: reasonParam,
 });
 
-export const memoryForgetTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memoryForgetCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_FORGET_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "delete",
   label: "Forget a memory",
   description:

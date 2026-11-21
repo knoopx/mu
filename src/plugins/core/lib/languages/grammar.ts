@@ -1,43 +1,40 @@
-import coreWasmPath from "web-tree-sitter/web-tree-sitter.wasm" with { type: "file" };
-
-import bashWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-bash.wasm" with { type: "file" };
-import cppWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-cpp.wasm" with { type: "file" };
-import csharpWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-c-sharp.wasm" with { type: "file" };
-import cssWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-css.wasm" with { type: "file" };
-import goWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-go.wasm" with { type: "file" };
-import iniWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-ini.wasm" with { type: "file" };
-import javaWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-java.wasm" with { type: "file" };
-import javascriptWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-javascript.wasm" with { type: "file" };
-import phpWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-php.wasm" with { type: "file" };
-import powershellWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-powershell.wasm" with { type: "file" };
-import pythonWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-python.wasm" with { type: "file" };
-import regexWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-regex.wasm" with { type: "file" };
-import rubyWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-ruby.wasm" with { type: "file" };
-import rustWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-rust.wasm" with { type: "file" };
-import tsxWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-tsx.wasm" with { type: "file" };
-import typescriptWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-typescript.wasm" with { type: "file" };
+import { createRequire } from "node:module";
 
 import type { SourceLanguage } from "./languages";
 
-export const CORE_WASM_PATH: string = coreWasmPath;
+// The WebAssembly a parser runs on ships inside its package. Resolving it
+// through Node's own resolver gives the same path under the app and under the
+// test runner, with no loader running in between.
+const asset = createRequire(import.meta.url);
+
+const grammarPath = (name: string): string =>
+  asset.resolve(`@vscode/tree-sitter-wasm/wasm/tree-sitter-${name}.wasm`);
+
+export const CORE_WASM_PATH: string = asset.resolve(
+  "web-tree-sitter/web-tree-sitter.wasm",
+);
 
 export const GRAMMAR_ASSETS: Record<SourceLanguage, string> = {
-  bash: bashWasmPath,
-  cpp: cppWasmPath,
-  csharp: csharpWasmPath,
-  css: cssWasmPath,
-  go: goWasmPath,
-  ini: iniWasmPath,
-  java: javaWasmPath,
-  javascript: javascriptWasmPath,
-  php: phpWasmPath,
-  powershell: powershellWasmPath,
-  python: pythonWasmPath,
-  regex: regexWasmPath,
-  ruby: rubyWasmPath,
-  rust: rustWasmPath,
-  tsx: tsxWasmPath,
-  typescript: typescriptWasmPath,
+  bash: grammarPath("bash"),
+  cpp: grammarPath("cpp"),
+  csharp: grammarPath("c-sharp"),
+  css: grammarPath("css"),
+  go: grammarPath("go"),
+  ini: grammarPath("ini"),
+  java: grammarPath("java"),
+  javascript: grammarPath("javascript"),
+  php: grammarPath("php"),
+  powershell: grammarPath("powershell"),
+  python: grammarPath("python"),
+  regex: grammarPath("regex"),
+  ruby: grammarPath("ruby"),
+  rust: grammarPath("rust"),
+  tsx: grammarPath("tsx"),
+  typescript: grammarPath("typescript"),
+  // The pipeline grammar is not in the vscode set: it ships in its own package,
+  // built by tree-sitter-cli 0.26 and loaded here by web-tree-sitter 0.27 — the
+  // pair the interpreter already proves every snippet it parses.
+  nu: asset.resolve("@lumis-sh/wasm-nushell/tree-sitter-nushell.wasm"),
 };
 
 export function grammarAssetOf(language: SourceLanguage): string | undefined {

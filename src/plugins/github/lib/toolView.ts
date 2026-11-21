@@ -5,7 +5,7 @@ import {
   toolPreviewLine,
   type ToolPreviewVocabulary,
 } from "../../core/lib/agent/toolPreview";
-import { GITHUB_TOOL_KINDS, GITHUB_TOOL_NAMES } from "../constants";
+import { GITHUB_COMMAND_KINDS, GITHUB_COMMAND_NAMES } from "../constants";
 import { listOf, numberOf, recordOf, stringOf } from "./api/record";
 import { wordsOf } from "./kinds/vocabulary";
 import type {
@@ -126,7 +126,7 @@ export function githubToolViewOf(
   details: unknown,
   itemStatus: string,
 ): GithubToolView | null {
-  if (!GITHUB_TOOL_NAMES.includes(name.toLowerCase())) return null;
+  if (!GITHUB_COMMAND_NAMES.includes(name.toLowerCase())) return null;
 
   const call = githubCallOf(details);
   if (call === null) return null;
@@ -153,9 +153,9 @@ const headerTable = (
   pick: (words: GithubKindWords) => string,
 ): Record<string, string> =>
   Object.fromEntries(
-    GITHUB_TOOL_NAMES.map((tool) => [
+    GITHUB_COMMAND_NAMES.map((tool) => [
       tool,
-      pick(wordsOf(GITHUB_TOOL_KINDS[tool] ?? "repo")),
+      pick(wordsOf(GITHUB_COMMAND_KINDS[tool] ?? "repo")),
     ]),
   );
 

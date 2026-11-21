@@ -1,13 +1,21 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import type { JSX } from "react";
 import { createPluginHost, type PluginHost } from "./host";
-import { definePlugin, NO_PREVIEW, type ToolRowSurface } from "./manifest";
 import {
+  definePlugin,
+  NO_PREVIEW,
+  type Command,
+  type ToolRowSurface,
+} from "./manifest";
+import {
+  agentTools,
+  agentToolNames,
   answerBodiesOf,
   headerChipsOf,
   ownsItsRows,
   toolPreviewOf,
+  declaredToolNames,
 } from "./surfaces";
 import type { ToolTranscriptItem } from "../agent/transcriptState";
 
@@ -115,5 +123,69 @@ describe("who draws a call", () => {
     expect(toolPreviewOf(host, call("vcs-log"))).toBe(NO_PREVIEW);
 
     expect(toolPreviewOf(host, call("apply_patch"))).toBe("shape read it");
+  });
+});
+
+// The loadout: one door named to the model, and the commands that stand
+// behind it — registered so a snippet can call them, and named to nobody.
+const commandOf = (name: string): Command =>
+  ({
+    name,
+    icon: "terminal",
+    label: name,
+    description: "one command, for the loadout test",
+    parameters: {} as never,
+    async execute(): Promise<never> {
+      return undefined as never;
+    },
+  }) as unknown as Command;
+
+const door = definePlugin(
+  "core",
+  {
+    title: "Interpreter",
+    summary: "the one door this app hands the model",
+    icon: "terminal",
+    category: "agent",
+  },
+  (app) => {
+    app.agent.tool(commandOf("nu"));
+  },
+);
+
+const commands = definePlugin(
+  "vcs",
+  {
+    title: "Commands",
+    summary: "commands reached through that door",
+    icon: "terminal",
+    category: "agent",
+  },
+  (app) => {
+    app.commands.register(commandOf("vcs-log"), commandOf("vcs-new"));
+  },
+);
+
+describe("what pi is handed", () => {
+  test("the model is handed one name, and the commands stay behind it", () => {
+    const handed = agentTools(build(door, commands));
+
+    expect(handed.map((tool) => `${tool.name}:${tool.exposure}`)).toEqual([
+      "nu:direct",
+      "vcs-log:deferred",
+      "vcs-new:deferred",
+    ]);
+  });
+
+  test("the names this app declares are the door alone", () => {
+    expect(declaredToolNames(build(door, commands))).toEqual(["nu"]);
+  });
+
+  test("every name the app can run is still named, declared or not", () => {
+    expect(agentToolNames(build(door, commands))).toEqual([
+      "nu",
+      "vcs-log",
+      "vcs-new",
+    ]);
   });
 });

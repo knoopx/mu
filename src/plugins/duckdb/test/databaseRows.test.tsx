@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { releaseAll, type Screen } from "../../../../test/harness";
 import {
   logRow,
@@ -6,7 +6,7 @@ import {
   platesAround,
   type Plate,
 } from "../../../../test/stage/log";
-import { DUCKDB_TOOL } from "../constants";
+import { DUCKDB_COMMAND } from "../constants";
 import {
   LAST_QUARTER_VIEW,
   SALES_STORES,
@@ -24,7 +24,7 @@ const call = (
   figure: unknown,
   status: ToolFixture["status"] = "ok",
 ): ToolFixture =>
-  toolCallFixture(id, DUCKDB_TOOL, args, status, "", { details: figure });
+  toolCallFixture(id, DUCKDB_COMMAND, args, status, "", { details: figure });
 
 const stores = () =>
   logRow(call("c-stores", { sql: "select …" }, SALES_STORES));

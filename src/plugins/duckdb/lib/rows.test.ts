@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { MAX_CELL_CHARS, MAX_VALUE_DEPTH, MAX_VALUE_ITEMS } from "../constants";
 import { cellOf, clipCell } from "./rows";

@@ -5,7 +5,7 @@ import {
   markdownHasBody,
 } from "./components/MarkdownToolRows";
 import { MARKDOWN_PLUGIN } from "./constants";
-import { documentPreviewOf, isMarkdownTool } from "./lib/view";
+import { documentPreviewOf, isMarkdownCommand } from "./lib/view";
 
 export const markdownPlugin = definePlugin(
   MARKDOWN_PLUGIN,
@@ -13,7 +13,7 @@ export const markdownPlugin = definePlugin(
   (app) => {
     app.log.rows({
       key: MARKDOWN_PLUGIN,
-      owns: isMarkdownTool,
+      owns: isMarkdownCommand,
       body: (item) =>
         markdownHasBody(item) ? <MarkdownToolRows item={item} /> : null,
       preview: documentPreviewOf,

@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { writeOutputFile } from "./outputFiles";
 

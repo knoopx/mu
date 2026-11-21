@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { useRef, type JSX } from "react";
 import { releaseAll, stage, type Screen } from "../../../../test/harness";
 import { FilePane } from "../components/FilePane";

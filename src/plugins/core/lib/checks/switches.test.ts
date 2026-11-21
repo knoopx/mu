@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../../test/disk";
+import { afterEach, describe, expect, test } from "vitest";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -16,7 +17,7 @@ import {
 } from "./switches";
 import type { CheckSources } from "./types";
 
-const scratch = (): string => mkdtempSync(join(tmpdir(), "mu-check-switches-"));
+const scratch = (): string => fakeDisk.folder("mu-check-switches");
 
 /** An environment that reaches no settings file of the machine running the test. */
 const noSettings = (): NodeJS.ProcessEnv => ({

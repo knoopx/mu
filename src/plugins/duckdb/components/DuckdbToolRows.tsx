@@ -16,22 +16,22 @@ import {
 } from "../../core/lib/ui/toolRowPaint";
 import { buildNativeTheme, mutedText } from "../../core/lib/ui/theme";
 import { codeLineBox } from "../../core/lib/ui/tokens";
-import { DUCKDB_TOOL } from "../constants";
+import { DUCKDB_COMMAND } from "../constants";
 import type { QueryFigure } from "../types";
 import {
-  isDuckdbTool,
+  isDuckdbCommand,
   duckdbChipsOf,
   duckdbGridOf,
   duckdbViewOf,
 } from "../lib/view";
 
-export { isDuckdbTool };
+export { isDuckdbCommand };
 
 const WORDS: ToolPreviewVocabulary = {
-  running: { [DUCKDB_TOOL]: "running the statement" },
+  running: { [DUCKDB_COMMAND]: "running the statement" },
   runningDefault: "talking to the database",
   clean: ["empty"],
-  empty: { [DUCKDB_TOOL]: "the statement ran and matched no rows" },
+  empty: { [DUCKDB_COMMAND]: "the statement ran and matched no rows" },
   emptyDefault: "the statement answered with nothing",
   stated: {
     done: "the statement ran and returned no rows",

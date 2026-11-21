@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
-import { FETCH_TOOL_NAME, MAX_PAGE_CHARS } from "../constants";
+import { FETCH_COMMAND_NAME, MAX_PAGE_CHARS } from "../constants";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
 import type { WebFetchDetails } from "../types";
 import { fetchPreviewOf } from "./preview";
@@ -32,7 +32,7 @@ function call(over: Partial<ToolTranscriptItem> = {}): ToolTranscriptItem {
     kind: "tool",
     id: "call-fetch",
     toolCallId: "call-fetch",
-    name: FETCH_TOOL_NAME,
+    name: FETCH_COMMAND_NAME,
     args: { url: URL },
     status: "ok",
     output: "",
@@ -61,7 +61,7 @@ describe("a settled page read", () => {
     );
 
     expect(line).toContain("23 lines");
-    expect(line).not.toInclude("not shown");
+    expect(line).not.toContain("not shown");
     expect(line.length).toBeLessThanOrEqual(96);
     expect(line.startsWith("docs.rs/")).toBe(true);
   });

@@ -1,4 +1,4 @@
-export const BASH_TOOL = "bash";
+export const BASH_COMMAND = "bash";
 
 export const FILE_TEXT_KEYS: readonly string[] = [
   "content",

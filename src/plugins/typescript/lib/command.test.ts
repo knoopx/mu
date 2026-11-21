@@ -1,14 +1,15 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { SCRIPT_ICON } from "../constants";
 import { scriptCommandOf, scriptCommandsOf } from "./command";
 import type { ProjectRuntime } from "../../core/lib/packages/runtime";
 
 const project = (files: Record<string, string>): string => {
-  const root = mkdtempSync(join(tmpdir(), "mu-typescript-command-"));
+  const root = fakeDisk.folder("mu-typescript-command");
   for (const [name, text] of Object.entries(files))
     writeFileSync(join(root, name), text, "utf8");
   return root;

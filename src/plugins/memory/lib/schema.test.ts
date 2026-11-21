@@ -1,10 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { memoryDatabase } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
 
-import { MEMORY_COLUMNS, MEMORY_MIGRATIONS } from "./schema";
+import { MEMORY_COLUMNS, MEMORY_SCHEMA } from "./schema";
 
 const figures = (db: Database) => ({
   rows: (db.query("SELECT COUNT(*) AS c FROM memories").get() as { c: number })
@@ -27,9 +28,9 @@ const ftsHits = (db: Database, term: string): number =>
 
 const fresh = (): Database => {
   const db = new Database(
-    join(mkdtempSync(join(tmpdir(), "mu-schema-")), "memory.db"),
+    memoryDatabase("mu-schema-memory"),
   );
-  for (const migration of MEMORY_MIGRATIONS) db.run(migration);
+  for (const statement of MEMORY_SCHEMA) db.run(statement);
   return db;
 };
 
@@ -52,8 +53,8 @@ const insert = (
 const FIRST_VERSION = `INSERT INTO memory_history (memory_name, version, action, snapshot_json, write_reason, created_at)
    VALUES ('key-rotation', 1, 'create', '{}', 'test', 1)`;
 
-describe("the migrations", () => {
-  test("replaying the whole list over a live database changes nothing", () => {
+describe("the schema", () => {
+  test("building the list again over a database that has the tables changes nothing", () => {
     const db = fresh();
     insert(db, "key-rotation", "rotate the deploy keys");
     db.run(
@@ -62,7 +63,7 @@ describe("the migrations", () => {
     );
 
     const before = figures(db);
-    for (const migration of MEMORY_MIGRATIONS) db.run(migration);
+    for (const statement of MEMORY_SCHEMA) db.run(statement);
     expect(figures(db)).toEqual(before);
 
     db.close();

@@ -1,8 +1,8 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { GITHUB_TOOL_LABELS, GITHUB_TREE_TOOL } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { GITHUB_COMMAND_LABELS, GITHUB_TREE_TOOL } from "../constants";
 import { readTree } from "../lib/api/read/tree";
 import {
   ownerParam,
@@ -14,7 +14,6 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubTreeParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
-import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -31,11 +30,10 @@ async function executeGithubTree(
   return runRead(readTree, { ...params, signal });
 }
 
-export const githubTreeTool: PluginTool<typeof Parameters, GithubCall> = {
+export const githubTreeCommand: Command<typeof Parameters, GithubCall> = {
   name: GITHUB_TREE_TOOL,
-  toolsets: [GITHUB_TOOLSET],
   icon: "folderOpen",
-  label: GITHUB_TOOL_LABELS[GITHUB_TREE_TOOL],
+  label: GITHUB_COMMAND_LABELS[GITHUB_TREE_TOOL],
   description:
     "Lists one folder of a GitHub repository — name, type (dir, file, symlink, submodule), " +
     "size and full path of each entry, ranked. An empty `path` lists the repository root. " +

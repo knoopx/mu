@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import type { ComposerPanelRow } from "../../core/components/composer/Composer";
 import type { ShellRun } from "../types";
 import { dropNoticeOf, shellRows, shellStatusText } from "./rows";

@@ -1,13 +1,14 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import type { CheckRun, Checker } from "../../core/lib/checks/types";
 import { tscLinter } from "./tsc";
 
 const project = (files: Record<string, string>): string => {
-  const root = mkdtempSync(join(tmpdir(), "mu-typescript-check-"));
+  const root = fakeDisk.folder("mu-typescript-check");
   for (const [name, text] of Object.entries(files))
     writeFileSync(join(root, name), text, "utf8");
   return root;

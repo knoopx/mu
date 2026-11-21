@@ -18,29 +18,29 @@ import {
   MEMORY_SKILL_DESCRIPTION,
   MEMORY_SKILL_NAME,
 } from "./lib/skill";
-import { isMemoryTool } from "./lib/view";
-import { memoryAddTool } from "./tools/memoryAdd";
-import { memoryCatalogTool } from "./tools/memoryCatalog";
-import { memoryForgetTool } from "./tools/memoryForget";
-import { memoryGetTool } from "./tools/memoryGet";
-import { memoryGraphTool } from "./tools/memoryGraph";
-import { memoryHistoryTool } from "./tools/memoryHistory";
-import { memorySearchTool } from "./tools/memorySearch";
-import { memoryUpdateTool } from "./tools/memoryUpdate";
+import { isMemoryCommand } from "./lib/view";
+import { memoryAddCommand } from "./tools/memoryAdd";
+import { memoryCatalogCommand } from "./tools/memoryCatalog";
+import { memoryForgetCommand } from "./tools/memoryForget";
+import { memoryGetCommand } from "./tools/memoryGet";
+import { memoryGraphCommand } from "./tools/memoryGraph";
+import { memoryHistoryCommand } from "./tools/memoryHistory";
+import { memorySearchCommand } from "./tools/memorySearch";
+import { memoryUpdateCommand } from "./tools/memoryUpdate";
 
 export const memoryPlugin = definePlugin(
   MEMORY_PLUGIN,
   MEMORY_IDENTITY,
   (app) => {
-    app.tools.register(
-      memoryCatalogTool,
-      memorySearchTool,
-      memoryGetTool,
-      memoryAddTool,
-      memoryUpdateTool,
-      memoryForgetTool,
-      memoryHistoryTool,
-      memoryGraphTool,
+    app.commands.register(
+      memoryCatalogCommand,
+      memorySearchCommand,
+      memoryGetCommand,
+      memoryAddCommand,
+      memoryUpdateCommand,
+      memoryForgetCommand,
+      memoryHistoryCommand,
+      memoryGraphCommand,
     );
 
     // The pages a build ships live in plugin code, not in the file. The store
@@ -58,7 +58,7 @@ export const memoryPlugin = definePlugin(
 
     app.log.rows({
       key: "memory",
-      owns: isMemoryTool,
+      owns: isMemoryCommand,
       body: (item) => <MemoryToolRows item={item} />,
       preview: memoryPreviewOf,
       chips: memoryChipsFor,

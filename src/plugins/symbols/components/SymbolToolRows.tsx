@@ -16,7 +16,7 @@ import {
   SYMBOLS_DEPENDENCIES_TOOL,
   SYMBOLS_FIND_TOOL,
   SYMBOLS_OUTLINE_TOOL,
-  SYMBOLS_TOOL_NAMES,
+  SYMBOLS_COMMAND_NAMES,
   SYMBOLS_REFERENCES_TOOL,
   SYMBOL_KIND_BADGES,
 } from "../constants";
@@ -61,8 +61,8 @@ const SYMBOLS_STATUS_ICONS: Readonly<Record<string, IconName>> = {
   empty: "warning",
 };
 
-export function isSymbolsTool(name: string): boolean {
-  return SYMBOLS_TOOL_NAMES.includes(name.toLowerCase());
+export function isSymbolsCommand(name: string): boolean {
+  return SYMBOLS_COMMAND_NAMES.includes(name.toLowerCase());
 }
 
 export const symbolsToolPreviewOf = (item: ToolTranscriptItem): string =>

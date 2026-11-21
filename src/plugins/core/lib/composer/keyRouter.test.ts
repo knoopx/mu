@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import type { EventPayload } from "@gpuix/native";
 import type { NativeRenderer } from "@gpuix/react";
 import type { BandCursor, BandKeys } from "./panelCursor";

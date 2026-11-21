@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { linkCountsOf, linksOfConcept, resolvedLinksOf } from "./graph";
 import type { Concept, MemoryKind } from "../types";

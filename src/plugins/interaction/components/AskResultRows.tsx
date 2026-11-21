@@ -11,11 +11,11 @@ import {
   toolText,
 } from "../../core/lib/ui/toolRows";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
-import { ASK_TOOL_NAME } from "../constants";
+import { ASK_COMMAND_NAME } from "../constants";
 import type { AskUserDetails } from "../types";
 
-export function isAskTool(name: string): boolean {
-  return name.toLowerCase() === ASK_TOOL_NAME;
+export function isAskCommand(name: string): boolean {
+  return name.toLowerCase() === ASK_COMMAND_NAME;
 }
 
 export function askDetailsOf(

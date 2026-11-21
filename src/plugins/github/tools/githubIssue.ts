@@ -4,10 +4,10 @@ import { Type } from "typebox";
 import {
   DEFAULT_COMMENT_LIMIT,
   GITHUB_ISSUE_TOOL,
-  GITHUB_TOOL_LABELS,
+  GITHUB_COMMAND_LABELS,
   MAX_COMMENT_LIMIT,
 } from "../constants";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { readIssue } from "../lib/api/read/issue";
 import {
   limitParam,
@@ -19,7 +19,6 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubIssueParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
-import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -36,11 +35,10 @@ async function executeGithubIssue(
   return runRead(readIssue, { ...params, signal });
 }
 
-export const githubIssueTool: PluginTool<typeof Parameters, GithubCall> = {
+export const githubIssueCommand: Command<typeof Parameters, GithubCall> = {
   name: GITHUB_ISSUE_TOOL,
-  toolsets: [GITHUB_TOOLSET],
   icon: "circleOutline",
-  label: GITHUB_TOOL_LABELS[GITHUB_ISSUE_TOOL],
+  label: GITHUB_COMMAND_LABELS[GITHUB_ISSUE_TOOL],
   description:
     "Reads one GitHub issue: title, state (with why it was closed), author, labels, dates, " +
     "its description, and its comments as ranked rows of author, text and date. A number " +

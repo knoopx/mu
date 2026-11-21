@@ -1,17 +1,16 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import type {
   BannerBlockSurface,
   CommandSurface,
   PanelSurface,
-  PluginTool,
+  Command,
 } from "./manifest";
 import type { LensSources, MemoryPage } from "./host";
 import type { CallRule, Lens } from "../lenses/types";
 import type { TestProvider } from "../testing/types";
 import { checkSwitches } from "../checks/switches";
 import type { CheckSources, Formatter, Linter } from "../checks/types";
-import type { ToolsetRecord } from "./toolsets";
 import { createPluginHost, type PluginHost } from "./host";
 import { definePlugin } from "./manifest";
 
@@ -228,7 +227,7 @@ const cmd = (over: Partial<CommandSurface> = {}): CommandSurface => ({
 describe("the commands a host will take", () => {
   test("a command is kept, named, and counted against its plugin", () => {
     const host = createPluginHost([commandPlugin("a-command", cmd())]);
-    expect(host.slots.commands.map((command) => command.name)).toEqual([
+    expect(host.slots.composerCommands.map((command) => command.name)).toEqual([
       "board",
     ]);
     expect(host.contributionsFor("a-command").commands).toEqual(["board"]);
@@ -238,7 +237,7 @@ describe("the commands a host will take", () => {
     const host = createPluginHost([
       commandPlugin("a-command", cmd({ keybinding: "ui.newSession" })),
     ]);
-    expect(host.slots.commands[0].keybinding).toBe("ui.newSession");
+    expect(host.slots.composerCommands[0].keybinding).toBe("ui.newSession");
   });
 
   test("a command's chord the keymap has never heard of is refused by name", () => {
@@ -253,7 +252,7 @@ describe("the commands a host will take", () => {
     const host = createPluginHost([
       commandPlugin("a-command", cmd({ run: "bun run dev" })),
     ]);
-    expect(host.slots.commands[0].run).toBe("bun run dev");
+    expect(host.slots.composerCommands[0].run).toBe("bun run dev");
   });
 
   test("a command that says it spawns a line and names none is refused", () => {
@@ -277,7 +276,7 @@ describe("the commands a host will take", () => {
         cmd({ instruction: "Review the working copy diff." }),
       ),
     ]);
-    expect(host.slots.commands[0].instruction).toBe(
+    expect(host.slots.composerCommands[0].instruction).toBe(
       "Review the working copy diff.",
     );
   });
@@ -330,7 +329,7 @@ describe("the commands a host will take", () => {
       commandPlugin("third", cmd({ name: "third" })),
     ]);
     expect(held).toEqual(["board"]);
-    expect(host.slots.commands.map((command) => command.name)).toEqual([
+    expect(host.slots.composerCommands.map((command) => command.name)).toEqual([
       "board",
       "reader",
       "third",
@@ -404,132 +403,164 @@ describe("the banner blocks a host will take", () => {
   });
 });
 
-const toolOf = (name: string, over: Partial<PluginTool> = {}): PluginTool =>
+const commandOf = (name: string, over: Partial<Command> = {}): Command =>
   ({
     name,
     icon: "terminal",
     label: name,
-    description: "one tool, for the registration test",
+    description: "one command, for the registration test",
     parameters: {} as never,
     async execute(): Promise<never> {
       return undefined as never;
     },
     ...over,
-  }) as unknown as PluginTool;
+  }) as unknown as Command;
 
-const toolPlugin = (plugin: string, ...tools: PluginTool[]) =>
+const commandsPlugin = (plugin: string, ...commands: Command[]) =>
   definePlugin(
     plugin,
     {
-      title: "Tools",
-      summary: "one tool, for the registration test",
+      title: "Commands",
+      summary: "one command, for the registration test",
       icon: "terminal",
       category: "agent",
     },
     (app) => {
-      app.tools.register(...tools);
+      app.commands.register(...commands);
     },
   );
 
-const VCS = { name: "vcs", summary: "the jj working copy: history and diffs" };
+// The door to the model, declared by whoever owns the interpreter.
+const interpreterPlugin = (plugin: string, name: string) =>
+  definePlugin(
+    plugin,
+    {
+      title: "Interpreter",
+      summary: "one door to the model, for the registration test",
+      icon: "terminal",
+      category: "agent",
+    },
+    (app) => {
+      app.agent.tool(commandOf(name));
+    },
+  );
 
-describe("the toolsets a host indexes", () => {
-  test("a tool that names a toolset is deferred, and its group rides as its namespace", () => {
+describe("the commands a host registers", () => {
+  test("the host answers which plugin registered a command", () => {
+    let answer: ((commandName: string) => string) | undefined;
     const host = createPluginHost([
-      toolPlugin("vcs", toolOf("vcs-log", { toolsets: [VCS] })),
+      definePlugin(
+        "github",
+        {
+          title: "GitHub",
+          summary: "answers who registered what",
+          icon: "terminal",
+          category: "agent",
+        },
+        (app) => {
+          answer = app.commands.owner;
+          app.commands.register(commandOf("github-file"));
+        },
+      ),
+      commandsPlugin("vcs", commandOf("vcs-log")),
     ]);
-    const [tool] = host.slots.tools;
-    expect(tool.exposure).toBe("deferred");
-    expect(tool.namespace?.name).toBe("vcs");
 
-    expect(host.slots.toolsets.get("vcs")?.tools).toEqual([
-      { name: "vcs-log", summary: "one tool, for the registration test" },
+    expect(answer?.("github-file")).toBe("github");
+    expect(answer?.("vcs-log")).toBe("vcs");
+    expect(answer?.("no-such-command")).toBe("");
+  });
+
+  test("a command is registered as itself, and claims no door to the model", () => {
+    const host = createPluginHost([commandsPlugin("duck", commandOf("duckdb"))]);
+
+    expect(host.slots.commands.map((command) => command.name)).toEqual([
+      "duckdb",
+    ]);
+    expect(host.slots.agent).toEqual([]);
+    expect(host.contributionsFor("duck").commands).toEqual(["duckdb"]);
+    expect(host.contributionsFor("duck").agent).toEqual([]);
+  });
+
+  test("the model is handed one door, and the command that is not it stays a command", () => {
+    const host = createPluginHost([
+      interpreterPlugin("nu", "nu"),
+      commandsPlugin("todo", commandOf("todos")),
+    ]);
+
+    expect(host.slots.agent.map((command) => command.name)).toEqual(["nu"]);
+    expect(host.slots.commands.map((command) => command.name)).toEqual([
+      "todos",
     ]);
   });
 
-  test("a tool naming no toolset is left alone: core is declared to every request", () => {
-    const host = createPluginHost([toolPlugin("core", toolOf("codemode"))]);
-    expect(host.slots.tools[0].exposure).toBeUndefined();
-    expect(host.slots.tools[0].namespace).toBeUndefined();
-    expect(host.slots.toolsets.size).toBe(0);
+  test("the host answers what a plugin states beside its command", () => {
+    let stated: ((commandName: string) => string[]) | undefined;
+    const host = createPluginHost([
+      definePlugin(
+        "guardrails",
+        {
+          title: "Guardrails",
+          summary: "states advice beside the command it owns",
+          icon: "terminal",
+          category: "agent",
+        },
+        (app) => {
+          stated = app.commands.guidelines;
+          app.commands.register(
+            commandOf("guardrails-test", {
+              promptGuidelines: ["Run the suite after a rule changes."],
+            }),
+          );
+        },
+      ),
+    ]);
+
+    expect(stated?.("guardrails-test")).toEqual([
+      "Run the suite after a rule changes.",
+    ]);
+    expect(stated?.("no-such-command")).toEqual([]);
   });
 
-  test("the index is read when a door asks, so a door loaded first sees the tools registered last", () => {
-    let read: (() => ToolsetRecord[]) | undefined;
-    const doors = definePlugin(
-      "toolsets",
-      {
-        title: "Doors",
-        summary: "reads the index",
-        icon: "package",
-        category: "agent",
-      },
-      (app) => {
-        read = app.tools.toolsets;
-      },
-    );
-    createPluginHost([
-      doors,
-      toolPlugin("vcs", toolOf("vcs-log", { toolsets: [VCS] })),
-      toolPlugin("github", toolOf("github-repo", { toolsets: [VCS] })),
-    ]);
-    const groups = read?.().map((record) => [
-      record.name,
-      record.tools.map((one) => one.name),
-    ]);
-    expect(groups).toEqual([["vcs", ["vcs-log", "github-repo"]]]);
-  });
-
-  test("two plugins restating one toolset's line stop the boot", () => {
+  test("a second door to the model is refused where it is written", () => {
     expect(() =>
       createPluginHost([
-        toolPlugin(
-          "mercadona",
-          toolOf("mercadona-search", {
-            toolsets: [{ name: "food", summary: "a shelf, priced" }],
-          }),
-        ),
-        toolPlugin(
-          "bonpreu",
-          toolOf("bonpreu-search", {
-            toolsets: [{ name: "food", summary: "a shelf with prices" }],
-          }),
-        ),
+        interpreterPlugin("nu", "nu"),
+        interpreterPlugin("shell", "run-line"),
       ]),
-    ).toThrow(/restated the toolset "food"/);
+    ).toThrow(/second door/);
   });
 
-  test("a tool registered outside mu's list can still be given its mark", () => {
-    const doors = definePlugin(
-      "toolsets",
+  test("a command registered outside mu's list can still be given its mark", () => {
+    const band = definePlugin(
+      "shell",
       {
-        title: "Doors",
-        summary: "marks its own doors",
-        icon: "package",
+        title: "Shell",
+        summary: "marks a line it ran itself",
+        icon: "terminal",
         category: "agent",
       },
       (app) => {
-        app.tools.mark("toolset-list", "package");
+        app.commands.mark("run-line", "terminal");
       },
     );
-    const host = createPluginHost([doors]);
-    expect(host.slots.toolIcons.get("toolset-list")).toBe("package");
+    const host = createPluginHost([band]);
+    expect(host.slots.toolIcons.get("run-line")).toBe("terminal");
   });
 
   test("a mark with no glyph is refused where it is written", () => {
-    const doors = definePlugin(
-      "toolsets",
+    const band = definePlugin(
+      "shell",
       {
-        title: "Doors",
+        title: "Shell",
         summary: "marks nothing",
-        icon: "package",
+        icon: "terminal",
         category: "agent",
       },
       (app) => {
-        app.tools.mark("toolset-list", "  ");
+        app.commands.mark("run-line", "  ");
       },
     );
-    expect(() => createPluginHost([doors])).toThrow(/no glyph/);
+    expect(() => createPluginHost([band])).toThrow(/no glyph/);
   });
 });
 

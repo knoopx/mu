@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { DUCKDUCKGO_SEARCH_TOOL } from "../constants";
 import { releaseAll } from "../../../../test/harness";
 import { ink, logScene, plates } from "../../../../test/stage/log";

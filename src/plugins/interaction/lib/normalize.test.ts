@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { buildPlainTextPrompt, normalizeQuestions } from "./normalize";
 import type { AskUserParams } from "../types";

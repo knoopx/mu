@@ -30,7 +30,7 @@ export const MARKDOWN_TOOLS: readonly string[] = [
   MARKDOWN_EDIT_TOOL,
 ];
 
-export const isMarkdownTool = (name: string): boolean =>
+export const isMarkdownCommand = (name: string): boolean =>
   MARKDOWN_TOOLS.includes(name.toLowerCase());
 
 export function documentFigureOf(details: unknown): DocumentFigure | null {

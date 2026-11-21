@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { PAGE, frame, screenTest, window } from "./rig";
 import { join } from "node:path";
 import { PROMPT_TEMPLATES } from "../test/fixtures/project";

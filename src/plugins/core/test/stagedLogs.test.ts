@@ -1,4 +1,4 @@
-import { describe } from "bun:test";
+import { describe } from "vitest";
 import { checkStagedLogs } from "../../../../test/stagedLogs";
 import { AGENT_JOB_ITEMS } from "./fixtures/agent-jobs";
 import { CODEMODE_ITEMS } from "./fixtures/codemode-run";

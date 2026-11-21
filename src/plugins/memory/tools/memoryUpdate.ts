@@ -1,8 +1,8 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { definedFields } from "../../core/lib/agent/toolParams";
-import { MEMORY_TOOLSET, MEMORY_UPDATE_TOOL } from "../constants";
+import { MEMORY_UPDATE_TOOL } from "../constants";
 import { recordTextOf } from "../lib/answer";
 import {
   attributesParam,
@@ -35,9 +35,8 @@ const Parameters = Type.Object({
   reason: reasonParam,
 });
 
-export const memoryUpdateTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memoryUpdateCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_UPDATE_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "edit-note",
   label: "Change a memory",
   description:

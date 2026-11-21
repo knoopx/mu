@@ -28,7 +28,7 @@ import type {
   SearchFigure,
 } from "../types";
 import { bytesLabel, countLabel } from "../../core/lib/utils/measures";
-import { ownsTool } from "../../core/lib/agent/toolNames";
+import { ownsCommand } from "../../core/lib/agent/toolNames";
 import {
   answerPairOf,
   hitRowsOf,
@@ -53,7 +53,7 @@ export interface HubToolView {
   detail: DetailFigure | null;
 }
 
-export const isHubTool = (name: string): boolean => ownsTool(MODEL_TOOLS, name);
+export const isHubCommand = (name: string): boolean => ownsCommand(MODEL_TOOLS, name);
 
 function detailOf(value: unknown): ModelDetail | null {
   const raw = detailsAs<ModelDetail>(value);
@@ -166,7 +166,7 @@ export function hubViewOf(
   details: unknown,
   itemStatus: string,
 ): HubToolView | null {
-  if (!isHubTool(name)) return null;
+  if (!isHubCommand(name)) return null;
 
   const pair = answerPairOf(
     details,

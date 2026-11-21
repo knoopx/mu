@@ -1,5 +1,6 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,7 +8,7 @@ import { todoAnswerOf } from "./answer";
 import { addTodo, listTodos, removeTodo } from "./edit";
 import { readTodoFile, todoPathOf } from "./file";
 
-const folder = (): string => mkdtempSync(join(tmpdir(), "mu-todo-file-"));
+const folder = (): string => fakeDisk.folder("mu-todo-file");
 
 const LIST = ["# TODO", "", "- one", "- two", ""].join("\n");
 

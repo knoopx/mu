@@ -1,18 +1,18 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
 import { WEB_FETCH_IDENTITY } from "./identity";
-import { webFetchTool } from "./tools/webFetch";
-import { FetchedPage, isFetchTool } from "./components/FetchedPage";
+import { webFetchCommand } from "./tools/webFetch";
+import { FetchedPage, isFetchCommand } from "./components/FetchedPage";
 import { fetchPreviewOf } from "./lib/preview";
 
 export const webFetchPlugin = definePlugin(
   "web-fetch",
   WEB_FETCH_IDENTITY,
   (app) => {
-    app.tools.register(webFetchTool);
+    app.commands.register(webFetchCommand);
 
     app.log.rows({
       key: "fetch",
-      owns: isFetchTool,
+      owns: isFetchCommand,
       body: (item) => <FetchedPage item={item} />,
       preview: fetchPreviewOf,
     });

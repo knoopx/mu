@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 
 import { NO_CLIENT, NOT_INSTALLED } from "./bridge";
 import { answerOf } from "./answer";

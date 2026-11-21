@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { PATCH_ITEMS, WINDOW, frame, screenTest, window } from "./rig";
 
 screenTest(

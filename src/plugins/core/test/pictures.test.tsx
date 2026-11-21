@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { releaseAll, stage, type Screen } from "../../../../test/harness";
 import { LogSceneView, logScene } from "../../../../test/stage/log";
 import { ImageViewer } from "../components/ImageViewer";

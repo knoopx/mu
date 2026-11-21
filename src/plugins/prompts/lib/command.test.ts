@@ -1,13 +1,14 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { PROMPT_ICON } from "../constants";
 import { templateCommandsOf } from "./command";
 
 const folder = (files: Record<string, string>): string => {
-  const root = mkdtempSync(join(tmpdir(), "mu-prompt-commands-"));
+  const root = fakeDisk.folder("mu-prompt-commands");
   for (const [name, text] of Object.entries(files)) {
     const path = join(root, name);
     mkdirSync(dirname(path), { recursive: true });
@@ -61,7 +62,7 @@ describe("a prompt file as a palette command", () => {
   });
 
   test("a folder with no prompt files earns no command", () => {
-    expect(templateCommandsOf(mkdtempSync(join(tmpdir(), "mu-bare-")))).toEqual(
+    expect(templateCommandsOf(fakeDisk.folder("mu-bare"))).toEqual(
       [],
     );
   });

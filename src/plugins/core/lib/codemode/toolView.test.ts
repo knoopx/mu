@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { buildTheme } from "adwaita-gpuix";
 
 import { callArgsCharsOf, codemodeViewOf } from "./toolView";

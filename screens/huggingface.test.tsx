@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, window } from "./rig";
 import { HF_FETCH_ITEM, HF_SEARCH_ITEM } from "../test/fixtures/hub";
 

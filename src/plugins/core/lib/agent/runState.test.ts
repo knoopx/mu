@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { resumeDoorOf, stoppedRunOf, type RunMessage } from "./runState";
 
 const roles = (...roles: string[]): RunMessage[] =>

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { ROW_HEIGHT } from "../../core/lib/ui/tokens";
 import { releaseAll, type Ink } from "../../../../test/harness";
 import { logScene } from "../../../../test/stage/log";

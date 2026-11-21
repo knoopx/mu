@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, frames, screenTest, window } from "./rig";
 import { SNAPCOMPACT_ITEMS } from "../src/plugins/snapcompact/test/fixtures/snapcompact";
 

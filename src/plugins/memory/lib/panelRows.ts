@@ -3,6 +3,8 @@ import type {
   ComposerRowFigure,
 } from "../../core/components/composer/Composer";
 import { relativeAge } from "../../core/lib/utils/time";
+import { READ_ONLY_ICON } from "../constants";
+import { isBuiltinPage } from "./builtin";
 import { kindIcon } from "./kinds";
 import type { Concept } from "../types";
 
@@ -15,10 +17,14 @@ function figuresOf(
   const figures: ComposerRowFigure[] = [];
   const tied = links.get(concept.name) ?? 0;
   if (tied > 0) figures.push({ icon: "hub", text: String(tied) });
-  figures.push({
-    icon: "history",
-    text: relativeAge(new Date(concept.updatedAt)),
-  });
+  // A built-in page was never written down, so it has no last change to date:
+  // its code has no clock, and an age would be the date of 1970. What it says
+  // instead, in the same column, is that this window only reads it.
+  figures.push(
+    isBuiltinPage(concept)
+      ? { icon: READ_ONLY_ICON, text: "" }
+      : { icon: "history", text: relativeAge(new Date(concept.updatedAt)) },
+  );
   return figures;
 }
 

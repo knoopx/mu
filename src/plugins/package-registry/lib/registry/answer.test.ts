@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { detailAnswerOf, searchAnswerOf } from "./answer";
 import type { DetailFigure, PackageDetail, SearchFigure } from "../../types";

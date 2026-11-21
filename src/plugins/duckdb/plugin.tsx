@@ -4,19 +4,19 @@ import {
   DuckdbToolRows,
   duckdbChipsFor,
   duckdbPreviewOf,
-  isDuckdbTool,
+  isDuckdbCommand,
 } from "./components/DuckdbToolRows";
 import { duckdbExtension } from "./lib/duckdbExtension";
-import { duckdbTool } from "./tools/duckdb";
+import { duckdbCommand } from "./tools/duckdb";
 
 export const duckdbPlugin = definePlugin("duckdb", DUCKDB_IDENTITY, (app) => {
-  app.tools.register(duckdbTool);
+  app.commands.register(duckdbCommand);
 
   app.extensions.register(duckdbExtension);
 
   app.log.rows({
     key: "duckdb",
-    owns: isDuckdbTool,
+    owns: isDuckdbCommand,
     body: (item) => <DuckdbToolRows item={item} />,
     preview: duckdbPreviewOf,
     chips: duckdbChipsFor,

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, test } from "vitest";
 
 import { iconSvg } from "adwaita-gpuix";
 
@@ -32,9 +32,9 @@ const marks: Named[] = [
     host().plugins.map((plugin) => plugin.identity),
     "plugin",
   ),
-  ...marksOf(host().slots.tools, "tool"),
+  ...marksOf(host().slots.commands, "tool"),
   ...marksOf(host().slots.panels, "panel"),
-  ...marksOf(host().slots.commands, "command"),
+  ...marksOf(host().slots.composerCommands, "command"),
   ...marksOf(host().slots.banners, "banner"),
   ...[...host().slots.toolIcons.entries()].map(([tool, icon]) => ({
     label: `tool row ${tool}`,
@@ -55,12 +55,12 @@ test("the app registers marks by the names the icon set spells", () => {
 });
 
 test("the mark a plugin's own surface wears is named once, in that plugin", () => {
-  const tool = host().slots.tools.find((one) => one.name === "duckdb");
+  const tool = host().slots.commands.find((one) => one.name === "duckdb");
   const queried = host().plugins.find((one) => one.name === "duckdb");
   expect(tool?.icon).toBe(queried?.identity.icon);
   expect(iconSvg(tool?.icon ?? "")).not.toBe("");
 
-  const command = host().slots.commands.find((one) => one.name === "shell");
+  const command = host().slots.composerCommands.find((one) => one.name === "shell");
   const session = host().plugins.find((one) => one.name === "shell");
   expect(command?.icon).toBe(session?.identity.icon);
 });

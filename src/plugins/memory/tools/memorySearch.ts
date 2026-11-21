@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   limitOf,
   limitParam,
@@ -11,7 +11,6 @@ import {
   DEFAULT_RESULT_LIMIT,
   MAX_RESULT_LIMIT,
   MEMORY_SEARCH_TOOL,
-  MEMORY_TOOLSET,
 } from "../constants";
 import { searchAnswerOf } from "../lib/answer";
 import {
@@ -42,9 +41,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const memorySearchTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memorySearchCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_SEARCH_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "search",
   label: "Search memory",
   description:

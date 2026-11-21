@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 
 import { releaseAll, type Screen } from "../../../../test/harness";
 import { logScene } from "../../../../test/stage/log";

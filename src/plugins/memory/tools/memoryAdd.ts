@@ -1,7 +1,7 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { MEMORY_ADD_TOOL, MEMORY_TOOLSET } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { MEMORY_ADD_TOOL } from "../constants";
 import {
   attributesParam,
   detailsParam,
@@ -40,9 +40,8 @@ const Parameters = Type.Object({
   reason: reasonParam,
 });
 
-export const memoryAddTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memoryAddCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_ADD_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "add",
   label: "Remember",
   description:

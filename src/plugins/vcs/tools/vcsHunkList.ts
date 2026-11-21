@@ -1,8 +1,8 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { VCS_HUNK_LIST_TOOL, VCS_TOOL_LABELS } from "../constants";
+import type { Command } from "../../core/lib/plugin/manifest";
+import { VCS_HUNK_LIST_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import {
   failedResult,
   missingResult,
@@ -13,7 +13,6 @@ import {
 import { jjRoot, resolveIds, runHunkList } from "../lib/ops";
 import { blocks, tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsHunkListDetails, VcsHunkListParams } from "../types";
-import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   rev: Type.String({
@@ -85,14 +84,13 @@ async function executeVcsHunkList(
   });
 }
 
-export const vcsHunkListTool: PluginTool<
+export const vcsHunkListCommand: Command<
   typeof Parameters,
   VcsHunkListDetails
 > = {
   name: VCS_HUNK_LIST_TOOL,
-  toolsets: [VCS_TOOLSET],
   icon: "layers",
-  label: VCS_TOOL_LABELS[VCS_HUNK_LIST_TOOL],
+  label: VCS_COMMAND_LABELS[VCS_HUNK_LIST_TOOL],
   description:
     "Lists the hunks of one revision. The result names the revision it read and lists each " +
     "hunk with its file, its hunk id (which vcs-hunk-split takes directly), its type, and its " +

@@ -1,6 +1,6 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
 import { limitParam } from "../../core/lib/agent/searchParams";
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT } from "../constants";
@@ -8,7 +8,6 @@ import { searchAnswerOf } from "../lib/answer";
 import { searchModels } from "../lib/search";
 import { isModelSort, tagOf } from "../lib/urls";
 import type { SearchFigure } from "../types";
-import { AI_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   query: Type.String({
@@ -42,9 +41,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const hfSearchTool: PluginTool<typeof Parameters, SearchFigure> = {
+export const hfSearchCommand: Command<typeof Parameters, SearchFigure> = {
   name: "hf-search",
-  toolsets: [AI_TOOLSET],
   icon: "search",
   label: "HF Search",
   description:

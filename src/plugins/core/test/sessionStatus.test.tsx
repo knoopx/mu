@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "vitest";
 import { releaseAll, stage } from "../../../../test/harness";
 import { SessionStatus } from "../components/SessionStatus";
 import { conversationStats } from "../lib/agent/turnStats";

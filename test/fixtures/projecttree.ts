@@ -522,7 +522,7 @@ export const PROJECT_TREE: Record<string, string> = {
   ].join("\n"),
 
   "test/ui/panels.test.tsx": [
-    'import { expect, test } from "bun:test";',
+    'import { expect, test } from "vitest";',
     'import { composerPanelLines } from "../../src/plugins/core/lib/composer/panelView";',
     "",
     'test("a panel lists its rows in order", () => {',

@@ -2,12 +2,11 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import { toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { fetchWebPage } from "../lib/read";
 import { pageAnswer } from "../lib/text";
-import { FETCH_TOOL_LABEL, FETCH_TOOL_NAME } from "../constants";
+import { FETCH_COMMAND_LABEL, FETCH_COMMAND_NAME } from "../constants";
 import type { WebFetchDetails, WebFetchParams } from "../types";
-import { WEB_TOOLSET } from "../../web-search/constants";
 
 const Parameters = Type.Object({
   url: Type.String({
@@ -26,11 +25,10 @@ async function executeWebFetch(
   return toolResult(pageAnswer(details), details);
 }
 
-export const webFetchTool: PluginTool<typeof Parameters, WebFetchDetails> = {
-  name: FETCH_TOOL_NAME,
-  toolsets: [WEB_TOOLSET],
+export const webFetchCommand: Command<typeof Parameters, WebFetchDetails> = {
+  name: FETCH_COMMAND_NAME,
   icon: "public",
-  label: FETCH_TOOL_LABEL,
+  label: FETCH_COMMAND_LABEL,
   description:
     "Reads one page and answers with its text: a site that draws its own body is read as a " +
     "browser sees it, and images come back as their alt text. A line above the page names " +

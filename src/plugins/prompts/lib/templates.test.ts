@@ -1,13 +1,14 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { fakeDisk } from "../../../../test/disk";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { MAX_DESCRIPTION_CHARS, MAX_PROMPT_COMMANDS } from "../constants";
 import { readTemplates } from "./templates";
 
 const folder = (files: Record<string, string>): string => {
-  const root = mkdtempSync(join(tmpdir(), "mu-prompts-"));
+  const root = fakeDisk.folder("mu-prompts");
   for (const [name, text] of Object.entries(files)) {
     const path = join(root, name);
     mkdirSync(dirname(path), { recursive: true });
@@ -106,7 +107,7 @@ describe("readTemplates", () => {
   });
 
   test("a folder that is not there, and a project with neither, add nothing", () => {
-    expect(namesOf(mkdtempSync(join(tmpdir(), "mu-empty-")))).toEqual([]);
+    expect(namesOf(fakeDisk.folder("mu-empty"))).toEqual([]);
     expect(
       namesOf(folder({ ".pi/prompts/keep.md": "Only mu's folder is missing" })),
     ).toEqual(["keep"]);

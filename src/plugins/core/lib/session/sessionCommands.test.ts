@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import type { ImageBlock } from "../agent/content";
 import type { BashRun } from "../agent/agentService";

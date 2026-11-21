@@ -1,5 +1,6 @@
 import { cappedPanelStatusText } from "../../core/lib/composer/options";
 import { PANEL_ROWS_CAP } from "../constants";
+import { isBuiltinPage } from "./builtin";
 import type { Concept, MemoryState } from "../types";
 import type { ConceptPage, WriteOutcome } from "./store";
 
@@ -30,14 +31,18 @@ export function memoriesStatusText(
   ].join(" · ");
 }
 
+// Who the store holds each of these from: what this folder kept, what the user
+// kept, and what this build has built-in beside them. A built-in page is nobody's
+// record, so it is counted in its own words.
 function scopeSplitOf(concepts: readonly Concept[]): string[] {
-  const global = concepts.filter(
-    (concept) => concept.scope === "global",
-  ).length;
-  const project = concepts.length - global;
+  const builtin = concepts.filter((concept) => isBuiltinPage(concept)).length;
+  const kept = concepts.filter((concept) => !isBuiltinPage(concept));
+  const global = kept.filter((concept) => concept.scope === "global").length;
+  const project = kept.length - global;
   return [
     ...(project === 0 ? [] : [`${String(project)} this project's`]),
     ...(global === 0 ? [] : [`${String(global)} the user's`]),
+    ...(builtin === 0 ? [] : [`${String(builtin)} built-in`]),
   ];
 }
 

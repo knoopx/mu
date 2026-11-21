@@ -28,7 +28,7 @@ import {
 
 import { codemodeBandOf, codemodeViewOf } from "../lib/codemode/toolView";
 import {
-  CODEMODE_TOOL,
+  CODEMODE_COMMAND,
   MAX_SCRIPT_LINES,
   codemodeScriptOf,
 } from "../lib/codemode/script";
@@ -52,8 +52,8 @@ import {
 } from "../lib/ui/toolRowPaint";
 import { toolColumn, toolEllipsis, toolText } from "../lib/ui/toolRows";
 
-export function isCodemodeTool(name: string): boolean {
-  return name.toLowerCase() === CODEMODE_TOOL;
+export function isCodemodeCommand(name: string): boolean {
+  return name.toLowerCase() === CODEMODE_COMMAND;
 }
 
 const CALL_MARKS: Readonly<
@@ -330,7 +330,6 @@ export const CodemodeToolRows = memo(function CodemodeToolRows({
         <OutputBox
           text={output.text}
           padding={0}
-          color={failed ? toolToneColor(t, "bad") : undefined}
           style={{ backgroundColor: "transparent" }}
         />
       ),

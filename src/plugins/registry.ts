@@ -1,5 +1,7 @@
 // The app's plugin set: what every plugin is, how to fetch the code that answers
-// to that name, and what the fetch booted into. The identity stands beside the
+// to that name, and what the fetch booted into. The one name this app hands the
+// model is not in it: `nu` stands in the core plugin, because a door the model
+// always reaches is part of the window and no part a person switches off. The identity stands beside the
 // name so the plugins panel can list a plugin — and switch it off — without
 // importing a line of its code: a module is fetched only when its plugin is
 // armed, so a switched-off plugin is never read and never run. A plugin folder
@@ -7,7 +9,6 @@
 // the app could not take is named by the panel with the reason it was refused.
 import { CORE_IDENTITY } from "./core/identity";
 import { LENSES_IDENTITY } from "./lenses/identity";
-import { TOOLSETS_IDENTITY } from "./toolsets/identity";
 import { INTERACTION_IDENTITY } from "./interaction/identity";
 import { WEB_SEARCH_IDENTITY } from "./web-search/identity";
 import { WEB_FETCH_IDENTITY } from "./web-fetch/identity";
@@ -106,20 +107,6 @@ const BUILT_IN: readonly PluginRosterEntry[] = [
     load: () =>
       import("./lenses/plugin").then((module) =>
         claim("lenses", module.lensesPlugin),
-      ),
-  },
-  {
-    name: "toolsets",
-
-    identity: TOOLSETS_IDENTITY,
-
-    origin: "built-in",
-
-    where: "",
-
-    load: () =>
-      import("./toolsets/plugin").then((module) =>
-        claim("toolsets", module.toolsetsPlugin),
       ),
   },
   {

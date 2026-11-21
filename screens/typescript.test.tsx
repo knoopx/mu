@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, window } from "./rig";
 import { TYPESCRIPT_ITEMS } from "../src/plugins/typescript/test/fixtures/checked-write";
 

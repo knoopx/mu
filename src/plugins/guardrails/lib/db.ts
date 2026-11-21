@@ -5,7 +5,7 @@ import {
 } from "../../core/lib/utils/paths";
 import { openSqlite, type Sqlite } from "../../core/lib/utils/sql";
 import { GUARDRAILS_DB_NAME } from "../constants";
-import { GUARDRAILS_MIGRATIONS } from "./schema";
+import { GUARDRAILS_SCHEMA } from "./schema";
 
 export const guardrailsDbPath = (
   env: NodeJS.ProcessEnv = process.env,
@@ -16,4 +16,4 @@ export const guardrailsDbDisplay = (
 ): string => displayPath(guardrailsDbPath(env), env);
 
 export const openGuardrailsDb = (path: string = guardrailsDbPath()): Sqlite =>
-  openSqlite(path, GUARDRAILS_MIGRATIONS);
+  openSqlite(path, GUARDRAILS_SCHEMA);

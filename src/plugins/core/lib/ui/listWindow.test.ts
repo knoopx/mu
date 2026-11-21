@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { listViewportRows, listWindowOf } from "./listWindow";
 import type { NativeRenderer } from "@gpuix/native/host";
 import type { PublicInstance } from "@gpuix/react";

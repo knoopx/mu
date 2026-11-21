@@ -1,7 +1,7 @@
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { CODE_DEAD_CODE_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { fallowDeadCode } from "../lib/fallow";
 import {
@@ -14,7 +14,6 @@ import {
 import { answerUnlessOk } from "../lib/answer";
 import { limitParam } from "../lib/params";
 import type { CodeDeadCodeDetails, CodeDeadCodeParams } from "../types";
-import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.Optional(
@@ -82,12 +81,11 @@ async function executeCodeDeadCode(
   );
 }
 
-export const codeDeadCodeTool: PluginTool<
+export const codeDeadCodeCommand: Command<
   typeof Parameters,
   CodeDeadCodeDetails
 > = {
   name: CODE_DEAD_CODE_TOOL,
-  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "sweep",
   label: "Dead code",
   description:

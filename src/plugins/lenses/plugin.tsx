@@ -3,7 +3,7 @@ import { LENSES_IDENTITY } from "./identity";
 import { LensRows, PrintedAnswer } from "./components/LensRows";
 import { callPreviewOf, cardPaintsFor } from "./lib/engine";
 import { callShapeOf } from "../core/lib/lenses/call";
-import { coveredTool } from "./lib/registry";
+import { coveredCommand } from "./lib/registry";
 import { warmGrammar } from "../core/lib/lenses/grammar";
 import { checklistLens } from "./lib/lenses/checklist";
 import { columnsLens } from "./lib/lenses/columns";
@@ -31,7 +31,7 @@ export const lensesPlugin = definePlugin("lenses", LENSES_IDENTITY, (app) => {
   app.log.rows({
     key: "lens",
 
-    owns: coveredTool,
+    owns: coveredCommand,
 
     claim: "shape",
 

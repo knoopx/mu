@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { host } from "../../registry";
-import { agentTools } from "../lib/plugin/surfaces";
+import { agentToolNames, declaredToolNames } from "../lib/plugin/surfaces";
 import { sessionActiveTools } from "../lib/agent/toolSelection";
 import type { ChatSession } from "../lib/session/chatSession";
 import type { ToolImage } from "../lib/agent/content";
@@ -75,7 +75,7 @@ export interface ChatSessionCommands {
 export type ResumeAsking = "chord" | "key";
 
 const newSessionActiveTools = (requested: readonly string[]): string[] =>
-  sessionActiveTools(agentTools(host()), requested);
+  sessionActiveTools(declaredToolNames(host()), agentToolNames(host()), requested);
 
 function newSessionNotice(model: string): string {
   return model.length > 0

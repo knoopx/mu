@@ -12,7 +12,7 @@ import { type WebSearchDetails, WebSearchResult } from "../types";
 import { LinkListSkeleton, LinkRow } from "./LinkRow";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
 
-export function isSearchTool(name: string): boolean {
+export function isSearchCommand(name: string): boolean {
   return name.toLowerCase() === DUCKDUCKGO_SEARCH_TOOL;
 }
 

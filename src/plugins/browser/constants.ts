@@ -1,5 +1,3 @@
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
-
 export const BROWSER_TABS_TOOL = "browser-tabs";
 export const BROWSER_OPEN_TOOL = "browser-open";
 export const BROWSER_CLOSE_TOOL = "browser-close";
@@ -48,8 +46,3 @@ export const MAX_TABS_PER_READ = 10;
 export const WINDOWS_EPOCH_OFFSET_SEC = 11_644_473_600;
 export const EPOCH_UNIX_MIN_SEC = 946_684_800;
 export const EPOCH_WINDOW_SEC = 63_072_000;
-
-export const BROWSER_TOOLSET: ToolsetRef = {
-  name: "browser",
-  summary: "Read and drive the tabs, bookmarks and history of the live browser",
-};

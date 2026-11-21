@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import type { Concept, MemoryKind, MemoryState } from "../types";
 import { PANEL_ROWS_CAP } from "../constants";

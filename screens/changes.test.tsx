@@ -1,4 +1,4 @@
-import { expect } from "bun:test";
+import { expect } from "vitest";
 import { WINDOW, frame, screenTest, window } from "./rig";
 import { pickMode } from "../src/plugins/core/lib/composer/mode";
 import { CHANGE_STACK_ITEMS } from "../src/plugins/vcs/test/fixtures/change-stack";

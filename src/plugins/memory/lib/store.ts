@@ -1,4 +1,3 @@
-import type { SQLQueryBindings } from "bun:sqlite";
 
 import type { MemoryPage } from "../../core/lib/plugin/host";
 
@@ -13,16 +12,17 @@ import { memoryDbPath, openMemoryDb } from "./db";
 import {
   rowOf,
   rowsOf,
+  type SqlParam,
   type SqlRow,
   type Sqlite,
 } from "../../core/lib/utils/sql";
 import {
-  buildConceptsOf,
-  buildOf,
-  buildPageNamed,
-  isBuildPage,
+  builtinConceptsOf,
+  builtinOf,
+  builtinPageNamed,
+  isBuiltinPage,
   refusalOf,
-} from "./build";
+} from "./builtin";
 import { kindOf } from "./kinds";
 import {
   conceptOfRow,
@@ -91,7 +91,7 @@ export interface StorePaths {
 // A kind cut, or null for every kind.
 export type KindCut = readonly MemoryKind[] | null;
 
-const kindsSql = (kinds: KindCut): { sql: string; params: SQLQueryBindings[] } =>
+const kindsSql = (kinds: KindCut): { sql: string; params: SqlParam[] } =>
   kinds === null || kinds.length === 0
     ? { sql: "", params: [] }
     : {
@@ -121,7 +121,7 @@ const EMPTY_PAGE: ConceptPage = { concepts: [], total: 0, refused: 0 };
 function scopeSql(
   scope: ReadScope,
   projectId: string,
-): { sql: string; params: SQLQueryBindings[] } {
+): { sql: string; params: SqlParam[] } {
   const project = projectId === "" ? "missing" : projectId;
   if (scope === "global") return { sql: "m.scope = 'global'", params: [] };
   if (scope === "project")
@@ -171,7 +171,7 @@ export class MemoryStore {
   private readonly projectId: string;
   private state: MemoryState = EMPTY_STATE;
 
-  // The pages this build ships arrive from the plugin host, not from the file.
+  // The built-in pages arrive from the plugin host, not from the file.
   private sources: () => MemoryPage[] = () => [];
 
   private session = "";
@@ -201,23 +201,23 @@ export class MemoryStore {
     return this.session;
   }
 
-  counts(): { held: number; links: number; build: number; written: number } {
+  counts(): { held: number; links: number; builtin: number; written: number } {
     const concepts = this.ensureLoaded().concepts;
     const figures = storeFiguresOf(concepts);
-    const build = concepts.filter((concept) => isBuildPage(concept)).length;
+    const builtin = concepts.filter((concept) => isBuiltinPage(concept)).length;
     return {
       held: figures.concepts,
       links: figures.links,
-      build,
-      written: figures.concepts - build,
+      builtin,
+      written: figures.concepts - builtin,
     };
   }
 
-  private buildPages(scope: ReadScope, kinds: KindCut): Concept[] {
-    const pages = buildConceptsOf(this.sources());
+  private builtinPages(scope: ReadScope, kinds: KindCut): Concept[] {
+    const pages = builtinConceptsOf(this.sources());
     return pages.filter(
       (page) =>
-        // A shipped page belongs to the build, so every folder reads it and
+        // A built-in page belongs to the build, so every folder reads it and
         // no folder's own cut holds it.
         scope !== "project" &&
         (kinds === null || kinds.length === 0 || kinds.includes(page.kind)),
@@ -269,7 +269,7 @@ export class MemoryStore {
   reload(): MemoryState {
     const page = this.read("all", SNAPSHOT_ROWS, null);
     this.state = {
-      concepts: sortConcepts([...this.buildPages("all", null), ...page.concepts]),
+      concepts: sortConcepts([...this.builtinPages("all", null), ...page.concepts]),
       loadedAt: Date.now(),
       error: this.opened.error,
       refused: page.refused,
@@ -317,7 +317,7 @@ export class MemoryStore {
     this.ensureLoaded();
     const bounded = Math.max(1, Math.min(SNAPSHOT_ROWS, Math.round(limit)));
     const page = this.read(scope, bounded, kinds);
-    const pages = this.buildPages(scope, kinds);
+    const pages = this.builtinPages(scope, kinds);
     if (pages.length === 0) return page;
     const merged = sortConcepts([...pages, ...page.concepts]);
     return {
@@ -332,7 +332,7 @@ export class MemoryStore {
     const asked = name.trim().toLowerCase();
     if (asked === "") return null;
 
-    const page = this.buildPages(scope, null).find(
+    const page = this.builtinPages(scope, null).find(
       (entry) => entry.name === asked,
     );
     if (page !== undefined) return page;
@@ -393,7 +393,7 @@ export class MemoryStore {
     const stored = parsed(rows, count);
     if (pages.length === 0) return stored;
 
-    // A shipped page is an instruction the model has to follow, so it stands
+    // A built-in page is an instruction the model has to follow, so it stands
     // before the records that merely mention the same words.
     const held = new Set(pages.map((page) => page.name));
     const merged = [
@@ -407,7 +407,7 @@ export class MemoryStore {
     };
   }
 
-  // The pages this build ships are not in the file, so they are matched over
+  // The built-in pages are not in the file, so they are matched over
   // here, with the same field weights a stored record gets.
   private matchedPages(
     query: string,
@@ -415,7 +415,7 @@ export class MemoryStore {
     kinds: KindCut,
   ): Concept[] {
     const tokens = queryTokensOf(query);
-    const pages = this.buildPages(scope, kinds);
+    const pages = this.builtinPages(scope, kinds);
     if (tokens.length === 0 || pages.length === 0) return pages;
     const scored = pages
       .map((page) => ({ page, score: scoreConcept(page, tokens).score }))
@@ -487,14 +487,14 @@ export class MemoryStore {
       importance,
     } = fields.value;
 
-    const shipped = this.buildPages("all", null).find(
+    const builtin = this.builtinPages("all", null).find(
       (page) => page.name === name,
     );
-    if (shipped !== undefined)
+    if (builtin !== undefined)
       return {
         status: "rejected",
         concept: null,
-        error: refusalOf(name, buildOf(shipped)),
+        error: refusalOf(name, builtinOf(builtin)),
       };
 
     const kind: MemoryKind = kindOf(input.kind);
@@ -585,7 +585,7 @@ export class MemoryStore {
     if (blocked !== null) return blocked;
 
     const asked = change.name.trim().toLowerCase();
-    if (buildPageNamed(asked, this.sources()))
+    if (builtinPageNamed(asked, this.sources()))
       return {
         status: "rejected",
         concept: this.get(asked, "all", false),
@@ -705,7 +705,7 @@ export class MemoryStore {
     if (blocked !== null) return blocked;
 
     const asked = name.trim().toLowerCase();
-    if (buildPageNamed(asked, this.sources()))
+    if (builtinPageNamed(asked, this.sources()))
       return {
         status: "rejected",
         concept: this.get(asked, "all", false),

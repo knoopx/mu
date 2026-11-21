@@ -12,7 +12,7 @@ import { metaOf } from "../lib/googleNews/text";
 import type { Headline, NewsSearchDetails } from "../types";
 import { LinkListSkeleton, LinkRow } from "./LinkRow";
 
-export function isNewsTool(name: string): boolean {
+export function isNewsCommand(name: string): boolean {
   return name.toLowerCase() === GOOGLE_NEWS_SEARCH_TOOL;
 }
 

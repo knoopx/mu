@@ -1,5 +1,3 @@
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
-
 export const NPM_SEARCH_TOOL = "npm-search-packages";
 export const NPM_FETCH_TOOL = "npm-fetch";
 export const PYPI_SEARCH_TOOL = "pypi-search-packages";
@@ -34,9 +32,3 @@ export const MAX_KEYWORD_ROWS = 10;
 export const MAX_RELEASE_ROWS = 6;
 
 export const MAX_NAME_CHARS = 100;
-
-export const PACKAGE_REGISTRIES_TOOLSET: ToolsetRef = {
-  name: "package-registries",
-  summary:
-    "Choose a dependency from its npm or PyPI record, with licence, dependencies, releases and downloads",
-};

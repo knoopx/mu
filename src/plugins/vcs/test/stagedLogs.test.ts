@@ -1,4 +1,4 @@
-import { describe } from "bun:test";
+import { describe } from "vitest";
 import { checkStagedLogs } from "../../../../test/stagedLogs";
 import { CHANGE_STACK_ITEMS, OPLOG_ITEMS } from "./fixtures/change-stack";
 

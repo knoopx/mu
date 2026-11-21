@@ -8,7 +8,7 @@ import {
   PYPI_SEARCH_TOOL,
 } from "../constants";
 import {
-  isRegistryTool,
+  isRegistryCommand,
   detailLineOf,
   registryChipsOf,
   registryRowsOf,
@@ -17,7 +17,7 @@ import {
   type RegistryToolView,
 } from "../lib/view";
 
-export { isRegistryTool };
+export { isRegistryCommand };
 
 function scopeOf(_tool: string, view: RegistryToolView): string {
   if (view.status === "failed")

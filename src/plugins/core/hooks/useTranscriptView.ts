@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useGpuixRequired } from "@gpuix/react";
 import type { EventPayload } from "@gpuix/native";
 import type { PublicInstance } from "@gpuix/react";
@@ -95,12 +95,18 @@ export function useTranscriptView(
     [jump.reveal, source],
   );
 
-  // The answer is read off where the rows are painted, so it stands for the
-  // page as it is: any move the log made, by hand or by a jump, asks for it.
-  const followsEnd = useMemo(
-    () => logStandsAtEnd(renderer, pageRef, tailRef),
-    [renderer, pageRef, tailRef, jump.moves, rowCount, source],
-  );
+  // The answer is read off where the rows are painted, so it stands for the page
+  // as it is: any move the log made, by hand or by a jump, asks for it. It is
+  // asked after the paint that laid the rows out rather than during it — measured
+  // while rendering, it made the page measure its own boxes inside every paint, and
+  // the figure it gave fed a paint of its own. The guard keeps a paint that moved
+  // nothing from asking for another.
+  const [followsEnd, setFollowsEnd] = useState(true);
+
+  useEffect(() => {
+    const atEnd = logStandsAtEnd(renderer, pageRef, tailRef);
+    setFollowsEnd((previous) => (previous === atEnd ? previous : atEnd));
+  }, [renderer, pageRef, tailRef, jump.moves, rowCount, source]);
 
   return {
     source,

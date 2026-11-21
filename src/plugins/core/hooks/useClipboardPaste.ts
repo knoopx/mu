@@ -51,7 +51,7 @@ export function useClipboardPaste(effects: ClipboardEffects): {
           return;
         }
         events.notify(
-          text.noTool
+          text.noCommand
             ? "No clipboard tool found — install wl-clipboard or xclip"
             : "Clipboard has nothing to paste",
           "warning",

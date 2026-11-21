@@ -4,15 +4,15 @@ import { listPanelView } from "../core/lib/composer/panelView";
 import { keyOf, modsOf } from "../core/lib/ui/keyEvents";
 import { useSymbolPanel } from "./hooks/useSymbolPanel";
 import {
-  isSymbolsTool,
+  isSymbolsCommand,
   SymbolToolRows,
   symbolsChipsOf,
   symbolsToolPreviewOf,
 } from "./components/SymbolToolRows";
-import { symbolsDependenciesTool } from "./tools/symbolsDependencies";
-import { symbolsFindTool } from "./tools/symbolsFind";
-import { symbolsOutlineTool } from "./tools/symbolsOutline";
-import { symbolsReferencesTool } from "./tools/symbolsReferences";
+import { symbolsDependenciesCommand } from "./tools/symbolsDependencies";
+import { symbolsFindCommand } from "./tools/symbolsFind";
+import { symbolsOutlineCommand } from "./tools/symbolsOutline";
+import { symbolsReferencesCommand } from "./tools/symbolsReferences";
 import { matchLevelKey } from "./lib/shortcuts";
 import { PANEL_LIST_WIDTH, PANEL_MARK } from "./constants";
 import type { SymbolsPanelApi } from "./types";
@@ -21,16 +21,16 @@ export const symbolsPlugin = definePlugin(
   "symbols",
   SYMBOLS_IDENTITY,
   (app) => {
-    app.tools.register(
-      symbolsOutlineTool,
-      symbolsFindTool,
-      symbolsReferencesTool,
-      symbolsDependenciesTool,
+    app.commands.register(
+      symbolsOutlineCommand,
+      symbolsFindCommand,
+      symbolsReferencesCommand,
+      symbolsDependenciesCommand,
     );
 
     app.log.rows({
       key: "symbols",
-      owns: isSymbolsTool,
+      owns: isSymbolsCommand,
       body: (item) => <SymbolToolRows item={item} />,
       preview: symbolsToolPreviewOf,
       chips: symbolsChipsOf,

@@ -4,11 +4,10 @@ import { dirname, isAbsolute, resolve } from "node:path";
 import { Type } from "typebox";
 
 import { scopeLabel, toolResult } from "../../core/lib/agent/toolText";
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import {
   BRUVTAB_TIMEOUT_MS,
   BROWSER_SCREENSHOT_TOOL,
-  BROWSER_TOOLSET,
   DEFAULT_SCREENSHOT_NAME,
   JSON_FLAG,
   MAX_TARGET_CHARS,
@@ -36,12 +35,11 @@ const Parameters = Type.Object({
   ),
 });
 
-export const browserScreenshotTool: PluginTool<
+export const browserScreenshotCommand: Command<
   typeof Parameters,
   BrowserFigure
 > = {
   name: BROWSER_SCREENSHOT_TOOL,
-  toolsets: [BROWSER_TOOLSET],
   icon: "image",
   label: "Screenshot a browser tab",
   description:

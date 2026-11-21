@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { fakeDisk } from "../../../../../test/disk";
+import { afterEach, beforeEach, expect, test } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { readSource, asJson, asText } from "./sourceRead";
 const previousCache = process.env["XDG_CACHE_HOME"];
 
 beforeEach(() => {
-  process.env["XDG_CACHE_HOME"] = mkdtempSync(join(tmpdir(), "mu-net-test-"));
+  process.env["XDG_CACHE_HOME"] = fakeDisk.folder("mu-net-test");
 });
 
 afterEach(() => {

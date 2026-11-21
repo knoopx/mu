@@ -1,5 +1,3 @@
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
-
 import type { BadgeVariant } from "adwaita-gpuix";
 
 import type { RevsetDef } from "./types";
@@ -37,7 +35,7 @@ export const VCS_FILE_SPLIT_TOOL = "vcs-file-split";
 export const VCS_HUNK_LIST_TOOL = "vcs-hunk-list";
 export const VCS_HUNK_SPLIT_TOOL = "vcs-hunk-split";
 
-export const VCS_TOOL_NAMES: readonly string[] = [
+export const VCS_COMMAND_NAMES: readonly string[] = [
   VCS_LOG_TOOL,
   VCS_FILE_DIFF_TOOL,
   VCS_FILE_HISTORY_TOOL,
@@ -51,7 +49,7 @@ export const VCS_TOOL_NAMES: readonly string[] = [
   VCS_HUNK_LIST_TOOL,
   VCS_HUNK_SPLIT_TOOL,
 ];
-export const VCS_TOOL_LABELS: Record<string, string> = {
+export const VCS_COMMAND_LABELS: Record<string, string> = {
   [VCS_LOG_TOOL]: "VCS log",
   [VCS_FILE_DIFF_TOOL]: "VCS diff",
   [VCS_FILE_HISTORY_TOOL]: "VCS file history",
@@ -98,10 +96,4 @@ export const VCS_BADGE_VARIANTS: Readonly<Record<string, BadgeVariant>> = {
   remaining: "secondary",
   "working copy": "warning",
   placement: "secondary",
-};
-
-export const VCS_TOOLSET: ToolsetRef = {
-  name: "vcs",
-  summary:
-    "Read and change this repository's stack of changes, with patches, file history, conflicts and its change history",
 };

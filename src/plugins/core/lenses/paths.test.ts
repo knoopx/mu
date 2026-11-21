@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { lexicalShapeOf } from "../lib/lenses/command";
 import { pathsLens } from "./paths";
@@ -146,7 +146,7 @@ describe("a list of paths", () => {
     expect(block.entries).toHaveLength(24);
     expect(block.hidden).toBe(16);
 
-    expect(read?.caption ?? "").not.toInclude("not shown");
+    expect(read?.caption ?? "").not.toContain("not shown");
   });
 
   test("what is not a list of paths stays the answer's own text", () => {

@@ -1,6 +1,6 @@
-export const FETCH_TOOL_NAME = "web-fetch";
+export const FETCH_COMMAND_NAME = "web-fetch";
 
-export const FETCH_TOOL_LABEL = "Web Fetch";
+export const FETCH_COMMAND_LABEL = "Web Fetch";
 
 export const PAGE_LOAD_TIMEOUT_S = 30;
 

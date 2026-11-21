@@ -2,6 +2,12 @@ import {
   revisionWindowOf,
   type RevisionBandRow,
 } from "../../core/lib/composer/revisions";
+import {
+  BUILTIN_PAGE_VERSION,
+  builtinOf,
+  isBuiltinPage,
+  pageSnapshotOf,
+} from "./builtin";
 import { recordChangeOf, type RecordChange } from "./diff";
 import { revisionRowsOf, type RevisionRow } from "./revisions";
 import { PANEL_REVISION_ROWS } from "../constants";
@@ -43,6 +49,9 @@ export interface PaneFactsResult {
   change: RecordChange;
   priorMissing: boolean;
   emptyText: string;
+
+  /** Which plugin's code holds the built-in page; "" when the record is stored. */
+  builtin: string;
 }
 
 const NO_CHANGE: RecordChange = {
@@ -70,6 +79,27 @@ export function paneFactsOf(facts: PaneFacts): PaneFactsResult {
       change: NO_CHANGE,
       priorMissing: false,
       emptyText,
+      builtin: "",
+    };
+
+  // A built-in page has no versions to list and no earlier version to measure
+  // it against: its words ride in the plugin's own code, so the pane reads them
+  // off the concept and says whose code keeps them true.
+  if (isBuiltinPage(concept))
+    return {
+      name: concept.name,
+      rows: [],
+      at: -1,
+      total: 0,
+      chosen: BUILTIN_PAGE_VERSION,
+      live: BUILTIN_PAGE_VERSION,
+      focused: false,
+      view: "words",
+      snapshot: pageSnapshotOf(concept),
+      change: NO_CHANGE,
+      priorMissing: false,
+      emptyText: "",
+      builtin: builtinOf(concept),
     };
 
   const mine = picked !== null && picked.name === concept.name ? picked : null;
@@ -98,5 +128,6 @@ export function paneFactsOf(facts: PaneFacts): PaneFactsResult {
         : recordChangeOf(prior?.snapshot ?? null, snapshot),
     priorMissing: prior === undefined && chosen > 1,
     emptyText: "",
+    builtin: "",
   };
 }

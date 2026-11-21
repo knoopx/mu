@@ -1,4 +1,5 @@
-import { describe, expect, test } from "bun:test";
+import { memoryDatabase } from "../../../../test/disk";
+import { describe, expect, test } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +10,7 @@ import { recordChangeOf } from "./diff";
 
 const scratch = (): MemoryStore =>
   new MemoryStore({
-    db: join(mkdtempSync(join(tmpdir(), "mu-memory-")), "memory.db"),
+    db: memoryDatabase("mu-memory-memory"),
     projectId: "/work/shop",
   });
 

@@ -1,5 +1,4 @@
 import type { IconName } from "adwaita-gpuix";
-import type { ToolsetRef } from "../core/lib/plugin/toolsets";
 
 export const MEMORY_PLUGIN = "memory";
 export const MEMORY_ICON: IconName = "psychology";
@@ -13,7 +12,7 @@ export const MEMORY_FORGET_TOOL = "memory-forget";
 export const MEMORY_HISTORY_TOOL = "memory-history";
 export const MEMORY_GRAPH_TOOL = "memory-graph";
 
-export const MEMORY_TOOL_NAMES: readonly string[] = [
+export const MEMORY_COMMAND_NAMES: readonly string[] = [
   MEMORY_CATALOG_TOOL,
   MEMORY_SEARCH_TOOL,
   MEMORY_GET_TOOL,
@@ -76,11 +75,9 @@ export const PANEL_PANE_ROWS = 16;
 
 export const REVISION_REASON_CHARS = 64;
 
+// The mark a built-in page wears where a stored record shows its age: it is
+// read here and never written here.
+export const READ_ONLY_ICON: IconName = "lock";
+
 export const TEXT_ICON: IconName = "article";
 export const CHANGE_ICON: IconName = "difference";
-
-export const MEMORY_TOOLSET: ToolsetRef = {
-  name: "memory",
-  summary:
-    "Remember what this project knows between sessions, and list, search, read, write, forget and graph the records, skill pages included",
-};

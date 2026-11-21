@@ -1,6 +1,6 @@
 import { relative } from "node:path";
 
-import { TODO_DROP_TOOL, TODOS_TOOL } from "../constants";
+import { TODO_DROP_TOOL, TODOS_COMMAND } from "../constants";
 import type { TodoEntry } from "../types";
 
 // The list lives beside the folder the run stands in, and the tools name it from
@@ -22,7 +22,7 @@ export const sourceOf = (path: string, todo: TodoEntry): string =>
 // file, so the message names that source — the file and the line that define the
 // todo — and asks for the line back out of the file once the work is done.
 export function workInstruction(path: string, todo: TodoEntry): string {
-  const read = `\`${TODOS_TOOL}(file="${path}")\``;
+  const read = `\`${TODOS_COMMAND}(file="${path}")\``;
   const mark = todo.mark === "" ? "" : `${todo.mark}: `;
 
   return [

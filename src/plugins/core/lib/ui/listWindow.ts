@@ -95,18 +95,30 @@ export function useListWindow(
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [viewportRows, setViewportRows] = useState(FALLBACK_VIEWPORT_ROWS);
 
-  const onVisibleRange = useCallback((event: EventPayload): void => {
-    const start = Math.max(0, event.startIndex ?? 0);
-    const end = Math.max(start, event.endIndex ?? 0);
-    setRange((prev) =>
-      prev.start === start && prev.end === end ? prev : { start, end },
-    );
-  }, []);
-
-  useEffect(() => {
+  // How many rows fit the viewport is a layout read, so it is taken where the
+  // layout is known to have moved: once the list has been stood up, and again on
+  // every range the list reports. Taken after every paint instead, it wrote state
+  // at the end of every paint — and since that figure decides which rows the list
+  // holds, the next paint moved the layout, which asked for another read, which
+  // painted again, until React cut the cycle off.
+  const measure = useCallback((): void => {
     const rows = listViewportRows(renderer, listRef, rowHeight);
     setViewportRows((prev) => (prev === rows ? prev : rows));
-  });
+  }, [renderer, listRef, rowHeight]);
+
+  useEffect(measure, [measure]);
+
+  const onVisibleRange = useCallback(
+    (event: EventPayload): void => {
+      const start = Math.max(0, event.startIndex ?? 0);
+      const end = Math.max(start, event.endIndex ?? 0);
+      setRange((prev) =>
+        prev.start === start && prev.end === end ? prev : { start, end },
+      );
+      measure();
+    },
+    [measure],
+  );
 
   const rangeOf = listWindowOf({
     count,

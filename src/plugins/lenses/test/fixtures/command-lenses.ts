@@ -1,5 +1,5 @@
 import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
-import { BASH_TOOL } from "../../../core/lib/lenses/budgets";
+import { BASH_COMMAND } from "../../../core/lib/lenses/budgets";
 import {
   answer,
   ran,
@@ -82,17 +82,17 @@ export const COMMAND_LENSES_ITEMS: TranscriptItem[] = [
     "the release build has been red since this morning — what is actually broken, and how much of it is ours?",
     0,
   ),
-  ran("call-lens-tsc", BASH_TOOL, { command: TSC_COMMAND }, TSC_OUTPUT, 60_000),
+  ran("call-lens-tsc", BASH_COMMAND, { command: TSC_COMMAND }, TSC_OUTPUT, 60_000),
   ran(
     "call-lens-tests",
-    BASH_TOOL,
+    BASH_COMMAND,
     { command: TESTS_COMMAND },
     TESTS_OUTPUT,
     120_000,
   ),
   ran(
     "call-lens-hits",
-    BASH_TOOL,
+    BASH_COMMAND,
     { command: HITS_COMMAND },
     HITS_OUTPUT,
     180_000,
@@ -119,14 +119,14 @@ export const COMMAND_LENSES_ITEMS: TranscriptItem[] = [
   ),
   ran(
     "call-lens-log",
-    BASH_TOOL,
+    BASH_COMMAND,
     { command: LOG_COMMAND },
     LOG_OUTPUT,
     420_000,
   ),
   ran(
     "call-lens-dist",
-    BASH_TOOL,
+    BASH_COMMAND,
     { command: DIST_COMMAND },
     DIST_OUTPUT,
     480_000,

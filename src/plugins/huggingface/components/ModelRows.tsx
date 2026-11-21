@@ -3,7 +3,7 @@ import { figureErrorOf, searchScopeOf } from "../../core/lib/agent/recordView";
 import { toolReaderOf } from "../../core/components/ToolReaderRows";
 import { HF_FETCH_TOOL, HF_SEARCH_TOOL } from "../constants";
 import {
-  isHubTool,
+  isHubCommand,
   detailLineOf,
   hubChipsOf,
   hubRowsOf,
@@ -12,7 +12,7 @@ import {
   type HubToolView,
 } from "../lib/view";
 
-export { isHubTool };
+export { isHubCommand };
 
 function scopeOf(_tool: string, view: HubToolView): string {
   if (view.status === "failed")

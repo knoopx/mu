@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import type { JSX, ReactNode } from "react";
 import { createTestRoot } from "@gpuix/react/testing";
 import { useSessionTree, type SessionTreeApi } from "./useSessionTree";

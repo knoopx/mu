@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 
 import { parseWithinBudget, parserFor } from "../../core/lib/languages/runtime";
 import { extract } from "./extract";
@@ -35,7 +35,7 @@ const named = (
 
 const TS_MODULE = `
 import { resolve } from "node:path";
-import type { PluginTool } from "../manifest";
+import type { Command } from "../manifest";
 
 export interface PanelSurface<State> {
   target: string;
@@ -116,7 +116,7 @@ describe("a TypeScript module", () => {
     )!;
     expect(plain.names).toContain("resolve");
     expect(plain.type_only).toBe(false);
-    expect(typed.names).toContain("PluginTool");
+    expect(typed.names).toContain("Command");
     expect(typed.type_only).toBe(true);
   });
 });

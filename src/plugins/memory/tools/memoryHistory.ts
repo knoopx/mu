@@ -1,13 +1,12 @@
 import { Type } from "typebox";
 
-import type { PluginTool } from "../../core/lib/plugin/manifest";
+import type { Command } from "../../core/lib/plugin/manifest";
 import { limitOf, limitParam } from "../../core/lib/agent/searchParams";
 import { toolResult } from "../../core/lib/agent/toolText";
 import {
   DEFAULT_RESULT_LIMIT,
   MAX_RESULT_LIMIT,
   MEMORY_HISTORY_TOOL,
-  MEMORY_TOOLSET,
 } from "../constants";
 import { historyAnswerOf } from "../lib/answer";
 import { nameParam } from "../lib/params";
@@ -26,9 +25,8 @@ const Parameters = Type.Object({
   ),
 });
 
-export const memoryHistoryTool: PluginTool<typeof Parameters, MemoryFigure> = {
+export const memoryHistoryCommand: Command<typeof Parameters, MemoryFigure> = {
   name: MEMORY_HISTORY_TOOL,
-  toolsets: [MEMORY_TOOLSET],
   icon: "history",
   label: "Read a memory's history",
   description:

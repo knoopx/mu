@@ -1,6 +1,7 @@
 import type {
   ExtensionFactory,
   ToolDefinition,
+  ToolExposure,
 } from "@earendil-works/pi-coding-agent";
 import type { JSX } from "react";
 import type { IconName } from "adwaita-gpuix";
@@ -18,6 +19,7 @@ import {
 import type { ComposerPanelData } from "../composer/panelData";
 import {
   NO_PREVIEW,
+  type Command,
   type BannerBlockSurface,
   type ComposeSurface,
   type PrintedAnswerSurface,
@@ -28,12 +30,43 @@ import {
 } from "./manifest";
 import type { PluginHost } from "./host";
 
+/** A command, as pi registers it: `how` is how the model may reach it. */
+const handedOver = (command: Command, how: ToolExposure) => ({
+  ...command,
+  exposure: how,
+});
+
+// What pi is handed, and what it is told about.
+//
+// One name is declared to the model: the command the agent slot holds, which
+// is `nu`, the interpreter. The app's other commands are handed over as
+// callables and declared by nothing, because a command a snippet asks for
+// still has to run somewhere, and a run the app can guard, hook and draw is
+// the app's own. Naming them to the model is not part of that:
+// `sessionToolSelection` declares the agent slot alone, and pi keeps the rest
+// from the model the same way, by a tool's `exposure`. A `Command` carries no
+// exposure on purpose — a command is run, not reached — so this seam is where
+// the app says how each slot stands: the agent slot `direct`, the one name
+// the model is handed, and the command slot `deferred`, registered so a
+// snippet can call it through the session, with the session's own hooks and
+// guardrails, without the model ever being told its name.
 export function agentTools(host: PluginHost): ToolDefinition[] {
-  return host.slots.tools as ToolDefinition[];
+  return [
+    ...host.slots.agent.map((command) => handedOver(command, "direct")),
+    ...host.slots.commands.map((command) => handedOver(command, "deferred")),
+  ] as ToolDefinition[];
 }
 
+/** The names this app declares: `nu`, and nothing else. */
+export function declaredToolNames(host: PluginHost): string[] {
+  return host.slots.agent.map((command) => command.name);
+}
+
+/** Every name the app can run, declared or not. */
 export function agentToolNames(host: PluginHost): string[] {
-  return host.slots.tools.map((tool) => tool.name);
+  return [...host.slots.agent, ...host.slots.commands].map(
+    (command) => command.name,
+  );
 }
 
 export function agentExtensions(host: PluginHost): ExtensionFactory[] {
@@ -316,14 +349,14 @@ export function bannerBlocks(host: PluginHost): BannerBlockSurface[] {
 }
 
 export function commandSurfaces(host: PluginHost): CommandSurface[] {
-  return host.slots.commands;
+  return host.slots.composerCommands;
 }
 
 export function commandByName(
   host: PluginHost,
   name: string,
 ): CommandSurface | null {
-  return host.slots.commands.find((command) => command.name === name) ?? null;
+  return host.slots.composerCommands.find((command) => command.name === name) ?? null;
 }
 
 export function commandChordOf(

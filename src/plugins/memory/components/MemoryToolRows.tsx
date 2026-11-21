@@ -20,7 +20,7 @@ import {
   memoryChipsOf,
   memoryFigureOf,
   memoryRowsOf,
-  isMemoryTool,
+  isMemoryCommand,
 } from "../lib/view";
 import type { MemoryFigure } from "../types";
 
