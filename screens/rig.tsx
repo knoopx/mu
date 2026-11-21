@@ -14,7 +14,6 @@ import {
 import { askStore } from "../src/plugins/interaction/lib/store";
 
 import { runQuery } from "../src/plugins/duckdb/lib/query";
-import { skillBandRows } from "../src/plugins/skills/test/skills";
 import { SESSION_ITEMS } from "../src/plugins/core/test/fixtures/photo-strip";
 import { AGENT_JOB_ITEMS } from "../src/plugins/core/test/fixtures/agent-jobs";
 import { HISTORY_ITEMS } from "../src/plugins/core/test/fixtures/history-tree";
