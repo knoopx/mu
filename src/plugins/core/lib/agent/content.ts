@@ -27,11 +27,15 @@ export interface ToolImage {
   bytes: number;
 }
 
-function imageBlocksOf(
-  content: unknown,
-): Array<{ data: string; mimeType: string }> {
+export interface ImageBlock {
+  data: string;
+
+  mimeType: string;
+}
+
+export function imageBlocksOf(content: unknown): ImageBlock[] {
   if (!Array.isArray(content)) return [];
-  const out: Array<{ data: string; mimeType: string }> = [];
+  const out: ImageBlock[] = [];
   for (const part of content) {
     if (
       typeof part === "object" &&
@@ -51,7 +55,7 @@ function imageBlocksOf(
   return out;
 }
 
-function byteSizeOf(base64: string): number {
+export function byteSizeOf(base64: string): number {
   const stripped = base64.replace(/^data:[^,]*,/, "");
   const padding = stripped.endsWith("==") ? 2 : stripped.endsWith("=") ? 1 : 0;
   return Math.max(0, Math.round((stripped.length * 3) / 4) - padding);

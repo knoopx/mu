@@ -9,6 +9,7 @@ import {
   createAgentSessionHandle,
   type AgentSessionHandle,
   type AgentSnapshot,
+  type BashRun,
   type ThinkingLevel,
 } from "../agent/agentService";
 import {
@@ -16,8 +17,12 @@ import {
   type TranscriptItem,
 } from "../agent/transcriptState";
 import type { PromptImages } from "../../components/composer/attachments";
+import type { ImageBlock } from "../agent/content";
 import type { ComposerPanelRow } from "../../components/composer/Composer";
+import type { WaitingMessages } from "./sessionCommands";
+import type { StoppedRun } from "../agent/runState";
 import { modelRows, thinkingRows } from "../composer/options";
+import { entryImagesOf } from "./sessionTree";
 
 export interface ChatSessionMeta {
   model: string;
@@ -57,13 +62,34 @@ export interface ChatSession {
   streaming(): boolean;
   treeSnapshot(): TreeSnapshot;
 
+  entryImages(nodeId: string): ImageBlock[];
+
   send(
     text: string,
     images?: PromptImages,
     behavior?: PromptOptions["streamingBehavior"],
   ): Promise<void>;
+
+  /**
+   * Runs one command line, handing each piece of its output to `onChunk` as the
+   * command writes it, and answers the whole answer when the line ends.
+   */
+  runBash(command: string, onChunk?: (chunk: string) => void): Promise<BashRun>;
+
+  /** Stops the command lines this window is running. */
+  stopBash(): void;
+
+  clearQueue(): WaitingMessages;
   interrupt(): Promise<void>;
+
+  stoppedRun(): StoppedRun;
+
+  resumeRun(): Promise<void>;
+
+  resumeNudge(): Promise<void>;
   newSession(): Promise<string | undefined>;
+
+  setActiveTools(names: readonly string[]): void;
   resume(path: string): Promise<void>;
   compact(): Promise<unknown>;
   setModel(ref: string): Promise<void>;
@@ -116,9 +142,18 @@ function chatSessionFromBridge(
       tree: bridge.session.sessionManager.getTree(),
       leafId: bridge.session.sessionManager.getLeafId(),
     }),
+    entryImages: (nodeId) =>
+      entryImagesOf(bridge.session.sessionManager.getEntry(nodeId)),
     send: (text, images, behavior) => bridge.send(text, images, behavior),
+    runBash: (command, onChunk) => bridge.runBash(command, onChunk),
+    stopBash: () => bridge.stopBash(),
+    clearQueue: () => bridge.clearQueue(),
     interrupt: () => bridge.interrupt(),
+    stoppedRun: () => bridge.stoppedRun(),
+    resumeRun: () => bridge.continueRun(),
+    resumeNudge: () => bridge.nudgeRun(),
     newSession: () => bridge.newSession(),
+    setActiveTools: (names) => bridge.setActiveTools(names),
     resume: (path) => bridge.resumeSession(path),
     compact: () => bridge.compact(),
     setModel: async (ref) => {

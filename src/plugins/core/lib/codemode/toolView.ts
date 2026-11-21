@@ -1,15 +1,9 @@
-/**
- * Folding a script's nested calls into the lines the row paints.
- *
- * One line per call, in the order the script made them, in the order pi's own
- * renderer states them: how the call ended, the tool it called, the arguments it
- * passed, how long it took, and what it cost when it was a model call. A script
- * that made more calls than the row holds loses the earliest of them and says how
- * many it lost — the tail is the part the answer was built from.
- */
+import type { AdwaitaTheme } from "adwaita-gpuix";
 
 import type { ToolTranscriptItem } from "../agent/transcriptState";
 import { clipText } from "../agent/toolText";
+import { glyphForText, monoCharsFor, monoTextWidth } from "../ui/tokens";
+import { PAGE_INSET } from "../ui/transcriptLayout";
 import { codemodeCallDurationOf } from "./answer";
 import {
   codemodeCallsOf,
@@ -17,72 +11,99 @@ import {
   type CodemodeCallStatus,
 } from "./calls";
 
-/** How wide a call's arguments read before the line clips them, as pi clips them. */
 const ARGS_MAX = 80;
 
-/**
- * How many of a script's calls the row paints. A script that maps a tool over
- * twenty things earns twenty lines; the eight it made last are the ones its answer
- * was built from, so the head of the list gives way exactly as pi cuts it.
- */
+export const codemodeBandOf = (
+  windowWidth: number | undefined,
+  t: AdwaitaTheme,
+): number | undefined =>
+  windowWidth === undefined
+    ? undefined
+    : Math.max(0, windowWidth - PAGE_INSET * 2 - t.space.sm * 2);
+
+/** A call line's fixed parts: its mark, its name, the shared duration column and
+ *  its own cost. The duration column is the widest of the block, not of the row,
+ *  because every line pays for the column it is painted in. */
+export function callArgsCharsOf(
+  t: AdwaitaTheme,
+  band: number,
+  line: Pick<CodemodeCallLine, "name" | "cost"> & { durationChars: number },
+): number {
+  const glyph = glyphForText(t.type.caption);
+  const figures =
+    line.durationChars === 0
+      ? 0
+      : glyph + t.space.xs + monoTextWidth(t, line.durationChars);
+  const fixed =
+    glyph +
+    t.space.xs +
+    monoTextWidth(t, line.name.length) +
+    figures +
+    (line.cost === "" ? 0 : monoTextWidth(t, line.cost.length));
+
+  const gaps =
+    t.space.xs *
+    (2 + (line.cost === "" ? 0 : 1) + (line.durationChars === 0 ? 0 : 1));
+  return monoCharsFor(t, band - fixed - gaps);
+}
+
 const MAX_CALL_LINES = 8;
 
 export interface CodemodeCallLine {
-  /** how the call ended — the mark and its colour are the row's to paint */
   status: CodemodeCallStatus;
 
-  /** the tool the script called */
   name: string;
 
-  /** its arguments, one line and already clipped */
   args: string;
 
-  /** its duration, and its cost when it was a model call; "" when it had neither */
-  figures: string;
+  duration: string;
 
-  /** the failure it carried, which stands on its own line under the call */
+  cost: string;
+
   error: string;
 }
 
 export interface CodemodeView {
-  /** the calls the row paints, in the order the script made them */
   calls: CodemodeCallLine[];
 
-  /** how many calls fell off the head of the list and are not painted */
+  /** How wide the block's duration column stands, in mono characters. */
+  durationChars: number;
+
   earlier: number;
 
-  /** what the script's `models.*` calls cost in total, or "" when only one was priced */
   cost: string;
 
-  /** the file pi wrote an over-long answer to, or "" */
   fullOutputPath: string;
 }
 
-/** Cents for a whole cent and more, two significant digits for the fractions a classifier call costs. */
 function codemodeCostOf(cost: number): string {
   return `$${cost >= 0.01 ? cost.toFixed(2) : cost.toPrecision(2)}`;
 }
 
-/** One call's trailing figures, in pi's order: how long it ran, then what it cost. */
-function figuresOf(call: CodemodeCall): string {
-  const parts: string[] = [];
-  if (call.durationMs !== null)
-    parts.push(codemodeCallDurationOf(call.durationMs));
-  if (call.cost !== null) parts.push(codemodeCostOf(call.cost));
-  return parts.join(" ");
+function durationOf(call: CodemodeCall): string {
+  return call.durationMs === null
+    ? ""
+    : codemodeCallDurationOf(call.durationMs);
 }
 
-function lineOf(call: CodemodeCall): CodemodeCallLine {
+function argsOf(args: string, chars: number): string {
+  const budget = Math.min(ARGS_MAX, chars) - 1;
+  return budget <= 0 ? "" : clipText(args, budget);
+}
+
+function lineOf(call: CodemodeCall, argsChars: number): CodemodeCallLine {
+  const duration = durationOf(call);
+  const cost = call.cost === null ? "" : codemodeCostOf(call.cost);
   return {
     status: call.status,
     name: call.name,
-    args: clipText(call.args, ARGS_MAX),
-    figures: figuresOf(call),
+    args: argsOf(call.args, argsChars),
+    duration,
+    cost,
     error: call.error,
   };
 }
 
-/** The bill for a script's model calls — one line, because pi prints one line. */
 function modelCostOf(calls: readonly CodemodeCall[]): string {
   const priced = calls.filter((call) => call.cost !== null);
   if (priced.length <= 1) return "";
@@ -90,12 +111,42 @@ function modelCostOf(calls: readonly CodemodeCall[]): string {
   return `Model calls: ${codemodeCostOf(total)}`;
 }
 
-export function codemodeViewOf(item: ToolTranscriptItem): CodemodeView {
+export interface CodemodeViewFit {
+  theme?: AdwaitaTheme;
+
+  band?: number | undefined;
+}
+
+export function codemodeViewOf(
+  item: ToolTranscriptItem,
+  fit: CodemodeViewFit = {},
+): CodemodeView {
   const { calls, fullOutputPath } = codemodeCallsOf(item.details);
   const earlier = Math.max(0, calls.length - MAX_CALL_LINES);
 
+  const theme = fit.theme;
+  const band = fit.band;
+
+  const shown = calls.slice(earlier);
+  const durationChars = shown.reduce(
+    (widest, call) => Math.max(widest, durationOf(call).length),
+    0,
+  );
+
   return {
-    calls: calls.slice(earlier).map(lineOf),
+    calls: shown.map((call) => {
+      const cost = call.cost === null ? "" : codemodeCostOf(call.cost);
+      const chars =
+        theme === undefined || band === undefined
+          ? ARGS_MAX
+          : callArgsCharsOf(theme, band, {
+              name: call.name,
+              cost,
+              durationChars,
+            });
+      return lineOf(call, chars);
+    }),
+    durationChars,
     earlier,
     cost: modelCostOf(calls),
     fullOutputPath,

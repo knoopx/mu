@@ -1,21 +1,11 @@
 import { joinTextParts, toolImageOf, type ToolImage } from "./content";
 
-/** The `output` a tool's details carry, when its content has nothing to say. */
 function detailsOutputOf(details: unknown): string | undefined {
   if (!details || typeof details !== "object") return undefined;
   const output = (details as { output?: unknown }).output;
   return typeof output === "string" ? output : undefined;
 }
 
-/**
- * The text a tool answer carries.
- *
- * A `content` array is the answer itself, so an empty one is a real state and
- * not an unknown shape: the shell tools open a call with `content: []` to say
- * the command started, and falling through to `JSON.stringify` painted
- * `{"content":[]}` as the first line of every bash row. Only a value that is
- * not a tool result at all — no content, no details — is shown as JSON.
- */
 function extractToolOutput(result: unknown): string {
   if (result === undefined || result === null) return "";
   if (typeof result === "string") return result;
@@ -60,12 +50,6 @@ function extractToolDetails(result: unknown): unknown {
   return details === undefined ? undefined : details;
 }
 
-/**
- * The one read of a tool result: what it said, what it answered with, and the
- * image in it when there is one. The three readers below are private on purpose
- * — a caller takes all three at once, and a caller that picks one is a caller
- * that has decided what a tool result means for itself.
- */
 export function resultParts(result: unknown): {
   output: string;
   details: unknown;

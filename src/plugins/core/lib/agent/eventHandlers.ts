@@ -13,7 +13,6 @@ export interface MapEventContext {
 
   toolText?: Map<string, string>;
 
-  /** Shape of the arguments seen so far for each call that is streaming in. */
   toolCallArgs?: Map<string, string>;
 
   thinkingBlocks?: Map<string, number>;
@@ -41,12 +40,6 @@ const asRecord = (v: unknown): Record<string, unknown> =>
 const asNumber = (v: unknown): number =>
   typeof v === "number" && Number.isFinite(v) ? v : 0;
 
-/**
- * Whether the session ran this call on behalf of another tool — a codemode
- * script's own tool calls. They never reach the model as tool calls, so the log
- * keeps them out of the transcript: pi records them on the parent's result and
- * draws them inside its row.
- */
 const isNestedCall = (e: AnyEvent): boolean =>
   asString(e.parentToolCallId) !== "";
 
@@ -77,10 +70,6 @@ function toolCallArgsOf(ctx: MapEventContext): Map<string, string> {
   return (ctx.toolCallArgs ??= new Map());
 }
 
-/**
- * The tool call block being streamed: the same block pi is parsing the
- * arguments of, read out of the partial assistant message the event carries.
- */
 function partialToolCallOf(
   e: AnyEvent,
   am: AssistantMessageEventShape,
@@ -103,10 +92,6 @@ function partialToolCallOf(
   return { id, name: asString(block.name), args: asRecord(block.arguments) };
 }
 
-/**
- * A fingerprint of the arguments — key names and the length of every string —
- * so a row is redrawn when a call grows and not on each of its deltas' bytes.
- */
 function argsShape(args: Record<string, unknown>): string {
   return Object.entries(args)
     .map(
@@ -118,13 +103,10 @@ function argsShape(args: Record<string, unknown>): string {
 
 function messageStart(e: AnyEvent, ctx: MapEventContext): TranscriptAction[] {
   if (asRecord(e.message).role !== "assistant") return [];
-  // Every row of the log — a live one and one restored from the session file —
-  // takes its id from the same counter, so a resumed session's rows and the
-  // rows of the run that continues it can never share a key.
+
   const id = nextItemId("assistant");
   ctx.lastAssistantId = id;
-  // The row is timed from the moment pi opened the message, so a decode can be
-  // measured while it runs and not only once its usage lands at its end.
+
   const startTs = asNumber(asRecord(e.message).timestamp) || Date.now();
   return [{ type: "assistant_start", id, startTs }];
 }
@@ -148,8 +130,7 @@ function toolCallStreaming(
   const shape = `${call.name}|${argsShape(call.args)}`;
   const seen = ledger.get(call.id);
   if (seen === shape) return [];
-  // Some providers name the call only in its first delta, so the row opens
-  // when there is a tool to name it after.
+
   if (seen === undefined && call.name === "") return [];
   ledger.set(call.id, shape);
   return [
@@ -179,7 +160,7 @@ function assistantSubEvent(
 
 function messageUpdate(e: AnyEvent, ctx: MapEventContext): TranscriptAction[] {
   const am = asRecord(e.assistantMessageEvent) as AssistantMessageEventShape;
-  // Arguments arrive before the tool runs: the row opens and grows with them.
+
   if (am.type === "toolcall_start" || am.type === "toolcall_delta")
     return toolCallStreaming(e, am, ctx);
   const id = ctx.lastAssistantId;
@@ -232,8 +213,7 @@ function toolUpdate(e: AnyEvent, ctx: MapEventContext): TranscriptAction[] {
     : text === prev
       ? ""
       : text;
-  // A call can publish only details — a codemode script answers with its nested
-  // calls as it makes them and no output until it ends.
+
   if (delta === "" && details === undefined) return [];
   return [
     {
@@ -268,9 +248,7 @@ function compactionEnd(e: AnyEvent): TranscriptAction[] {
   if (e.aborted) return [{ type: "system", text: "Compaction aborted" }];
   const error = asString(e.errorMessage);
   if (error) return [{ type: "system", text: `Compaction failed: ${error}` }];
-  // A snapcompact pass writes its frames into the entry's details, and what a
-  // reader needs to know is how many pages it just got — not that a summary
-  // exists, which every compaction says.
+
   const details = (e.result as { details?: unknown } | undefined)?.details;
   if (isSnapcompactDetails(details))
     return [{ type: "system", text: detailsNote(details) }];

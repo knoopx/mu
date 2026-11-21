@@ -131,15 +131,6 @@ interface Scan {
   runningTools: number;
 }
 
-/**
- * What one row of the log adds to the figures.
- *
- * A row can say three things: what the provider reported for it, whether a decode
- * is still streaming under it, and when it last answered. A call still running has
- * no usage to read yet, so its arguments are counted as characters instead — the
- * same estimate the streaming assistant's prose gets — and only while a decode is
- * in flight to own them.
- */
 function noteRow(figures: Scan, item: TranscriptItem): void {
   const usage = usageOf(item);
   if (usage !== undefined) {

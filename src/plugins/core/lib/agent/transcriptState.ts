@@ -36,8 +36,6 @@ export type TranscriptItem =
       text: string;
       streaming: boolean;
 
-      /** When the decode began — the only clock a message streaming has, since
-       * its usage arrives with its end. */
       startTs?: number;
       stopReason?: string;
       reasoning?: string;
@@ -50,8 +48,6 @@ export type TranscriptItem =
       toolCallId: string;
       startTs?: number;
 
-      /** When the call finished running — the last activity of a turn whose
-       * answer came before it. */
       endTs?: number;
 
       usage?: AssistantUsage;
@@ -64,10 +60,34 @@ export type TranscriptItem =
 
       image?: ToolImage;
     }
+  | {
+      kind: "bash";
+      id: string;
+      command: string;
+      output: string;
+
+      /**
+       * Where the line stands. A line run through the shell band opens `running`
+       * and gathers its output as the command writes it, so the log shows the
+       * answer forming rather than waiting for the command to end.
+       */
+      status: BashRunStatus;
+
+      exitCode?: number;
+
+      ts?: number;
+    }
   | { kind: "system"; id: string; text: string };
 
-/** The one tool row of the transcript: what every tool view is drawn from. */
+/**
+ * How a command line run outside the agent stands in the log: still writing,
+ * answered, answered badly, or stopped before it ended.
+ */
+export type BashRunStatus = "running" | "ok" | "error" | "stopped";
+
 export type ToolTranscriptItem = Extract<TranscriptItem, { kind: "tool" }>;
+
+export type BashTranscriptItem = Extract<TranscriptItem, { kind: "bash" }>;
 
 export type TranscriptAction =
   | { type: "user"; text: string; ts?: number; images?: ToolImage[] }
@@ -88,10 +108,6 @@ export type TranscriptAction =
       startTs?: number;
     }
   | {
-      /**
-       * The model has opened a call and its arguments are still arriving, so a
-       * row exists — and grows — before the tool runs.
-       */
       type: "tool_call";
       toolCallId: string;
       name: string;
@@ -115,6 +131,20 @@ export type TranscriptAction =
       endTs?: number;
     }
   | { type: "tool_usage"; toolCallId: string; usage: AssistantUsage }
+  | { type: "bash_start"; id: string; command: string; ts?: number }
+  | { type: "bash_delta"; id: string; delta: string }
+  | {
+      type: "bash_end";
+      id: string;
+      command: string;
+      output: string;
+      exitCode?: number;
+
+      /** The line was stopped while it ran, so it has no answer of its own. */
+      stopped?: boolean;
+
+      ts?: number;
+    }
   | { type: "system"; text: string }
   | { type: "settled"; aborted: boolean }
   | { type: "queue"; steering: string[]; followUp: string[] }
@@ -133,11 +163,6 @@ export interface TranscriptStateApi extends TranscriptState {
 
 let seq = 0;
 
-/**
- * A tool row opened before its arguments land: keyed by the call, running, and
- * empty of output. Both the streaming call and the start of execution open it,
- * so the row the model grows and the row the tool completes are one shape.
- */
 function runningToolItem(action: {
   toolCallId: string;
   name: string;
@@ -158,7 +183,7 @@ function runningToolItem(action: {
 }
 
 export function nextItemId(
-  kind: "user" | "assistant" | "system" | "tool",
+  kind: "user" | "assistant" | "system" | "tool" | "bash",
 ): string {
   return `${kind}-${++seq}`;
 }
@@ -183,7 +208,6 @@ type ActionOf<T extends TranscriptAction["type"]> = Extract<
 
 type AssistantItem = Extract<TranscriptItem, { kind: "assistant" }>;
 
-/** Rewrite the one assistant row of a turn; every other row is passed through. */
 function rewriteAssistant(
   state: TranscriptState,
   id: string,
@@ -197,7 +221,6 @@ function rewriteAssistant(
   };
 }
 
-/** Rewrite the tool rows a selector names; every other row is passed through. */
 function rewriteTool(
   state: TranscriptState,
   selected: (item: ToolTranscriptItem) => boolean,
@@ -229,6 +252,81 @@ const appendUser = (
       ? {}
       : { images: action.images }),
   });
+
+function findBashIndex(items: TranscriptItem[], id: string): number {
+  return items.findIndex((it) => it.kind === "bash" && it.id === id);
+}
+
+const startBash = (
+  state: TranscriptState,
+  action: ActionOf<"bash_start">,
+): TranscriptState =>
+  appendRow(state, {
+    kind: "bash",
+    id: action.id,
+    command: action.command,
+    output: "",
+    status: "running",
+    ...(action.ts === undefined ? {} : { ts: action.ts }),
+  });
+
+// Output the command wrote arrives in pieces while it stands running. A row that
+// already answered, or that went away with the log, takes nothing.
+const appendBashDelta = (
+  state: TranscriptState,
+  action: ActionOf<"bash_delta">,
+): TranscriptState => {
+  const at = findBashIndex(state.items, action.id);
+  if (at < 0) return state;
+  const row = state.items[at] as BashTranscriptItem;
+  if (row.status !== "running") return state;
+
+  const items = state.items.slice();
+  items[at] = { ...row, output: row.output + action.delta };
+  return { ...state, items };
+};
+
+const statusOfEnd = (
+  exitCode: number | undefined,
+  stopped: boolean,
+): BashRunStatus => {
+  if (stopped) return "stopped";
+  if (exitCode === undefined) return "stopped";
+  return exitCode === 0 ? "ok" : "error";
+};
+
+// The answer the command gave replaces what the row gathered while it ran, so the
+// log holds the same words the session holds. A line that broke on the way leaves
+// no answer of its own, and the row keeps what it managed to write.
+const endBash = (
+  state: TranscriptState,
+  action: ActionOf<"bash_end">,
+): TranscriptState => {
+  const status = statusOfEnd(action.exitCode, action.stopped === true);
+  const at = findBashIndex(state.items, action.id);
+
+  if (at < 0)
+    return appendRow(state, {
+      kind: "bash",
+      id: action.id,
+      command: action.command,
+      output: action.output,
+      status,
+      ...(action.exitCode === undefined ? {} : { exitCode: action.exitCode }),
+      ...(action.ts === undefined ? {} : { ts: action.ts }),
+    });
+
+  const row = state.items[at] as BashTranscriptItem;
+  const items = state.items.slice();
+  items[at] = {
+    ...row,
+    status,
+    output: action.output === "" ? row.output : action.output,
+    ...(action.exitCode === undefined ? {} : { exitCode: action.exitCode }),
+    ...(action.ts === undefined ? {} : { ts: action.ts }),
+  };
+  return { ...state, items };
+};
 
 const appendSystem = (
   state: TranscriptState,
@@ -289,11 +387,6 @@ const assistantEnd = (
     usage: action.usage !== undefined ? action.usage : item.usage,
   }));
 
-/**
- * A call is still being written: the first delta opens the row, the next ones
- * fill in the arguments as they land. A row that already finished running is
- * never reopened.
- */
 function openToolCall(
   state: TranscriptState,
   action: ActionOf<"tool_call">,
@@ -321,8 +414,7 @@ function startTool(
   action: ActionOf<"tool_start">,
 ): TranscriptState {
   const at = findToolIndex(state.items, action.toolCallId);
-  // The row is already there when the call streamed in, so execution
-  // completes it with the full arguments instead of opening a second row.
+
   if (at < 0)
     return {
       ...state,
@@ -382,13 +474,12 @@ const toolUsage = (
     (item) => ({ ...item, usage: action.usage }),
   );
 
-/** The run is over: a streaming turn and a running row are both cut short. */
 function settleItem(item: TranscriptItem, aborted: boolean): TranscriptItem {
   if (item.kind === "assistant" && item.streaming)
     return { ...item, streaming: false, stopReason: "aborted" };
   if (item.kind !== "tool" || item.status !== "running") return item;
   if (item.output !== "") return { ...item, status: "error" };
-  // A row opened by a call that never ran has nothing to show but why it stopped.
+
   return {
     ...item,
     status: "error",
@@ -405,7 +496,7 @@ const settleRun = (
   items: state.items.map((item) => settleItem(item, action.aborted)),
 });
 
-function transcriptReducer(
+export function transcriptReducer(
   state: TranscriptState,
   action: TranscriptAction,
 ): TranscriptState {
@@ -430,6 +521,12 @@ function transcriptReducer(
       return toolEnd(state, action);
     case "tool_usage":
       return toolUsage(state, action);
+    case "bash_start":
+      return startBash(state, action);
+    case "bash_delta":
+      return appendBashDelta(state, action);
+    case "bash_end":
+      return endBash(state, action);
     case "system":
       return appendSystem(state, action);
     case "settled":
@@ -466,6 +563,14 @@ interface SessionMessage {
   details?: unknown;
   isError?: boolean;
   toolCallId?: string;
+
+  command?: string;
+
+  output?: string;
+  exitCode?: number;
+
+  /** The line was stopped before it ended, so it has no code of its own. */
+  cancelled?: boolean;
 
   timestamp?: number;
 
@@ -562,7 +667,23 @@ function assistantItem(m: SessionMessage): TranscriptItem | undefined {
   };
 }
 
-/** One call of an assistant message, joined to the result the session recorded for it. */
+function bashItem(m: SessionMessage): TranscriptItem | undefined {
+  if (typeof m.command !== "string" || m.command === "") return undefined;
+  const ts = num(m.timestamp);
+  return {
+    kind: "bash",
+    id: nextItemId("bash"),
+    command: m.command,
+    output: m.output ?? "",
+    status: statusOfEnd(
+      typeof m.exitCode === "number" ? m.exitCode : undefined,
+      m.cancelled === true,
+    ),
+    ...(typeof m.exitCode === "number" ? { exitCode: m.exitCode } : {}),
+    ...(ts === 0 ? {} : { ts }),
+  };
+}
+
 function toolItemOf(
   part: SessionMessagePart,
   toolCallId: string,
@@ -582,7 +703,6 @@ function toolItemOf(
   };
 }
 
-/** Usage belongs to the message, and a message's tokens stand beside its last call. */
 function withUsage(
   items: ToolTranscriptItem[],
   usage: AssistantUsage | undefined,
@@ -621,6 +741,11 @@ export function transcriptItemsFromMessages(
   for (const m of parsed) {
     if (m.role === "user") {
       const item = userItem(m);
+      if (item) items.push(item);
+      continue;
+    }
+    if (m.role === "bashExecution") {
+      const item = bashItem(m);
       if (item) items.push(item);
       continue;
     }

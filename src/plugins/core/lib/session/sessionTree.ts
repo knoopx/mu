@@ -8,8 +8,13 @@ import type {
   SessionEntry,
   SessionTreeNode,
 } from "@earendil-works/pi-coding-agent";
-import { contentToText } from "../agent/content";
+import {
+  contentToText,
+  imageBlocksOf,
+  type ImageBlock,
+} from "../agent/content";
 import { fitOneLine } from "../../../../utils/truncate";
+import { clamp } from "../../../../utils/clamp";
 import { isSnapcompactDetails } from "../../../snapcompact/lib/archive";
 import { detailsNote } from "../../../snapcompact/lib/note";
 import { relativeAge } from "../utils/time";
@@ -131,8 +136,7 @@ const ENTRY_ROWS: {
 } = {
   compaction: (entry) => ({
     role: "summary",
-    // A snapcompact entry's summary is a reading guide, not a sentence about the
-    // session; its details say what was archived and how many pages it is on.
+
     text: isSnapcompactDetails(entry.details)
       ? detailsNote(entry.details)
       : `Compacted · ${oneLine(entry.summary)}`,
@@ -246,9 +250,6 @@ function passesFilter(
   return !isBookkeeping(entry);
 }
 
-/** Which messages a view keeps: an assistant row that is only the wrapper of a
- *  tool call is noise away from the leaf, a tool result is noise unless the view
- *  asked for tools, and a view of the person's own turns drops everything else. */
 function messagePasses(
   entry: SessionEntry,
   filter: TreeFilter,
@@ -293,6 +294,8 @@ function flattenTree(
     active.set(node, holds);
   }
 
+  // A point stands above the points it led to, and the line conversation
+  // stands on is read last, so it comes nearest the bottom of the panel.
   const rank = (node: SessionTreeNode): number =>
     (active.get(node) === true ? 1_000_000_000_000 : 0) + timestampOf(node);
 
@@ -313,7 +316,7 @@ function flattenTree(
     pushChildren(stack, node.children);
   }
 
-  return pre.reverse();
+  return pre;
 }
 function pathNodes(
   tree: readonly SessionTreeNode[],
@@ -338,6 +341,14 @@ function pathNodes(
     cursor = node.entry.parentId;
   }
   return chain.reverse();
+}
+
+export function entryImagesOf(entry: SessionEntry | undefined): ImageBlock[] {
+  if (entry === undefined) return [];
+  if (entry.type === "custom_message") return imageBlocksOf(entry.content);
+  if (entry.type !== "message") return [];
+  const message = entry.message as { role?: unknown; content?: unknown };
+  return message.role === "user" ? imageBlocksOf(message.content) : [];
 }
 
 export function pathMessages(
@@ -407,39 +418,71 @@ const rowSearchText = (
 const matchesQuery = (search: string, tokens: readonly string[]): boolean =>
   tokens.length === 0 || tokens.every((token) => search.includes(token));
 
-// HOST is read inside the function, never at module scope: the host is still
-// being built while these modules are pulled in, and a tool's mark is only ever
-// asked for once every plugin has registered.
 const rowIcon = (described: EntryDescription, entry: SessionEntry): IconName =>
   described.role === "tool"
     ? toolIconFor(HOST, messageOf(entry).toolName ?? "")
     : ROLE_ICON[described.role];
 
-function leafIndexOf(
+function leafRowIdOf(
   rows: readonly TreeRow[],
   leafId: string | null,
   parentOf: ReadonlyMap<string, string | null>,
-): number {
-  const direct = rows.findIndex((row) => row.leaf);
-  if (direct >= 0) return direct;
+): string | null {
+  const direct = rows.find((row) => row.leaf);
+  if (direct !== undefined) return direct.id;
   let current = leafId;
   while (current !== null && current !== undefined) {
-    const found = rows.findIndex((row) => row.id === current);
-    if (found >= 0) return found;
+    const row = rows.find((candidate) => candidate.id === current);
+    if (row !== undefined) return row.id;
     current = parentOf.get(current) ?? null;
   }
-  return -1;
+  return null;
 }
 
-/**
- * Where each row of a model stands, and which rows hang from each parent —
- * the shape the branch keys walk, once per model rather than once per keypress.
- */
+// The gutter draws a dot above the lines running down to the points it led to,
+// so the graph is fed the tree backwards: a row waits below for its children
+// rather than for its parent, and it waits for them in the order the old panel
+// drew them: the child holding the line conversation stands on carries that
+// row's lane straight on, and the lines left behind fan out beside it, the most
+// recent left behind nearest the lane being kept. Read that way the gutter
+// holds the same lanes the tree drew when it was read the other way round,
+// flipped over — checked against the old shape for trees with one line left
+// behind, three, four, and forks at two depths, under every filter.
+function carriedChildOf(
+  rows: readonly TreeRow[],
+  index: TreeIndex,
+  leafRowId: string | null,
+): Map<string, string> {
+  const carries = new Map<string, string>();
+  let child = leafRowId;
+  while (child !== null && child !== undefined) {
+    const parent = rows[index.at.get(child) ?? -1]?.parentId ?? null;
+    if (parent === null) break;
+    carries.set(parent, child);
+    child = parent;
+  }
+  return carries;
+}
+
+function graphRows(
+  index: TreeIndex,
+  rows: readonly TreeRow[],
+  carries: ReadonlyMap<string, string>,
+): Array<{ id: string; parents: string[] }> {
+  return rows.map((row) => {
+    const behind = [...(index.childrenOf.get(row.id) ?? [])].reverse();
+    const carried = carries.get(row.id);
+    if (carried === undefined) return { id: row.id, parents: behind };
+    return {
+      id: row.id,
+      parents: [carried, ...behind.filter((id) => id !== carried)],
+    };
+  });
+}
+
 export interface TreeIndex {
-  /** Row number of a row by its id. */
   at: Map<string, number>;
 
-  /** A parent's children, in the order the rows stand. */
   childrenOf: Map<string, string[]>;
 }
 
@@ -456,11 +499,6 @@ export function indexRows(rows: readonly TreeRow[]): TreeIndex {
   return { at, childrenOf };
 }
 
-/**
- * Down the branch the cursor stands on: to its first child, straight through any
- * parent that has only the one, until the cursor reaches a fork or a leaf. A run
- * of one-child rows is one jump, not ten.
- */
 export function descendRow(
   rows: readonly TreeRow[],
   index: TreeIndex,
@@ -476,11 +514,6 @@ export function descendRow(
   }
 }
 
-/**
- * Up the branch: to the nearest parent with a sibling still to read below the
- * cursor, so a cursor walking back up its own branch stops at the next thing it
- * has not read rather than at every parent on the way.
- */
 export function ascendRow(
   rows: readonly TreeRow[],
   index: TreeIndex,
@@ -497,6 +530,26 @@ export function ascendRow(
     if (siblings.length > 1 && at !== undefined && at < sel) return at;
     id = parent;
   }
+}
+
+// Where the cursor stands among the rows. It is read off the rows while they
+// are being drawn, never put there afterwards: a panel that draws the cursor
+// somewhere and then corrects it paints the wrong row for a frame, and the
+// person watches the cursor walk. The point the cursor stands on is named, so a
+// rebuild — a filter, a query, a fresh answer — hands it the same point rather
+// than the same number, and a point the rebuild dropped gives way to the point
+// the session stands on.
+export function treeCursorOf(
+  rows: readonly TreeRow[],
+  leafIndex: number,
+  stoodOn: string | null,
+): number {
+  if (rows.length === 0) return 0;
+  if (stoodOn !== null) {
+    const kept = rows.findIndex((row) => row.id === stoodOn);
+    if (kept >= 0) return kept;
+  }
+  return clamp(leafIndex, rows.length - 1);
 }
 
 export function buildTreeModel(
@@ -536,18 +589,17 @@ export function buildTreeModel(
     });
   }
 
+  const index = indexRows(rows);
+  const leafRowId = leafRowIdOf(rows, leafId, parentOf);
   const graph = generateGraphData(
-    rows.map((row) => ({
-      id: row.id,
-      parents: row.parentId ? [row.parentId] : [],
-    })),
+    graphRows(index, rows, carriedChildOf(rows, index, leafRowId)),
   );
 
   return {
     rows,
     graph,
     laneCount: graphLaneCount(graph),
-    leafIndex: Math.max(0, leafIndexOf(rows, leafId, parentOf)),
+    leafIndex: index.at.get(leafRowId ?? "") ?? 0,
     total: visible.length,
   };
 }

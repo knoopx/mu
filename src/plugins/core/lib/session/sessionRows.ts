@@ -1,12 +1,3 @@
-/**
- * The session panel's rows.
- *
- * A session row is a label and two figures — how long the conversation ran and how
- * long ago it was — and the figures stand in the columns the table measures over
- * the whole list, so a list of them reads as a table. The status line says what the query left, and says
- * so through the same cap the list is cut at.
- */
-
 import type { IconName } from "adwaita-gpuix";
 import type {
   ComposerPanelRow,
@@ -20,6 +11,7 @@ const SESSION_FIGURES: readonly {
   icon: IconName;
   pick: (row: SessionListRow) => string;
 }[] = [
+  { icon: "rotateLeft", pick: (row) => String(row.messages) },
   { icon: "schedule", pick: (row) => row.duration },
   { icon: "history", pick: (row) => row.age },
 ];

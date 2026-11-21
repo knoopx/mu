@@ -4,6 +4,7 @@ import {
   openSync,
   readFileSync,
   readSync,
+  statSync,
   unlinkSync,
 } from "node:fs";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
@@ -25,16 +26,17 @@ import {
   type PromptOptions,
   type SessionTreeNode,
 } from "@earendil-works/pi-coding-agent";
-import { PI_TOOL_NAMES } from "./builtInTools";
+import { droppedExtensionsOf } from "./extensionLoad";
+import { stoppedRunOf, type StoppedRun } from "./runState";
+import { enabledModelScope, inScope } from "./modelScope";
 import { agentSettingsManager } from "./settings";
+import { sessionToolSelection } from "./toolSelection";
 import { HOST } from "../../../registry";
-import {
-  agentExtensions,
-  agentToolNames,
-  agentTools,
-} from "../plugin/surfaces";
+import { agentExtensions, agentTools } from "../plugin/surfaces";
 
 export type { SessionInfo } from "@earendil-works/pi-coding-agent";
+
+export type SessionState = "pending" | "finished" | "unknown";
 export type ThinkingLevel = AgentSession["thinkingLevel"];
 export type AgentModel = NonNullable<AgentSession["model"]>;
 export type AgentState = AgentSession["state"];
@@ -52,35 +54,15 @@ export interface AgentOptions {
   model?: string;
 }
 
-/**
- * The names of every tool the session may use.
- *
- * Read when a session starts, not when this module loads: the plugin host is what
- * answers the plugins' names, and a module-level read of it would run in the middle
- * of building it — the composer's data bag names the session, the session names the
- * agent, and the host is what pulls the plugins in.
- */
-// pi's own tools are named once, in `builtInTools.ts`; every other name in the
-// session is a plugin's, read off its manifest, so a tool can never be declared
-// to the model in one file and implemented in another.
-const appToolNames = (): string[] => [
-  ...PI_TOOL_NAMES,
-  ...agentToolNames(HOST),
-];
+const RESUME_DOOR = "mu:resume";
+const RESUME_PRESS = "Continue.";
 
-/**
- * How a session's resources are loaded: pi's built-ins trimmed to the five tools
- * mu shows, and every plugin's extension in the order the plugins are loaded.
- *
- * Built per session rather than once at import, because the extensions are the
- * host's and the host is still being built while anything that reads it is being
- * built.
- */
+const appToolSelection = () => sessionToolSelection(agentTools(HOST));
+
 const isolatedResourceLoaderOptions = () => ({
   noExtensions: true,
   disabledBuiltinExtensions: ["mcp", "codemode", "tool-search"],
   noSkills: true,
-  noPromptTemplates: true,
   noThemes: true,
   extensionFactories: [...agentExtensions(HOST), createCodemodeExtension()],
 });
@@ -100,6 +82,18 @@ function readDefaultModelRef(agentDir: string): string | undefined {
   }
 }
 
+export interface BashRun {
+  command: string;
+  output: string;
+  exitCode: number | undefined;
+
+  /**
+   * The line was stopped before it ended, so the output is only what it managed
+   * to write, and there is no code to report.
+   */
+  stopped?: boolean;
+}
+
 export interface AgentSnapshot {
   model: string;
   thinking: ThinkingLevel;
@@ -109,6 +103,8 @@ export interface AgentSnapshot {
   contextUsed: number | null;
   contextTotal: number;
   contextPercent: number | null;
+
+  contextReserve: number;
 }
 
 export interface SessionDeleteResult {
@@ -147,16 +143,32 @@ export async function createAgentSessionHandle(
       settingsManager: agentSettingsManager(effectiveCwd, effectiveAgentDir),
       resourceLoaderOptions: isolatedResourceLoaderOptions(),
     });
+
+    const scope = await enabledModelScope(
+      services.settingsManager.getEnabledModels(),
+      () => services.modelRuntime.getModels(),
+    );
     const created = await createAgentSessionFromServices({
       services,
       sessionManager,
       sessionStartEvent,
 
-      tools: appToolNames(),
+      scopedModels: scope.models,
+      ...appToolSelection(),
       customTools: agentTools(HOST),
     });
+
+    const dropped = droppedExtensionsOf(services.resourceLoader);
+    for (const diagnostic of dropped)
+      console.error(`[mu] ${diagnostic.message}`);
+
     const diagnostics: AgentSessionRuntimeDiagnostic[] = [
       ...services.diagnostics,
+      ...dropped,
+      ...scope.warnings.map((message) => ({
+        type: "warning" as const,
+        message,
+      })),
     ];
     return { ...created, services, diagnostics };
   };
@@ -183,13 +195,6 @@ export async function createAgentSessionHandle(
   };
 }
 
-/**
- * What a snapshot was read from.
- *
- * The status bar asks for the figures on every render, and the session answers
- * them by walking its own entries, so they are kept until one of these moves:
- * a different session, a move in its history, a different model or thinking level.
- */
 interface SnapshotKey {
   session: AgentSession;
   sessionId: string;
@@ -199,13 +204,9 @@ interface SnapshotKey {
   thinking: ThinkingLevel;
 }
 
-/** A session path that opens with a dash is an option to `trash`, not a file. */
 const trashArgs = (sessionPath: string): string[] =>
   sessionPath.startsWith("-") ? ["--", sessionPath] : [sessionPath];
 
-/** What `trash` said when it did not take the file: its own failure, then the
- *  first line of what it wrote to stderr — a reader has to be able to tell a
- *  missing `trash` from a filesystem that refused the unlink. */
 function trashComplaint(trashed: SpawnSyncReturns<string>): string {
   const said: string[] = [];
   if (trashed.error) said.push(trashed.error.message);
@@ -240,6 +241,14 @@ export class AgentBridge {
     return this.session.getContextUsage();
   }
 
+  private contextReserve(): number {
+    const model = this.model;
+    if (model === undefined) return 0;
+    const { enabled, reserveTokens } =
+      this.session.settingsManager.getCompactionSettings(model);
+    return enabled ? Math.max(0, reserveTokens) : 0;
+  }
+
   snapshot(): AgentSnapshot {
     const key = this.snapshotKey();
     const cached = this._snapshot;
@@ -258,13 +267,12 @@ export class AgentBridge {
       contextUsed: usage?.tokens ?? null,
       contextTotal: usage?.contextWindow ?? this.contextWindow ?? 0,
       contextPercent: usage?.percent ?? null,
+      contextReserve: this.contextReserve(),
     };
     this._snapshot = { key, value };
     return value;
   }
 
-  /** Where the session stands, and what it stands with: the six figures a
-   *  snapshot would go stale on, read once so the comparison has one answer. */
   private snapshotKey(): SnapshotKey {
     const manager = this.session.sessionManager;
     const model = this.model;
@@ -295,7 +303,10 @@ export class AgentBridge {
   }
 
   get availableModels(): AgentAvailableModel[] {
-    return [...this.session.modelRuntime.getAllModels()];
+    return inScope<AgentAvailableModel>(
+      this.session.scopedModels,
+      this.session.modelRuntime.getAllModels(),
+    );
   }
 
   get thinkingLevels(): ThinkingLevel[] {
@@ -319,11 +330,60 @@ export class AgentBridge {
     images?: PromptOptions["images"],
     streamingBehavior?: PromptOptions["streamingBehavior"],
   ): Promise<void> {
-    await this.session.prompt(text, { images, streamingBehavior });
+    // mu has no slash commands: the words the composer holds are the words the
+    // agent is sent, so a line starting with a slash stays a line of text.
+    await this.session.prompt(text, {
+      images,
+      streamingBehavior,
+      expandPromptTemplates: false,
+    });
   }
 
   interrupt(): Promise<void> {
     return this.session.abort();
+  }
+
+  // pi hands the output over in pieces as the command writes it, already freed of
+  // the terminal sequences and control characters a log cannot draw.
+  runBash(
+    command: string,
+    onChunk?: (chunk: string) => void,
+  ): Promise<BashRun> {
+    return this.session.executeBash(command, onChunk).then((result) => ({
+      command,
+      output: result.output,
+      exitCode: result.exitCode,
+      ...(result.cancelled ? { stopped: true } : {}),
+    }));
+  }
+
+  /** Stops the command lines this window is running, however many stand. */
+  stopBash(): void {
+    this.session.abortBash();
+  }
+
+  clearQueue(): { steering: string[]; followUp: string[] } {
+    return this.session.clearQueue();
+  }
+
+  stoppedRun(): StoppedRun {
+    return stoppedRunOf(this.state.messages, this.session.pendingMessageCount);
+  }
+
+  continueRun(): Promise<void> {
+    return this.session.agent.continue();
+  }
+
+  nudgeRun(): Promise<void> {
+    return this.session.sendCustomMessage(
+      {
+        customType: RESUME_DOOR,
+        content: RESUME_PRESS,
+        display: false,
+        details: { askedBy: "empty-composer" },
+      },
+      { triggerTurn: true },
+    );
   }
 
   navigateTree(
@@ -355,6 +415,10 @@ export class AgentBridge {
 
   compact(customInstructions?: string): Promise<unknown> {
     return this.session.compact(customInstructions);
+  }
+
+  setActiveTools(names: readonly string[]): void {
+    this.session.setActiveToolsByName([...names]);
   }
 
   async newSession(): Promise<string | undefined> {
@@ -461,4 +525,50 @@ export class AgentBridge {
       if (fd !== undefined) closeSync(fd);
     }
   }
+
+  static readSessionState(sessionPath: string): SessionState {
+    let fd: number | undefined;
+    try {
+      const { size } = statSync(sessionPath);
+      if (size === 0) return "unknown";
+      fd = openSync(sessionPath, "r");
+      const chunk = 65536;
+      let offset = size;
+      let tail = "";
+      while (offset > 0) {
+        const len = Math.min(chunk, offset);
+        offset -= len;
+        const buffer = Buffer.alloc(len);
+        const read = readSync(fd, buffer, 0, len, offset);
+        tail = buffer.subarray(0, read).toString("utf8") + tail;
+        const lines = tail.split("\n");
+
+        const firstComplete = offset === 0;
+        for (let i = lines.length - 1; i >= (firstComplete ? 0 : 1); i--) {
+          const line = lines[i];
+          if (line === "") continue;
+          const state = sessionStateOfLine(line);
+          if (state !== null) return state;
+        }
+      }
+      return "unknown";
+    } catch {
+      return "unknown";
+    } finally {
+      if (fd !== undefined) closeSync(fd);
+    }
+  }
 }
+
+const sessionStateOfLine = (line: string): SessionState | null => {
+  try {
+    const entry = JSON.parse(line) as {
+      type?: unknown;
+      message?: { role?: unknown };
+    };
+    if (entry.type !== "message" || entry.message === undefined) return null;
+    return entry.message.role === "assistant" ? "finished" : "pending";
+  } catch {
+    return null;
+  }
+};
