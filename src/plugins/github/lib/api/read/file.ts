@@ -1,12 +1,3 @@
-/**
- * Reading one file's text.
- *
- * Two endpoints, and the second only because the first gives up: the contents
- * endpoint carries the text as base64 up to about a megabyte and answers with a
- * size and no content above that, so a big file is read again off the raw host,
- * which holds it as itself. Bytes that are not text are refused, not painted.
- */
-
 import { MAX_FILE_CHARS } from "../../../constants";
 import { answered, bodyOf, fieldList, refused } from "../../call";
 import type { GithubCall, GithubField } from "../../../types";
@@ -33,14 +24,6 @@ import {
 import type { GithubReadInput } from "./gate";
 import type { GithubFound } from "../../call";
 
-/**
- * Where a file is and how big it came out, as the answer says it.
- *
- * There is no `file` field: a path already ends in the name, and a table that
- * printed `file CHANGELOG.md` above `path CHANGELOG.md` spent two rows saying one
- * thing. The name is still read off the record where an error has to name the
- * file it refused to show.
- */
 function fileFields(
   record: Record<string, unknown>,
   wanted: string,
@@ -54,7 +37,6 @@ function fileFields(
   ]);
 }
 
-/** A file's text, and what reading it cost — the raw host only when the contents endpoint had no text to give. */
 async function fileTextOf(
   record: Record<string, unknown>,
   reply: GithubReply,

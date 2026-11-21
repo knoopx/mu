@@ -1,11 +1,3 @@
-/**
- * `github-tree` — one folder of a repository, as its children list them.
- *
- * An empty `path` is the repository root. The listing is the shape of a project
- * before any of its files are read, so it is the cheapest read that answers
- * "where does this project keep the thing".
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -22,6 +14,7 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubTreeParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
+import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -40,13 +33,14 @@ async function executeGithubTree(
 
 export const githubTreeTool: PluginTool<typeof Parameters, GithubCall> = {
   name: GITHUB_TREE_TOOL,
+  toolsets: [GITHUB_TOOLSET],
   icon: "folderOpen",
   label: GITHUB_TOOL_LABELS[GITHUB_TREE_TOOL],
   description:
     "Lists one folder of a GitHub repository — name, type (dir, file, symlink, submodule), " +
     "size and full path of each entry, ranked. An empty `path` lists the repository root. " +
     "This is how the shape of a remote project is read before any of its files are. " +
-    "Read-only.",
+    "It does not change anything.",
   promptSnippet: "List a folder of a GitHub repository at a ref",
   promptGuidelines: [
     ...GITHUB_GUIDELINES,

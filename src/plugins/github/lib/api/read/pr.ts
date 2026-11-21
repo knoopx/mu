@@ -1,12 +1,3 @@
-/**
- * Reading one pull request.
- *
- * The record says what was proposed, between which two branches, and whether it
- * landed. The changed files are a second endpoint a caller has to ask for, so
- * the listing is folded into an answer already built and its cost added to the
- * first call's.
- */
-
 import { MAX_PR_FILES } from "../../../constants";
 import { answered, fieldList } from "../../call";
 import type { GithubCall } from "../../../types";

@@ -1,12 +1,3 @@
-/**
- * Reading one issue, and the thread under it.
- *
- * A pull request lives at the issue endpoint too, so the first thing this read
- * does is tell the caller to use `github-pr` rather than answer a pull request as
- * an issue with no comments. Comments are a second endpoint, and only the ones
- * asked for are fetched — which is the same news to a reader as a cap.
- */
-
 import { DEFAULT_COMMENT_LIMIT, MAX_COMMENT_LIMIT } from "../../../constants";
 import { answered, fieldList, refused } from "../../call";
 import type { GithubCall } from "../../../types";
@@ -23,7 +14,8 @@ import {
   textOf,
   urlOf,
 } from "../record";
-import { bounded, optionsOf, repoLabel, repoPath } from "./gate";
+import { bounded } from "../../../../core/lib/utils/limits";
+import { optionsOf, repoLabel, repoPath } from "./gate";
 import type { GithubReadInput } from "./gate";
 import { foldRows, numberedOf, recordFound, sharedFields } from "./parts";
 
@@ -82,7 +74,7 @@ export async function readIssue(input: GithubReadInput): Promise<GithubCall> {
       const total = numberOf(record["comments"]);
       found = {
         ...foldRows(found, comments, listed, wanted, total),
-        // the rest of the thread was never fetched, which is the same news to a reader
+
         omitted: Math.max(0, total - listed.length),
       };
     }

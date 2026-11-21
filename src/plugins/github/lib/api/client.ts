@@ -1,14 +1,8 @@
-/**
- * The only file that speaks to GitHub.
- *
- * It knows the host, the version mu asks for, the token in the environment, the
- * timeout a call is given, and the day-long cache that keeps a research session
- * from spending its rate limit rereading the same page. A read asks for a path
- * and gets one `GithubReply`: the parsed answer, or why there is none, in the
- * plugin's own status words rather than an HTTP code the caller has to
- * interpret twice. Nothing above this file builds a URL.
- */
-
+import {
+  forgetGhCredential,
+  ghCredentialOf,
+  signedInToGithub,
+} from "../ghCredential";
 import { readCache, writeCache } from "../../../core/lib/utils/datedCache";
 import {
   API_ROOT,
@@ -20,54 +14,35 @@ import {
 } from "../../constants";
 import type { GithubRate } from "../../types";
 
-/** What a request can end as. A reply that is not `ok` carries the reason. */
 type ReplyStatus = "ok" | "failed" | "unsupported";
 
 export interface GithubReply {
   status: ReplyStatus;
 
-  /** the HTTP code, 0 when no answer came back at all */
   code: number;
 
-  /** the parsed JSON body — empty for a raw read and for every failure */
   json: unknown;
 
-  /** the body as text: a raw file's content, and nothing else */
   text: string;
 
   error: string;
   rate: GithubRate;
 
-  /** the answer came out of mu's own cache rather than off the network */
   cached: boolean;
   ms: number;
 }
 
 export interface RequestOptions {
-  /** abort the request when the tool call is cancelled */
   signal?: AbortSignal;
-  /** skip the cache and read live: the `refresh` a call asked for */
+
   refresh?: boolean;
 }
 
 const NO_RATE: GithubRate = { limit: 0, remaining: 0 };
 
-/** The token mu reads a call with, in the order GitHub's own tools look. */
-function githubToken(): string {
-  for (const key of ["GITHUB_TOKEN", "GH_TOKEN"]) {
-    const value = process.env[key];
-    if (typeof value === "string" && value.trim() !== "") return value.trim();
-  }
-  return "";
-}
-
-export const hasToken = (): boolean => githubToken() !== "";
-
-/** What to tell the model when a read needs an account and has none. */
 export const TOKEN_HINT =
-  "this read needs a signed-in account — set GITHUB_TOKEN (or GH_TOKEN) for mu's process";
+  "this read needs a signed-in account, and mu signs in as the `gh` CLI does — run `gh auth login` (mu never reads a token from the environment)";
 
-/** A path segment may hold spaces and hashes; the rest of the URL stays as written. */
 export const encodePath = (path: string): string =>
   path
     .split("/")
@@ -75,13 +50,11 @@ export const encodePath = (path: string): string =>
     .map((part) => encodeURIComponent(part))
     .join("/");
 
-/** The query string of a search, built once so a cache key is the same twice. */
 export const queryOf = (params: Record<string, string | number>): string =>
   new URLSearchParams(
     Object.entries(params).map(([key, value]) => [key, String(value)]),
   ).toString();
 
-/** The quota the API reported, which is what turns a 403 into a legible line. */
 function rateOf(headers: Headers): GithubRate {
   const number = (name: string): number => {
     const value = headers.get(name);
@@ -94,7 +67,6 @@ function rateOf(headers: Headers): GithubRate {
   };
 }
 
-/** The part of a URL worth naming in an error, without the host in front of it. */
 const scopeOf = (url: string): string =>
   url.startsWith(API_ROOT)
     ? url.slice(API_ROOT.length + 1)
@@ -108,19 +80,18 @@ const messageOf = (json: unknown): string => {
   return typeof message === "string" ? message : "";
 };
 
-/** A spent rate limit, told apart by whose limit it was. */
-function rateNote(rate: GithubRate): string {
-  return hasToken()
-    ? `GitHub's rate limit for this account is spent (0 of ${String(rate.limit)} reads left, mu's cache is the only fast read for a day)`
+function rateNote(rate: GithubRate, authenticated: boolean): string {
+  return authenticated
+    ? `GitHub's rate limit for the gh account is spent (0 of ${String(rate.limit)} reads left, mu's cache is the only fast read for a day)`
     : `GitHub's rate limit for unauthenticated reads is spent — ${TOKEN_HINT}`;
 }
 
-/** What a refusal means, in the words a reader can act on. */
 function failureNote(
   code: number,
   json: unknown,
   rate: GithubRate,
   url: string,
+  authenticated: boolean,
 ): string {
   const message = messageOf(json);
   const scope = scopeOf(url);
@@ -128,12 +99,11 @@ function failureNote(
   if (code === 404)
     return `not found: ${scope} — no such repository, ref, path, number or tag`;
   if (code === 401)
-    return `GitHub refused the token in the environment: ${message === "" ? "it is not accepted" : message}`;
-  // A 403 is either the rate limit spent or a call GitHub will not run at all,
-  // and only the counters say which.
+    return `GitHub refused the credential the gh CLI gave: ${message === "" ? "it is not accepted" : message} — check \`gh auth status\``;
+
   if (code === 403)
     return rate.remaining <= 0
-      ? rateNote(rate)
+      ? rateNote(rate, authenticated)
       : `GitHub refused the call: ${message}`;
   if (code === 422) return `GitHub could not use the request: ${message}`;
   if (code === 451)
@@ -145,7 +115,6 @@ function failureNote(
     : `GitHub answered ${String(code)} for ${scope}: ${message}`;
 }
 
-/** What one GitHub read keeps: the code, the body, and the quota that came with it. */
 interface CachedRead {
   code: number;
   text: string;
@@ -160,7 +129,6 @@ async function cachedEntry(url: string): Promise<CachedRead | null> {
   return hit.value;
 }
 
-/** The abort signal of one request: the caller's cancellation, and a timeout. */
 function requestSignal(signal?: AbortSignal): {
   signal: AbortSignal;
   done: () => void;
@@ -211,14 +179,11 @@ const refused = (
   ms,
 });
 
-/** A call that never got an answer to read: cancelled, or no route to GitHub. */
 function unreachable(error: string, ms: number): GithubReply {
   return { ...ok(0, null, "", { ms }), status: "unsupported", error };
 }
 
-/** The headers of one read: JSON or raw text, mu's name, and the token if there is one. */
-function headersOf(raw: boolean): Record<string, string> {
-  const token = githubToken();
+function headersOf(raw: boolean, token: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: raw ? "application/vnd.github.raw" : "application/vnd.github+json",
     "User-Agent": CLIENT_NAME,
@@ -228,7 +193,6 @@ function headersOf(raw: boolean): Record<string, string> {
   return headers;
 }
 
-/** A cached answer, still inside its day, or null to ask GitHub. */
 async function hitOf(url: string, raw: boolean): Promise<GithubReply | null> {
   const hit = await cachedEntry(url);
   if (hit === null) return null;
@@ -238,23 +202,25 @@ async function hitOf(url: string, raw: boolean): Promise<GithubReply | null> {
   });
 }
 
-/** One response, read: the body parsed, the quota kept, the answer stored for a day. */
 async function settledOf(
   response: Response,
   raw: boolean,
   url: string,
   ms: number,
+  authenticated: boolean,
 ): Promise<GithubReply> {
   const rate = rateOf(response.headers);
   const text = await response.text();
 
-  if (!response.ok)
+  if (!response.ok) {
+    if (response.status === 401) forgetGhCredential();
     return refused(
       response.status,
-      failureNote(response.status, parseJson(text), rate, url),
+      failureNote(response.status, parseJson(text), rate, url, authenticated),
       rate,
       ms,
     );
+  }
 
   const json = raw ? null : parseJson(text);
   if (!raw && json === null)
@@ -273,10 +239,6 @@ async function settledOf(
   return ok(response.status, json, raw ? text : "", { rate, ms });
 }
 
-/**
- * One GET, cached for a day. `raw` reads the file host and answers with text;
- * every other read asks the API for JSON.
- */
 async function get(
   url: string,
   raw: boolean,
@@ -291,16 +253,23 @@ async function get(
     if (hit !== null) return hit;
   }
 
+  const token = await ghCredentialOf();
   const { signal, done } = requestSignal(options.signal);
   const started = Date.now();
 
   try {
     const response = await fetch(url, {
-      headers: headersOf(raw),
+      headers: headersOf(raw, token),
       signal,
       redirect: "follow",
     });
-    return await settledOf(response, raw, url, Date.now() - started);
+    return await settledOf(
+      response,
+      raw,
+      url,
+      Date.now() - started,
+      token !== "",
+    );
   } catch (error: unknown) {
     if (cancelled())
       return unreachable("the call was cancelled", Date.now() - started);
@@ -322,14 +291,12 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** A REST read: `repos/cli/cli`, `search/issues?q=…`, and the reply it answers with. */
 export const apiGet = (
   path: string,
   options: RequestOptions = {},
 ): Promise<GithubReply> =>
   get(`${API_ROOT}/${path.replace(/^\//, "")}`, false, options);
 
-/** A raw file read: `owner/repo/ref/path`, answered as text rather than base64. */
 export const rawGet = (
   path: string,
   options: RequestOptions = {},

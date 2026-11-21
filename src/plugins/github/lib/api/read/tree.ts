@@ -1,12 +1,3 @@
-/**
- * Listing one folder.
- *
- * The contents endpoint answers for a folder, and for a file path too — which is
- * the one confusion this read has to refuse rather than guess at. The entries
- * come back as GitHub names them: a name, a type, and a size only where a type
- * says a size means anything.
- */
-
 import { MAX_TREE_ROWS } from "../../../constants";
 import {
   answered,
@@ -29,7 +20,6 @@ import {
 } from "./gate";
 import type { GithubReadInput } from "./gate";
 
-/** The contents endpoint, which answers for a folder and, given a file path, a file. */
 async function contentsOf(
   input: GithubReadInput,
 ): Promise<{ reply: GithubReply; blank: GithubBlank }> {

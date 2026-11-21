@@ -1,11 +1,3 @@
-/**
- * `github-pr` — one pull request: what it changes, who opened it, and whether it landed.
- *
- * The state is resolved here rather than passed through: a closed PR with a
- * merge date is `merged`, and one with `draft` set is `draft`, which is what a
- * reader is asking about. `files` brings the changed files along with it.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -22,6 +14,7 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubPullParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
+import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -42,12 +35,13 @@ async function executeGithubPr(
 
 export const githubPrTool: PluginTool<typeof Parameters, GithubCall> = {
   name: GITHUB_PR_TOOL,
+  toolsets: [GITHUB_TOOLSET],
   icon: "pullRequest",
   label: GITHUB_TOOL_LABELS[GITHUB_PR_TOOL],
   description:
     "Reads one GitHub pull request: title, state (open, draft, closed, merged), author, " +
     "head and base branches, commit and line counts, and its description. `files` adds the " +
-    "changed files with their status and additions and deletions. Read-only — it never " +
+    "changed files with their status and additions and deletions. It never " +
     "merges, comments, closes or pushes anything.",
   promptSnippet:
     "Read a GitHub pull request's state, description and changed files",

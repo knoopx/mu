@@ -1,12 +1,3 @@
-/**
- * A profile: a person or an organisation, with no repository around it.
- *
- * A profile is a face and a handful of counts, so it is drawn as one: the avatar
- * GitHub would show, the display name, and the figures of what the account
- * publishes and who reads it. Its bio is prose the account wrote about itself, so
- * it stands in the prose panel like any other body rather than in a label.
- */
-
 import { humanCount } from "../format";
 import { fact, factsShown, fieldNamed, recordColumns } from "./contract";
 import type { GithubKindWords } from "./contract";
@@ -19,10 +10,9 @@ export const userWords: GithubKindWords = {
   emptyNote: () => "no profile",
   columns: recordColumns,
   title: (call) => fieldNamed(call, "name") || fieldNamed(call, "login"),
-  // A profile is named by the name the person chose; the handle is the line under it.
+
   facts: (call) =>
     factsShown([
-      // A person is the ordinary case, so it is not said; an organisation is news.
       fact(
         "account",
         fieldNamed(call, "type").toLowerCase() === "user"

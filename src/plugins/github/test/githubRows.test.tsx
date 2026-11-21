@@ -1,17 +1,7 @@
-/**
- * The nine GitHub tools, and the nine shapes they answer with.
- *
- * A record is a record's UI — its figures on the header, its prose in the card.
- * A folder is a tree. A file is its text, bare, with its length said once on the
- * header. A pull request is a change: state word, branches, files, the histogram
- * of what each moved. A failure is one line of reason and nothing else.
- *
- * Every claim here is about what the row prints and how many times it prints it.
- */
-
 import { afterEach, describe, expect, test } from "bun:test";
-import { releaseAll } from "../harness";
-import { logScene } from "../stage/log";
+import { ROW_HEIGHT } from "../../core/lib/ui/tokens";
+import { releaseAll, type Ink } from "../../../../test/harness";
+import { logScene } from "../../../../test/stage/log";
 import {
   GITHUB_COMMIT_ITEM,
   GITHUB_FILE_ITEM,
@@ -21,11 +11,18 @@ import {
   GITHUB_REPO_ITEM,
   GITHUB_SEARCH_ITEM,
   GITHUB_TREE_ITEM,
+  GITHUB_TREE_TRUNCATED_ITEM,
   GITHUB_USER_ITEM,
   GITHUB_FAILED_ITEM,
-} from "../fixtures/github";
+} from "../../../../test/fixtures/github";
 
 afterEach(releaseAll);
+
+const oneEnd = (rows: Ink[]): void => {
+  expect(rows.length).toBeGreaterThan(1);
+  const ends = new Set(rows.map((row) => Math.round(row.x + row.width)));
+  expect(ends.size).toBe(1);
+};
 
 describe("a repository, read", () => {
   test("its figures ride the header and its description is the card", async () => {
@@ -35,7 +32,7 @@ describe("a repository, read", () => {
     expect(screen.says("812")).toBe(true);
     expect(screen.says("6 Nov")).toBe(true);
     expect(screen.says("The Adwaita widget set, drawn on the GPU.")).toBe(true);
-    // The card never restates what the header already named.
+
     expect(screen.mentions("github-repo")).toBe(1);
   });
 
@@ -46,16 +43,65 @@ describe("a repository, read", () => {
     );
     expect(screen.says("theme")).toBe(true);
     expect(screen.says("measure.ts")).toBe(true);
-    // A folder row prints no path line of its own under the header.
+
     expect(screen.mentions("src/lib in gpuix/adwaita-gpuix")).toBe(1);
+  });
+
+  test("each entry says its size, and the sizes read down one column", async () => {
+    const screen = await logScene({ items: [GITHUB_TREE_ITEM] });
+
+    const sizes = ["4 KB", "11 KB", "6 KB", "3 KB", "2 KB"].map((size) =>
+      screen.ink(size),
+    );
+    oneEnd(sizes);
+
+    expect(screen.ink("src/lib in gpuix/adwaita-gpuix").text).toContain(
+      "7 entries",
+    );
+  });
+
+  test("a listing the cap cut short says how much it left out", async () => {
+    const screen = await logScene({ items: [GITHUB_TREE_TRUNCATED_ITEM] });
+    expect(screen.ink("src in gpuix/adwaita-gpuix").text).toContain(
+      "7 of 412 entries",
+    );
+  });
+
+  test("an entry is one line of the log's own list, not a tree widget's row", async () => {
+    const screen = await logScene({
+      items: [GITHUB_TREE_ITEM, GITHUB_SEARCH_ITEM],
+    });
+
+    expect(screen.ink("measure.ts").x).toBe(screen.ink("gpuix/gpuix").x);
+
+    expect(screen.ink("measure.ts").height).toBeLessThanOrEqual(
+      screen.ink("github-tree").height,
+    );
+
+    expect(screen.mentions("theme")).toBe(1);
+  });
+
+  test("a folder's lines stand at the dense rhythm, not a pointer's row", async () => {
+    const screen = await logScene({ items: [GITHUB_TREE_ITEM] });
+
+    const lines = ["theme", "tokens", "measure.ts", "rows.ts"].map((name) =>
+      screen.ink(name),
+    );
+    const steps = lines
+      .slice(1)
+      .map((line, index) => line.y - (lines[index]?.y ?? line.y));
+
+    expect(new Set(steps).size).toBe(1);
+    const step = steps[0] ?? 0;
+    expect(step).toBeGreaterThan(0);
+    expect(step).toBeLessThan(ROW_HEIGHT);
+
+    for (const line of lines) expect(step).toBeGreaterThan(line.height);
   });
 
   test("no entry is drawn inside another — the listing is the one level it read", async () => {
     const screen = await logScene({ items: [GITHUB_TREE_ITEM] });
-    // GitHub names the entries in one alphabetical run and brings no folder with
-    // its contents, so an open mark over a folder is read as nesting that the
-    // answer never said. The draw says it plainly instead: folders grouped above
-    // the files, every row standing at the same left edge.
+
     const painted = screen.painted();
     const at = (name: string) => painted.indexOf(name);
     expect(at("theme")).toBeGreaterThanOrEqual(0);
@@ -74,8 +120,7 @@ describe("a repository, read", () => {
     const header = screen.ink("src/lib/tokens/rows.ts in gpuix/adwaita-gpuix");
     expect(header.text).toContain("12 of 48 lines");
     expect(header.text).toContain("5 KB");
-    // The text itself is painted by the native code element: one header, one
-    // body, no card that repeats the path.
+
     expect(
       screen.mentions("src/lib/tokens/rows.ts in gpuix/adwaita-gpuix"),
     ).toBe(1);
@@ -91,7 +136,7 @@ describe("a repository, read", () => {
     expect(screen.mentions("src/lib/rowHeight.ts in gpuix/adwaita-gpuix")).toBe(
       1,
     );
-    // Nothing is drawn where the text would have been.
+
     expect(screen.codeMentions("export const")).toBe(0);
   });
 });
@@ -103,7 +148,7 @@ describe("a change, read", () => {
     expect(header.text).toContain("Let a widget budget its own row slots");
     expect(header.text).toContain("merged");
     expect(screen.says("row-slots → main")).toBe(true);
-    // Each file is one row, and the pair of figures it moved stands beside it.
+
     expect(screen.says("src/components/List.tsx")).toBe(true);
     expect(screen.says("+38")).toBe(true);
     expect(screen.says("-21")).toBe(true);
@@ -136,7 +181,7 @@ describe("the parts of a project that are not records", () => {
     expect(
       screen.says("GPU-rendered desktop applications, written in Rust"),
     ).toBe(true);
-    // A star count says what it counts, once per hit.
+
     expect(screen.countOf("stars")).toBe(3);
     expect(screen.says("1,204")).toBe(true);
   });

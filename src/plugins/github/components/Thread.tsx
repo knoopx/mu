@@ -1,16 +1,3 @@
-/**
- * A thread, drawn as a thread.
- *
- * An issue's comments are people talking in order, so they wear the kit's own
- * message parts: the avatar of whoever wrote it, their login, when they wrote it,
- * and what they said. A list of strings with an author column would say the same
- * facts and look like a spreadsheet.
- *
- * What each row carries is what the call fetched: the login, the first line of the
- * comment, and when it landed. The whole text of every reply is the model's to
- * read, not the log's to print.
- */
-
 import type { JSX } from "react";
 import { Avatar, Row, T, useAdwaita } from "adwaita-gpuix";
 import {

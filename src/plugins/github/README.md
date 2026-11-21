@@ -1,48 +1,29 @@
-# github — nine reads, no CLI
+# github — reads a repository, its files, pull requests, issues and commits
 
-`github-repo`, `github-file`, `github-tree`, `github-pr`, `github-issue`,
-`github-release`, `github-commit`, `github-search`, `github-user`. All read-only:
-nothing in mu comments, merges, closes or pushes.
+The plugin reads GitHub repositories that are not the folder the window is open in.
+`github-repo` gives a repository's description, stars, forks, language, licence,
+visibility, open issues, size, last push, and default branch. `github-tree` lists a
+folder. `github-file` reads one file's text at a branch, tag, or commit. `github-pr`
+reads a pull request, its state, and its changed files. `github-issue` reads an issue and
+its comments. `github-release` reads one release's notes, or lists the recent releases.
+`github-commit` reads a commit and the files it moved. `github-search` searches
+repositories, code, issues, commits, and users. `github-user` reads a profile. Nothing
+writes: the plugin adds no comment, merges nothing, closes nothing, and pushes nothing.
 
-## What you get
+Code and commit search need a signed-in GitHub account. The plugin uses the account the
+`gh` command already holds, so a machine signed in with `gh auth login` needs no setup
+here. When there is no account, those two searches report that they are unavailable.
 
-- A repository's facts (description, stars, licence, default branch), a folder
-  listing, one file's text, a pull request with its changed files, an issue with its
-  comments, one release or the recent ones, a commit with the files it moved, a
-  search across repositories/issues/users, and a profile.
-- A 24-hour cache under `$XDG_CACHE_HOME/mu/github`, so a research session does not
-  spend its rate limit rereading the same page; `refresh: true` skips the cache and
-  asks GitHub live.
-- Signed reads when the environment holds `GITHUB_TOKEN`/`GH_TOKEN`; without one,
-  code and commit search answer `unsupported` **before** the request is made, rather
-  than as a 401 nobody can act on.
-- One card per kind in the log — a record band, a file's text painted bare on the
-  plate, a file tree, a changeset, a reply thread, a release track, a hit list, an
-  avatar — because none of the nine shapes is shaped like another. Nothing sits in a
-  box inside the band: the band is the only surface a row has.
+An answer can be up to a day old, which keeps a research session inside GitHub's rate
+limit. Pass `refresh` when you need the current state. A 404 means the owner, repository,
+ref, path, or number is wrong, so check the scope before calling again.
 
-## How it works
+Start with `github-repo`, because its default branch, star count, and licence decide
+whether the rest of the reads are worth making. Walk a project from its root with
+`github-tree`, then read the file you picked with `github-file`. Read a pull request
+before trusting a claim about an upstream change, because its state line says whether it
+landed and `files` says what it touched. Read a search hit before quoting a project,
+because a hit is a pointer.
 
-`lib/api/client.ts` is the only file in mu that names a host, and the only one that
-owns the timeout, the cache and the wording of an HTTP refusal. `lib/api/record.ts`
-is the only reader of GitHub's JSON and never trusts it. `lib/api/read/<kind>.ts` is
-what a kind *is* — endpoints, caps, and the guard that answers before a request when
-the scope cannot name the thing; `lib/kinds/<kind>.ts` is what a kind *says* — the
-word for one of its rows, what an empty read means, the columns its rows answer in
-for the model, and the figures it trails in the log. `lib/kinds/vocabulary.ts` is the
-only table that knows all nine, so nothing downstream branches on kind by hand and
-adding a kind is two files and one row in that map.
-
-A fact is stated once: the header's scope line owns the repository, path, number,
-sha and query — and a file's length and the line its body stops at, which a file's
-card has nowhere else to say — so no figure repeats them; the changeset rows own the
-file list, so no figure counts it; a description is GitHub's prose, so it is the
-call's body and not a field the answer prints twice. `lib/format.ts` measures that
-cut and the header's count from the same two functions, so a header can never claim
-a file stopped somewhere its text did not.
-
-## Bounds
-
-The nine names are what a user's guardrail rule points an agent at, so they are never
-renamed or aliased. Every list is capped in `constants.ts` and the answer counts what
-fell off.
+Every list is capped, and the answer counts what was left out. The tool names are used by
+guardrail rules, so they do not change.

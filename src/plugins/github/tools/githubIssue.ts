@@ -1,11 +1,3 @@
-/**
- * `github-issue` — one issue and the thread it carries.
- *
- * GitHub answers issues and pull requests from one endpoint; the tool does not
- * pass that confusion on — a number that turns out to be a pull request is
- * answered as one and sent to `github-pr`.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -27,6 +19,7 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubIssueParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
+import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -45,12 +38,13 @@ async function executeGithubIssue(
 
 export const githubIssueTool: PluginTool<typeof Parameters, GithubCall> = {
   name: GITHUB_ISSUE_TOOL,
+  toolsets: [GITHUB_TOOLSET],
   icon: "circleOutline",
   label: GITHUB_TOOL_LABELS[GITHUB_ISSUE_TOOL],
   description:
     "Reads one GitHub issue: title, state (with why it was closed), author, labels, dates, " +
     "its description, and its comments as ranked rows of author, text and date. A number " +
-    "that is really a pull request is answered as one, pointed at github-pr. Read-only — it " +
+    "that is really a pull request is answered as one, pointed at github-pr. It " +
     "never comments or closes anything.",
   promptSnippet: "Read a GitHub issue with its comments",
   promptGuidelines: [

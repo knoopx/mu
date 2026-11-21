@@ -1,85 +1,57 @@
 import type { GithubCall, GithubRow } from "../../types";
 
-/** How a call's body reads in the log: a file's text as code, prose as markdown, or nothing at all. */
 export type GithubBodyKind = "code" | "prose" | "none";
 
-/** Where a record stands, and the tone it is read in. */
 export interface GithubState {
   word: string;
   tone: "good" | "bad" | "warn" | "plain";
 }
 
-/** One count of a record: the figure, and the word for it underneath it. */
 export interface GithubFact {
   label: string;
   value: string;
-  /** the value is a number, so it stands in mono and holds one format */
+
   figure?: boolean;
-  /** the number is news, so it wears the colour that says so */
+
   tone?: "good" | "bad" | "warn";
 }
 
 export interface GithubKindWords {
-  /** what one row of this kind's list is called, in the model's count line */
   unit: string;
 
-  /** the word for the thing a call names in the model's scope table — `pr`, `tag`, `login`; "" when it names nothing of its own */
   target: string;
 
-  /** what the tool says while the read is still going */
   running: string;
 
-  /** what an empty answer means in a header, in the few words a tool name can carry beside it */
   emptyShort: string;
 
-  /** what an empty read of this kind means, in the words that say what was looked at */
   emptyNote(call: GithubCall): string;
 
-  /** the columns one row answers in, in the model's table — read off the call, never guessed from the row's shape */
   columns(call: GithubCall, row: GithubRow): Record<string, string>;
 
-  /** the record's own words, on the line above everything it drew: a title, a subject, a bio, a description */
   title(call: GithubCall): string;
 
-  /** the counts this kind is worth, formatted, in the order they are read */
   facts(call: GithubCall): GithubFact[];
 
-  /**
-   * The counts that ride the tool header's tail, each already in the words a reader
-   * says — `40 of 104 lines`, `7 KB`. A kind whose card prints its figures under its
-   * name answers nothing here; a kind whose body has no figures of its own says them
-   * where the header has the horizontal room for them, so the count is said once.
-   */
   headerFacts(call: GithubCall): string[];
 
-  /** where the record stands, said once on the far side of its title; null when it has no standing */
   state(call: GithubCall): GithubState | null;
 
-  /** how this kind's body reads */
   body: GithubBodyKind;
 }
 
-/** One field of the record, read by the label the read named it with. */
 export const fieldNamed = (call: GithubCall, label: string): string =>
   call.fields.find((field) => field.label === label)?.value ?? "";
 
-/** One count of a record, with the word that says what it counts. */
 export const fact = (
   label: string,
   value: string,
   opts: { figure?: boolean; tone?: "good" | "bad" | "warn" } = {},
 ): GithubFact => ({ label, value, ...opts });
 
-/** Counts read in order, with the ones the record does not have dropped. */
 export const factsShown = (facts: readonly GithubFact[]): GithubFact[] =>
   facts.filter((item) => item.value !== "");
 
-/**
- * The tone a state word is read in. An open request and a closed one are not the
- * same colour, and the colour is the only thing doing that work — the word is
- * already the word.
- */
-/** The state a record carries under this label, in the tone that word is read in. */
 export const stateOf = (
   call: GithubCall,
   label: string = "state",
@@ -106,13 +78,6 @@ const stateTone = (state: string): "good" | "bad" | "warn" | "plain" => {
   return "plain";
 };
 
-/**
- * A row's cells, keyed by the column names this kind uses.
- *
- * A column with nothing in it is dropped rather than printed empty: a table of
- * forty rows with a blank `was` column is one column of nothing, and the row's
- * own record still says the file was not renamed.
- */
 export function cells(
   row: GithubRow,
   entries: readonly (readonly [string, string])[],
@@ -123,13 +88,6 @@ export function cells(
   return out;
 }
 
-/**
- * The columns of a list whose rows the kind has no word of its own for: what a
- * row is called, what stands under it, where it stands, and its figure.
- *
- * A record read on its own — a repository, a file, a profile — lists only what
- * the log already draws as its figures, so its table takes the plain shape.
- */
 export const recordColumns = (
   _call: GithubCall,
   row: GithubRow,
@@ -141,13 +99,6 @@ export const recordColumns = (
     ["figure", row.figure],
   ]);
 
-/**
- * The columns of a changeset: the file, what happened to it, how much moved, and
- * what it was called before.
- *
- * A commit and a pull request move the same rows, and the one number that tells
- * a reader which of the two they are looking at is the file's own count.
- */
 export const changesetColumns = (
   _call: GithubCall,
   row: GithubRow,

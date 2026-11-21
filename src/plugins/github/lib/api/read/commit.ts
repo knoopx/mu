@@ -1,12 +1,3 @@
-/**
- * Reading one commit.
- *
- * The record is the message and its author; the files it moved ride along on the
- * same endpoint, so unlike a pull request there is nothing to ask a second time.
- * A multi-line message carries its body as prose; a one-line subject is already
- * the whole of it and gets no body of its own.
- */
-
 import { MAX_BODY_CHARS, MAX_COMMIT_FILES } from "../../../constants";
 import { answered, bodyOf, fieldList, rankedRows, refused } from "../../call";
 import type { GithubCall } from "../../../types";
@@ -33,9 +24,7 @@ export async function readCommit(input: GithubReadInput): Promise<GithubCall> {
   const sha = (input.sha ?? "").trim();
   if (sha === "")
     return refused(guard.blank, "missing required parameter: sha");
-  // The sha is the thing this call names, so it belongs in the scope: the model's
-  // table reads it as `commit`, and the log's header and card name the commit they
-  // read rather than printing a bare `in owner/repo`.
+
   const blank = { ...guard.blank, target: sha };
 
   const reply = await apiGet(

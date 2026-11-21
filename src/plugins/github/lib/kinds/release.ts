@@ -1,19 +1,7 @@
-/**
- * Releases: the recent ones, or the one a tag names.
- *
- * A list of releases is a track of dates down the page — what a project shipped
- * and when — and one release is its notes, which is prose a person wrote. The two
- * share this file because the reader meets them the same way; the difference is
- * that a single release has figures of its own (what went out, who published it,
- * how many files hang off it) and a list has none, because its rows are the
- * answer.
- */
-
 import { humanDated, humanPerson } from "../format";
 import { cells, fact, factsShown, fieldNamed, stateOf } from "./contract";
 import type { GithubKindWords } from "./contract";
 
-/** One release read by its tag; a list of them read from the repository. */
 const isSingle = (kind: string): boolean => kind === "release";
 
 export const releaseWords: GithubKindWords = {
@@ -41,8 +29,7 @@ export const releaseWords: GithubKindWords = {
           fact("assets", fieldNamed(call, "assets"), { figure: true }),
         ])
       : [],
-  // A release that is simply released is not standing anywhere noteworthy; a
-  // prerelease or a draft is, and that is said once, on the title's own line.
+
   headerFacts: () => [],
   state: (call) => {
     if (!isSingle(call.kind)) return null;

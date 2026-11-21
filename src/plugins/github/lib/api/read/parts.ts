@@ -1,14 +1,3 @@
-/**
- * The parts a record answer is built from.
- *
- * A pull request, an issue, a release and a commit all answer as one record with
- * prose beside it, and several of them read a second endpoint for their list of
- * rows. These are the pieces those four share: the numbered guard a thread is
- * read through, the fields a thread says about itself, the record half of an
- * answer, and a second endpoint's rows folded into an answer already under way.
- * What each kind puts in its own fields stays in its own file.
- */
-
 import { bodyOf, blankCall, rankedRows, refused } from "../../call";
 import type { GithubFound, GithubRowDraft } from "../../call";
 import { MAX_BODY_CHARS } from "../../../constants";
@@ -32,12 +21,6 @@ import {
 import { costsOf, needRepo, optionsOf, repoPath } from "./gate";
 import type { GithubReadInput } from "./gate";
 
-/**
- * A numbered read. A pull request and an issue are one number in one repository
- * and, at GitHub, one endpoint apiece with the same shape of answer, so the
- * guard, the number, the scope and any answer that is already a refusal settle
- * here; what a tool makes of the record is its own business.
- */
 export async function numberedOf(
   input: GithubReadInput,
   kind: GithubKind,
@@ -61,7 +44,6 @@ export async function numberedOf(
   return { blank, reply, number };
 }
 
-/** What a pull request and an issue both say about themselves. */
 export function sharedFields(
   record: Record<string, unknown>,
 ): (readonly [string, string])[] {
@@ -72,11 +54,6 @@ export function sharedFields(
   ];
 }
 
-/**
- * The record half of an answer: its fields, plus the prose body GitHub keeps
- * beside them (`body` on a pull request, an issue and a release alike), cut to
- * the budget a tool may spend on context.
- */
 export function recordFound(
   reply: GithubReply,
   record: Record<string, unknown>,
@@ -91,10 +68,6 @@ export function recordFound(
   };
 }
 
-/**
- * A second endpoint's list, folded into an answer already built: the rows, how
- * many the cap left out, and the cost of the extra call added to the first.
- */
 export function foldRows(
   found: GithubFound,
   reply: GithubReply,
@@ -113,7 +86,6 @@ export function foldRows(
   };
 }
 
-/** One changed file of a commit or a pull request. */
 export function fileRow(item: unknown): GithubRowDraft {
   const file = recordOf(item);
   return {

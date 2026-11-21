@@ -1,13 +1,3 @@
-/**
- * A pull request.
- *
- * One number, two branches and a verdict. What a request *is* is its title, and
- * what it *does* is the changeset below it — so the band under the title carries
- * only what the changeset cannot say: where it stands, which branch it comes from
- * and goes to, and how many commits it brings. The lines it moves are said by the
- * change histogram and the file rows, not here.
- */
-
 import { humanBranch, humanDated, humanPerson } from "../format";
 import {
   changesetColumns,

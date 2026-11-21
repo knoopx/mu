@@ -1,8 +1,3 @@
-/**
- * `github-repo` — what a repository is: what it does, how much it is used, and
- * what its default branch is called, which is what every later read inherits.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -13,6 +8,7 @@ import { ownerParam, refreshParam, repoParam } from "../lib/params";
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubRepoParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
+import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -29,6 +25,7 @@ async function executeGithubRepo(
 
 export const githubRepoTool: PluginTool<typeof Parameters, GithubCall> = {
   name: GITHUB_REPO_TOOL,
+  toolsets: [GITHUB_TOOLSET],
   icon: "book",
   label: GITHUB_TOOL_LABELS[GITHUB_REPO_TOOL],
   description:
@@ -36,7 +33,7 @@ export const githubRepoTool: PluginTool<typeof Parameters, GithubCall> = {
     "visibility, open issues, size, when it was last pushed and its default branch. " +
     "The default branch is what a later `ref` stands beside; the description and licence " +
     "are the answer when the question is what a project is and whether it can be used. " +
-    "Read-only.",
+    "It does not change anything.",
   promptSnippet:
     "Read a GitHub repository's metadata, counts and default branch",
   promptGuidelines: [

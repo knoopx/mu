@@ -1,11 +1,3 @@
-/**
- * `github-file` — one file's text at one ref.
- *
- * The contents endpoint answers with base64 up to a megabyte and gives up above
- * it, so a big file comes off the raw host instead. Bytes that are not text are
- * reported as `binary` rather than shown as noise.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -22,6 +14,7 @@ import {
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubFileParams } from "../types";
 import { FILE_OR_FOLDER, GITHUB_GUIDELINES } from "./guidelines";
+import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -40,13 +33,14 @@ async function executeGithubFile(
 
 export const githubFileTool: PluginTool<typeof Parameters, GithubCall> = {
   name: GITHUB_FILE_TOOL,
+  toolsets: [GITHUB_TOOLSET],
   icon: "description",
   label: GITHUB_TOOL_LABELS[GITHUB_FILE_TOOL],
   description:
-    "Reads one file from a GitHub repository at a ref — its text after a metadata table " +
-    "of name, path, ref, size and sha. A file too large for the contents API is read from " +
-    "the raw file host; bytes that are not text answer `binary` rather than as characters. " +
-    "The text is capped and the answer says how much fell off. Read-only.",
+    "Reads one file from a GitHub repository at a branch, tag or commit. The answer gives " +
+    "the file's size and reference, then its text. A file whose content is not text is " +
+    "reported as `binary`. The text is capped, and the answer says how much was left out. " +
+    "The tool does not change anything.",
   promptSnippet: "Read a file's text out of a GitHub repository at a ref",
   promptGuidelines: [
     ...GITHUB_GUIDELINES,

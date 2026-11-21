@@ -1,10 +1,3 @@
-/**
- * `github-commit` — one commit and the files it moved.
- *
- * The subject line carries the answer and the full message follows only when it
- * has one; the file rows carry what a change actually touched.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -15,6 +8,7 @@ import { ownerParam, refreshParam, repoParam, shaParam } from "../lib/params";
 import { runRead } from "../lib/reader";
 import type { GithubCall, GithubCommitParams } from "../types";
 import { GITHUB_GUIDELINES } from "./guidelines";
+import { GITHUB_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   owner: ownerParam(),
@@ -32,12 +26,13 @@ async function executeGithubCommit(
 
 export const githubCommitTool: PluginTool<typeof Parameters, GithubCall> = {
   name: GITHUB_COMMIT_TOOL,
+  toolsets: [GITHUB_TOOLSET],
   icon: "history",
   label: GITHUB_TOOL_LABELS[GITHUB_COMMIT_TOOL],
   description:
     "Reads one GitHub commit: its subject and full message, author and date, the line counts " +
     "it moved, and every file it touched as a ranked row of filename, status (added, modified, " +
-    "removed, renamed) and its additions and deletions. Read-only.",
+    "removed, renamed) and its additions and deletions. It does not change anything.",
   promptSnippet: "Read a GitHub commit's message and the files it changed",
   promptGuidelines: [
     ...GITHUB_GUIDELINES,

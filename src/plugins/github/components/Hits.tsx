@@ -1,18 +1,3 @@
-/**
- * Search hits, drawn as what each hit is.
- *
- * A search answers with five different things, and the mark on the left of a hit is
- * the whole difference: a repository is a repository, a code hit is a path in
- * somebody's repository, a user hit is a person, a commit hit is a sha and a
- * subject. One table with generic columns cannot say that; a row whose mark says
- * what it is can.
- *
- * Every hit is one line of text with the figures of its kind on the right edge, in
- * one column and one format, and a hairline between hits. They sit inside the call's
- * card, so they draw no box of their own — a row inside a card inside a card is how
- * a list stops looking like a list.
- */
-
 import type { JSX } from "react";
 import { Icon, T, useAdwaita, type IconName } from "adwaita-gpuix";
 import type { StyleDesc } from "@gpuix/react";
@@ -20,8 +5,11 @@ import type { StyleDesc } from "@gpuix/react";
 import {
   HAIRLINE,
   MARKER_GLYPH,
+  MARK_LABEL_GAP,
+  ROW_DETAIL,
+  ROW_LEAD,
+  emphasisWeight,
   monoTextWidth,
-  titleWeight,
 } from "../../core/lib/ui/tokens";
 import { mutedText } from "../../core/lib/ui/theme";
 import {
@@ -32,7 +20,6 @@ import {
 import { humanCount } from "../lib/format";
 import type { GithubCall, GithubRow } from "../types";
 
-/** The mark a hit of each kind wears. */
 const MARK_OF_KIND: Readonly<Record<string, IconName>> = {
   repositories: "code",
   code: "description",
@@ -45,14 +32,13 @@ interface Hit {
   title: string;
   subtitle: string;
   mark: IconName;
-  /** the count this kind is known by, already in the log's one number format */
+
   figure: string;
-  /** what that count counts, and any word the kind adds under it */
+
   unit: string;
   caption: string;
 }
 
-/** One hit, read off the kind the search asked for — never guessed from its shape. */
 function hitOf(kind: string, row: GithubRow): Hit {
   if (kind === "code")
     return {
@@ -90,9 +76,7 @@ function hitOf(kind: string, row: GithubRow): Hit {
       unit: "repositories",
       caption: row.state,
     };
-  // A repository hit is measured by one thing — stars — and that is all the right
-  // edge says. The language it is written in belongs to the record a reader opens,
-  // not to the line that lists it.
+
   return {
     title: row.name,
     subtitle: row.detail,
@@ -107,16 +91,12 @@ const hitRow = (t: ReturnType<typeof useAdwaita>): StyleDesc => ({
   display: "flex",
   flexDirection: "row",
   alignItems: "center",
-  gap: t.space.md,
+
+  gap: MARK_LABEL_GAP,
   minWidth: 0,
   flexShrink: 0,
 });
 
-/**
- * The hit list. A hit's own name leads in the row's size and one step of weight, its
- * detail (the description, the repository, the bio) sits under it a step down and
- * muted, and what its kind is measured by stands on the right edge in mono.
- */
 export function Hits({ call }: { call: GithubCall }): JSX.Element | null {
   const t = useAdwaita();
   if (call.rows.length === 0) return null;
@@ -163,8 +143,8 @@ export function Hits({ call }: { call: GithubCall }): JSX.Element | null {
               }}
             >
               <T
-                size="list"
-                weight={titleWeight(t)}
+                size={ROW_LEAD}
+                weight={emphasisWeight(t)}
                 color={t.color.text.primary}
                 style={toolOneLine}
               >
@@ -172,7 +152,7 @@ export function Hits({ call }: { call: GithubCall }): JSX.Element | null {
               </T>
               {hit.subtitle === "" ? null : (
                 <T
-                  size="caption"
+                  size={ROW_DETAIL}
                   color={mutedText(t)}
                   style={toolMonoOneLine(t)}
                 >
@@ -182,9 +162,6 @@ export function Hits({ call }: { call: GithubCall }): JSX.Element | null {
             </div>
             <div style={{ flexGrow: 1, minWidth: t.space.sm }} />
             {hit.figure === "" && hit.caption === "" ? null : (
-              // What the kind is measured by, against the right edge: the figure in
-              // mono with the word for it beside it, and the one quality that names
-              // the hit (its language, its type) on the line above.
               <div
                 style={{
                   display: "flex",
@@ -214,7 +191,7 @@ export function Hits({ call }: { call: GithubCall }): JSX.Element | null {
                     }}
                   >
                     <T
-                      size="list"
+                      size={ROW_DETAIL}
                       color={t.color.text.primary}
                       style={{
                         fontFamily: t.type.fontFamilyMono,

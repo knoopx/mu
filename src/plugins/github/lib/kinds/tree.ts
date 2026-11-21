@@ -1,16 +1,12 @@
-/**
- * A folder listing.
- *
- * A folder is drawn as the one level the endpoint answered — `FileTree`, every
- * entry at the depth GitHub named it, a folder wearing its mark but opened by
- * nothing, because this answer carries no contents for it. A name and a type are
- * the whole of what an entry is, and a count above the list would only repeat what
- * the list is. Sizes live in the model's table; the human's question here is what
- * is in the folder and which of it is a folder too.
- */
-
+import { humanCount } from "../format";
 import { cells } from "./contract";
 import type { GithubKindWords } from "./contract";
+
+const entryCount = (shown: number, total: number): string => {
+  const word = total === 1 ? "entry" : "entries";
+  if (shown >= total) return `${humanCount(String(total))} ${word}`;
+  return `${humanCount(String(shown))} of ${humanCount(String(total))} ${word}`;
+};
 
 export const treeWords: GithubKindWords = {
   unit: "entry",
@@ -28,9 +24,9 @@ export const treeWords: GithubKindWords = {
     ]),
   title: () => "",
   facts: () => [],
-  // The tree's rows are the whole answer and the header names the folder; a folder
-  // counted twice would be the list counted again.
-  headerFacts: () => [],
+
+  headerFacts: (call) =>
+    call.total === 0 ? [] : [entryCount(call.rows.length, call.total)],
   state: () => null,
   body: "none",
 };
