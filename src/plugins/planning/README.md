@@ -1,38 +1,35 @@
-# planning — one list, replaced whole
+# planning — shows the plan's steps in one lane, and times each of them
 
-One tool, `plan`. A plan is one ordered list of steps, and every call replaces the
-whole list: there is no per-step update to reconcile and no store that could fall out
-of step with the session.
+The `plan` tool writes the plan for the work in hand. It is a core tool, so the model has it on
+every request. A plan is one ordered list of steps, and every call sends the whole list.
 
-## What you get
+The log shows the plan as one lane. Each step is a point on a rail, with its words beside it and how
+long it ran at the end of the row. The point shows the status: done, current, or not started. The
+header says how far the work has got and which step it is on.
 
-- A plan drawn in the log — each step's number in the log's id column, its words in the
-  body, its standing in the pill column the list shares — with the header saying how far
-  the work has got and which step it is on.
-- The plan read back in the answer: the counts, then every step with its standing. That
-  is the list the model re-sends with one word changed, rather than rebuilt from memory.
-- A refusal that takes the whole call when a step cannot be read — an entry with nothing
-  to do, or a standing outside `pending`/`in_progress`/`completed` — and names each
-  offending step, with the fix being one field of one entry.
-- The plan a resumed session ended with, because the steps ride in the call's `details`:
-  the last plan row of the log *is* the plan.
+The pane above the log shows the same lane, and the `plan` call stands it up. The bar above it says the
+plan's age. The pane times every step and keeps those figures moving while the work runs a step,
+which a log row cannot do. The pane takes only the height the plan needs.
 
-## How it works
+The answer is the plan read back. It gives the counts and then every step with its status, which
+is the list to re-send with one status changed. When a call repeats the list already on screen, the
+answer says how long that list has stood unchanged. The app keeps drawing an untouched list as
+current, and that is the difference.
 
-`lib/steps.ts` is the contract. It reads loosely — a bare string is a step not started,
-one value named in the list slot is a list of one, `doing`/`done`/`In-Progress` fold to
-the standing they mean — and refuses what it cannot mean, because a plan that quietly
-lost its middle step is a different plan and the caller has no way to find out.
-`lib/answer.ts` writes the reading; `lib/toolView.ts` folds the details into rows;
-`components/PlanToolRows.tsx` only chooses words.
+A step you mark `in_progress` is announced at the desktop, so a person away from the window sees
+which step the work is on.
 
-A step carries no owner and no delegation: it belongs to the session that wrote it. A
-plan row has no chip line, because the head already counts the work and every step
-already wears its standing — `plan` was the only tool whose chips restated figures its
-own rows carried.
+The same write-down can compact the context. When it moves the work onto a step the plan was not on
+before, mu compacts the context at the end of that turn, so the step starts its next request with
+room. The compaction costs no model call: mu writes what stands in place of the dropped turns, naming
+the step, the plan with each status, the first prompt of the session, and how many entries left. The
+turn that started the step stays, so the step keeps the instruction it follows, and an earlier
+compaction summary is carried over instead of being dropped twice. The compaction shows in the
+conversation tree beside the others.
 
-## Bounds
+The `plan-compact` command moves the switch and saves it to
+`$XDG_CONFIG_HOME/mu/settings.json`, so the next session starts the same way. The switch starts off,
+and `"planCompact": true` in that file turns it on before the first step.
 
-`MAX_PLAN_ROWS` bounds what the row draws and what the answer reads back, never what the
-plan keeps, and the cut is counted. The name `plan` is what a user's guardrail rule
-points at, so it is never renamed.
+The tool refuses a step with empty content, or a status outside `pending`, `in_progress` and
+`completed`, and the answer names the steps. Past 20 steps the row stops drawing them and says so.

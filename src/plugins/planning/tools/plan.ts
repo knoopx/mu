@@ -1,59 +1,33 @@
-/**
- * `plan` — the work in hand, written down, and the list kept honest.
- *
- * The list is the whole state: every call replaces it, so there is no per-step
- * update to reconcile, no order for updates to arrive in, and no half-applied
- * edit to argue about later. The model gets the plan back as text — the counts,
- * then every step with its standing — which is the thing it re-sends with one
- * word changed, and what makes a step it thought was finished and is not
- * visible. The human gets the same list drawn in the log, each step in the
- * colour of where it stands.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { PluginTool } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
+import { taskEntrySchema } from "../lib/tasks/taskSchema";
 import {
   MAX_STEP_CHARS,
   MAX_STEPS,
   PLAN_TOOL,
   PLAN_TOOL_LABEL,
 } from "../constants";
-import { planAnswerOf, planEmptyAnswer, planFailedAnswer } from "../lib/answer";
+import { planBoard, samePlan } from "../lib/board";
+import {
+  planAnswerOf,
+  planEmptyAnswer,
+  planFailedAnswer,
+  type PlanTimings,
+} from "../lib/answer";
+import { elapsedLabelOf, planClockOf, stepTimeOf } from "../lib/clock";
+import {
+  notifyStartedSteps,
+  startedNoteOf,
+  startedStepsOf,
+  type StepSender,
+} from "../lib/notice";
 import { planOf } from "../lib/steps";
 import type { PlanFigure, PlanParams } from "../types";
 
-/** One step, written as a thing and its standing. */
-const StepSchema = Type.Object({
-  content: Type.String({
-    maxLength: MAX_STEP_CHARS,
-    description:
-      "what this step is — one line naming what it produces, not how it is done",
-  }),
-  status: Type.Optional(
-    Type.String({
-      description:
-        "where the step stands: `pending`, `in_progress` or `completed`. `doing`, `done`, `wip` and `In-Progress` are read as the standing they mean; omitted means `pending`.",
-    }),
-  ),
-});
-
-/** A step, or a bare line for a step not started yet. */
-const EntrySchema = Type.Union(
-  [
-    StepSchema,
-    Type.String({
-      maxLength: MAX_STEP_CHARS,
-      description: "one step, not started — the shorthand for a first plan",
-    }),
-  ],
-  {
-    description:
-      "one step of the plan, or a bare string for a step not started",
-  },
-);
+const EntrySchema = taskEntrySchema("step", MAX_STEP_CHARS);
 
 const PlanParametersSchema = Type.Object({
   steps: Type.Array(EntrySchema, {
@@ -64,8 +38,41 @@ const PlanParametersSchema = Type.Object({
   }),
 });
 
-function executePlan(params: PlanParams): AgentToolResult<PlanFigure> {
+function timingsOf(now: number): PlanTimings {
+  const { snapshots, pending } = planBoard.current;
+  const clock = planClockOf(snapshots, pending);
+
+  const runs: Record<string, string> = {};
+  for (const step of clock.steps) {
+    const label = stepTimeOf(clock, step, now);
+    if (label !== "") runs[String(step.at)] = label;
+  }
+
+  return { open: elapsedLabelOf(clock, now), runs };
+}
+
+export async function executePlan(
+  params: PlanParams,
+
+  send?: StepSender,
+): Promise<AgentToolResult<PlanFigure>> {
   const plan = planOf(params);
+
+  const now = Date.now();
+  const first = planBoard.empty;
+  const before = planBoard.latest;
+
+  const unchangedMs =
+    plan.status === "ok" &&
+    before !== null &&
+    before.at > 0 &&
+    samePlan(before.steps, plan.steps)
+      ? now - before.at
+      : 0;
+
+  // The answer the call leaves is the board: the pane reads it off the log row,
+  // and raises itself. Nothing here stands the pane up.
+  planBoard.record(now, plan);
 
   if (plan.status === "failed") {
     return toolResult(planFailedAnswer(plan), plan);
@@ -73,7 +80,17 @@ function executePlan(params: PlanParams): AgentToolResult<PlanFigure> {
   if (plan.status === "empty") {
     return toolResult(planEmptyAnswer(plan), plan);
   }
-  return toolResult(planAnswerOf(plan), plan);
+
+  const notices = await notifyStartedSteps(
+    startedStepsOf(before === null ? null : before.steps, plan.steps),
+    plan.counts.total,
+    send,
+  );
+
+  return toolResult(
+    planAnswerOf(plan, timingsOf(now), unchangedMs, startedNoteOf(notices)),
+    plan,
+  );
 }
 
 export const planTool: PluginTool<typeof PlanParametersSchema, PlanFigure> = {
@@ -81,24 +98,32 @@ export const planTool: PluginTool<typeof PlanParametersSchema, PlanFigure> = {
   icon: "taskAlt",
   label: PLAN_TOOL_LABEL,
   description:
-    "Write down and update the plan for the work in hand. Send the ENTIRE list every call: it REPLACES the " +
-    "previous one, and there are no partial updates or per-step edits. Each step is `{content, status}`, or a " +
-    "bare string for a step not started; status is `pending`, `in_progress` or `completed`. Use it to plan " +
-    "multi-step work — one step per concrete thing you are about to do — and to show progress: mark a step " +
-    "`in_progress` as you start it and `completed` the moment it finishes, several at once only when work " +
-    "genuinely runs in parallel. The answer is the plan read back — the counts, then every step with its " +
-    "standing — which is what you re-send. A step with nothing to do, or a standing that is none of the three, " +
-    "refuses the whole call and names the steps.",
+    "Write down the plan for the work in hand. Every call sends the whole list, and the list replaces the " +
+    "previous one. There is no per-step update. Each step is `{content, status}`, and status is `pending`, " +
+    "`in_progress` or `completed`. A bare string means a step not started. Use the tool for multi-step work, " +
+    "one step per concrete thing you are about to do. Mark a step `in_progress` when you start it, and " +
+    "`completed` when it finishes. Work that runs in parallel can have several steps in progress. Re-send the " +
+    "list when a status changes, when the plan changes shape, and when the human adds a request. The screen " +
+    "keeps showing the last list you wrote. The answer is the plan read back: the counts, then every step with " +
+    "its status, and how long each step has taken once the plan has been running. When a call repeats the " +
+    "list already on screen, the answer says how long that list has stood unchanged. A step with empty content, " +
+    "or a status outside the three, refuses the whole call and names the steps.",
   promptSnippet:
     "Write the current work plan in the log; every call replaces the whole list and answers with it read back",
   promptGuidelines: [
-    "Use plan for multi-step work: one step per concrete thing you are about to do, written before you start it. A single-step job needs no list, and a list is not a licence to look organised.",
-    "Every call replaces the whole list — there are no per-step updates. Send the entire list each time with the standings as they now stand, and never a shorter list than the one you last wrote unless the plan really shrank.",
-    "Mark a step `in_progress` the moment you start it and `completed` the moment it finishes; do not batch completions. Several `in_progress` at once is correct when work genuinely runs in parallel, one when it runs in order.",
-    "The answer is the plan read back: counts, then every step with its standing. Change one word in that list and re-send it, rather than rebuilding the plan from memory.",
-    "Do not add the final answer or report as a step: it is the session's output, not a work step.",
-    "A step with empty content, or a standing outside pending/in_progress/completed, refuses the whole call and names each step — the fix is one field of one entry, so re-send the same list with it corrected.",
-    "A step is one line: what it produces, not how. Past 20 steps the row stops drawing them and says so — consolidate the steps or split the work.",
+    "Use plan for multi-step work. Write the steps before you start them, one step per concrete thing you are about to do. A single-step job needs no list.",
+    "Every call replaces the whole list, so send the entire list each time. Never send a shorter list than the last one unless the plan really shrank.",
+    "Mark a step `in_progress` when you start it and `completed` when it finishes. Do not report completions in batches, because a batch makes every timing in that stretch a share of the same stretch.",
+    "The answer is the plan read back. Change one status and re-send the list, rather than rebuilding the plan from memory.",
+    "Re-send the list when a status changes, and when the plan changes shape. A plan that is not re-sent during a long run of tool calls is a stale figure on screen, not a paused plan.",
+    "The clock follows a step by its words. Keep the line and change the status, because a reworded step starts a new clock.",
+    "A new request from the human is a change to the plan. When it asks for work the list does not hold, add those steps before the first tool call that does them.",
+    "Carry the plan across a request. Keep the steps you have with their statuses, and add only what the request adds.",
+    "When the answer says the list has stood unchanged, re-send it with the statuses as they now stand. A finished plan is the list that should stop changing.",
+    "A line that starts `[mu]` about your plan, with no human asking anything, is the app's nudge. Re-send the list, and do not explain the plan to the human.",
+    "Do not add the final answer or report as a step. It is the output of the work, not a step.",
+    "A step is one line, and says what it produces. Past 20 steps the row stops drawing them, so consolidate the steps or split the work.",
+    "A step you mark `in_progress` is announced at the desktop, so do not announce it yourself. When the answer says the desktop refused, say the step in your reply.",
   ],
 
   executionMode: "sequential",
