@@ -1,21 +1,3 @@
-/**
- * Turns what an analyser answered into what the transcript draws.
- *
- * A code-quality tool answers two audiences: `content` text in aligned columns
- * for the model, and structured `details` for the log. This file folds the
- * details into one `QualityToolView` — the chips of what was read, the tally
- * line, and rows in the shape the shared row painter already knows — so the
- * components never parse an analyser's shape and never learn a tool's name.
- *
- * Each fold takes the details interface its own tool answered with, and the
- * analyser's JSON reader (`lib/json.ts`) stays with the analyser: that reader is
- * how an external CLI's envelope is made safe, and borrowing it to read the
- * plugin's own answer put both boundaries behind one set of string keys, where a
- * renamed field reads as zero rather than failing the build. The coercion stays
- * — a session resumed this week holds JSON, not the object the tool returned —
- * but it is applied to a field the interface says is there.
- */
-
 import {
   detailFlag,
   detailList,
@@ -25,11 +7,11 @@ import {
   detailWord,
 } from "../../core/lib/agent/toolDetails";
 import { counted, partsLine, scopeLabel } from "../../core/lib/agent/toolText";
-import type {
-  ToolPaintRow,
-  ToolPaintSection,
-  ToolRowMeter,
-  ToolRowTone,
+import {
+  sectionOf,
+  type ToolPaintRow,
+  type ToolRowMeter,
+  type ToolRowTone,
 } from "../../core/lib/ui/toolRowPaint";
 import {
   CODE_COMPLEXITY_TOOL,
@@ -39,7 +21,6 @@ import {
   CODE_SYMBOL_INSPECT_TOOL,
   CODE_SYMBOL_REFERENCES_TOOL,
 } from "../constants";
-import { analyzerCell } from "./answer";
 import type {
   CodeComplexityDetails,
   CodeComplexityParams,
@@ -66,7 +47,6 @@ import type {
   SurfaceRow,
 } from "../types";
 
-/** The status vocabulary the six tools answer in. */
 const STATUSES = [
   "ok",
   "failed",
@@ -75,28 +55,17 @@ const STATUSES = [
   "none",
 ] as const satisfies readonly QualityToolStatus[];
 
-/** The arguments as they arrive on the call: JSON, whatever the tool asked for. */
 type Args = Record<string, unknown>;
 
-/** A fold in the shape the table holds it: the answer arrives as JSON. */
 type ErasedFold = (
   args: Args,
   details: Args,
   itemStatus: string,
 ) => QualityToolView;
 
-/**
- * One tool's fold, read from its own details and params shapes. This is the
- * single place an answer stops being `unknown`: the field names are then the
- * tool's own interface's, and the values are still read through a reader, so a
- * field an older session never answered paints as absent.
- */
 const foldOf = <P, D>(
   fold: (args: P, details: D, itemStatus: string) => QualityToolView,
-): ErasedFold =>
-  // The one erased read: the fold is only ever handed the answer its own tool
-  // wrote, once `qualityToolViewOf` has checked it is an answer at all.
-  fold as ErasedFold;
+): ErasedFold => fold as ErasedFold;
 
 const FOLD_OF_TOOL: ReadonlyMap<string, ErasedFold> = new Map([
   [CODE_COMPLEXITY_TOOL, foldOf(complexityView)],
@@ -122,7 +91,6 @@ export function qualityToolViewOf(
   return fold(detailRecord(args) ?? {}, found, itemStatus);
 }
 
-/** A filter the call was pointed at, in the chip's words. */
 const argOf = (value: unknown): string => detailText(value).trim();
 
 function view(
@@ -154,26 +122,9 @@ function cellsOf(
     .filter((cell) => cell.value !== "" && cell.value !== "0");
 }
 
-/** The two cells every analyser view states: what ran, and the scope it ran on. */
-const analyserPairs = (details: {
-  version: string;
-  path: string;
-}): (readonly [string, string])[] => [
-  ["analyzer", analyzerCell("fallow", detailText(details.version))],
-  ["scope", scopeLabel(detailText(details.path))],
-];
-
-function section(
-  title: string,
-  rows: readonly ToolPaintRow[],
-): ToolPaintSection[] {
-  return rows.length === 0 ? [] : [{ title, rows }];
-}
-
 const errorOf = (details: QualityAnswer): string =>
   detailText(details.error).split("\n")[0] ?? "";
 
-/** A run that found nothing, or failed, says so in one line; a run with rows says nothing. */
 function noteFor(
   status: QualityToolStatus | "",
   details: QualityAnswer,
@@ -183,7 +134,6 @@ function noteFor(
   return status === "ok" ? "" : nothingFound;
 }
 
-/** How a finding's severity colours its row. */
 function severityTone(severity: string): ToolRowTone {
   const key = severity.toLowerCase();
   if (key === "critical" || key === "error") return "bad";
@@ -198,10 +148,6 @@ const meterOf = (meter: unknown): ToolRowMeter | null => {
   return worst === 0 ? null : { score: detailNumber(record["score"]), worst };
 };
 
-/** One finding: a location in the key column, the thing and where it is, the
- *  figures it trails, and how severe it is. The figures go in the trailing
- *  column rather than running on after the path, because a long path pushed
- *  them onto a second line and left one row of the list taller than the rest. */
 function findingRow(
   key: string,
   primary: string,
@@ -214,11 +160,8 @@ function findingRow(
   return { key, id: key, primary, secondary, badge, tone, meter, trailing };
 }
 
-/** Where a complexity finding is. */
 const complexityWhere = (row: ComplexityRow): string => row.path;
 
-/** What a complexity finding measures — the figures a reader scans down a column,
- *  and the `CRAP` the row's meter is drawn against. */
 const complexityFigures = (row: ComplexityRow): string =>
   partsLine(
     `CC ${String(row.cyclomatic)}`,
@@ -236,11 +179,8 @@ function complexityView(
   const thresholds = detailRecord(details.thresholds);
   const rows = detailList<ComplexityRow>(details.rows);
 
-  // One chip per figure: the three thresholds are three numbers a reader scans
-  // across the row, not one sentence, and a cell that joined them with ` · ` made
-  // a single wide chip that lost its last two figures to the header's clip.
   v.cells = cellsOf(
-    ...analyserPairs(details),
+    ["scope", scopeLabel(detailText(details.path))],
     ["cc", detailNumber(thresholds?.cyclomatic)],
     ["cognitive", detailNumber(thresholds?.cognitive)],
     ["crap", detailNumber(thresholds?.crap)],
@@ -253,7 +193,7 @@ function complexityView(
       : partsLine(
           `${counted(detailNumber(details.above_threshold), "function")} over threshold`,
         );
-  v.sections = section(
+  v.sections = sectionOf(
     "",
     rows.map((row) =>
       findingRow(
@@ -280,7 +220,7 @@ function deadCodeView(
   const rows = detailList<DeadCodeRow>(details.rows);
 
   v.cells = cellsOf(
-    ...analyserPairs(details),
+    ["scope", scopeLabel(detailText(details.path))],
     ["scope filter", argOf(args.scope)],
     ["entry points", detailNumber(details.entry_points)],
     ...detailList<QualityCount>(details.counts).map(
@@ -291,7 +231,7 @@ function deadCodeView(
     rows.length === 0
       ? ""
       : partsLine(counted(detailNumber(details.total_issues), "issue"));
-  v.sections = section(
+  v.sections = sectionOf(
     "",
     rows.map((row, index) =>
       findingRow(
@@ -318,7 +258,7 @@ function duplicatesView(
   const percentage = detailNumber(details.duplication_percentage);
 
   v.cells = cellsOf(
-    ...analyserPairs(details),
+    ["scope", scopeLabel(detailText(details.path))],
     ["files", detailNumber(details.total_files)],
     [
       "duplicated",
@@ -336,7 +276,7 @@ function duplicatesView(
           percentage === 0 ? "" : `${percentage.toFixed(2)}% duplicated`,
         );
 
-  v.sections = section(
+  v.sections = sectionOf(
     "",
     rows.map((row) => ({
       key: row.fingerprint.replace(/^dup:/, "").slice(0, 8),
@@ -375,7 +315,6 @@ function reviewView(
   const target = detailText(details.target);
 
   v.cells = cellsOf(
-    ["analyzer", "inspect"],
     ["target", target],
     ["repo", scopeLabel(detailText(details.repo))],
     ["min risk", argOf(args.min_risk)],
@@ -389,7 +328,7 @@ function reviewView(
           `${counted(detailNumber(details.entities_changed), "entity")} changed`,
           ...risks.map((risk) => `${String(risk.count)} ${risk.kind}`),
         );
-  v.sections = section(
+  v.sections = sectionOf(
     "",
     rows.map((row) =>
       findingRow(
@@ -422,7 +361,6 @@ function surfaceView(
   const symbol = detailText(details.symbol);
 
   v.cells = cellsOf(
-    ["analyzer", analyzerCell("fallow", detailText(details.version))],
     ["file", path],
     ["symbol", symbol],
     ["reachable", detailFlag(details.reachable, false) ? "yes" : "no"],
@@ -462,8 +400,8 @@ function surfaceView(
   );
 
   v.sections = [
-    ...section("", surface),
-    ...section("complexity in this file", hot),
+    ...sectionOf("", surface),
+    ...sectionOf("complexity in this file", hot),
   ];
   v.note = noteFor(
     v.status,
@@ -487,7 +425,6 @@ function referencesView(
   const symbol = detailText(details.symbol);
 
   v.cells = cellsOf(
-    ["analyzer", analyzerCell("fallow", detailText(details.version))],
     ["file", file],
     ["symbol", symbol],
     ["depth", detailNumber(details.depth)],
@@ -504,9 +441,6 @@ function referencesView(
             : "",
         );
 
-  // The id column is the hop number and nothing else: the section head above the
-  // rows already says which way the chain runs, so a direction word in every id
-  // was ink that repeated a head and widened the narrowest column in the table.
   const paint = (edges: readonly ReferenceRow[]): ToolPaintRow[] =>
     edges.map((row) => ({
       key: String(row.depth),
@@ -519,11 +453,11 @@ function referencesView(
     }));
 
   v.sections = [
-    ...section(
+    ...sectionOf(
       `callers — ${String(detailNumber(details.caller_count))}`,
       paint(callers),
     ),
-    ...section(
+    ...sectionOf(
       `callees — ${String(detailNumber(details.callee_count))}`,
       paint(callees),
     ),

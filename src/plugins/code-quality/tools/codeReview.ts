@@ -8,22 +8,21 @@ import {
   blocks,
   counted,
   missing,
-  moreLine,
   scopeLabel,
-  statusTable,
   tableOf,
   toolResult,
 } from "../../core/lib/agent/toolText";
 import { answerUnlessOk } from "../lib/answer";
 import { limitParam } from "../lib/params";
 import type { CodeReviewDetails, CodeReviewParams } from "../types";
+import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   target: Type.String({
     minLength: 1,
     pattern: "^\\s*\\S",
     description:
-      "Commit ref or range to review (e.g. `HEAD~1`, `main..feature`, `abc123`).",
+      "What to review — a commit, a ref, or a range (e.g. `HEAD~1`, `main..feature`, `abc123`).",
   }),
   repo: Type.Optional(
     Type.String({
@@ -49,7 +48,6 @@ const Parameters = Type.Object({
   limit: limitParam("entities to return, riskiest first"),
 });
 
-/** The answer of a call that never reached the analyser: the same shape, failed. */
 const blankOf = (
   params: CodeReviewParams,
   error: string,
@@ -87,13 +85,7 @@ async function executeCodeReview(
     .map((entry) => `${String(entry.count)} ${entry.kind}`)
     .join(", ");
 
-  const head = statusTable({
-    target: details.target,
-    repo: scopeLabel(details.repo),
-    entities_changed: details.entities_changed,
-    groups: details.groups,
-    status: details.status,
-  });
+  const head = "";
 
   const nothing = answerUnlessOk(
     head,
@@ -118,7 +110,6 @@ async function executeCodeReview(
           public_api: row.public_api ? "yes" : "",
         })),
       ),
-      moreLine(details.omitted, "entity"),
       `${counted(
         details.entities_changed,
         "entity",
@@ -133,18 +124,19 @@ async function executeCodeReview(
 export const codeReviewTool: PluginTool<typeof Parameters, CodeReviewDetails> =
   {
     name: CODE_REVIEW_TOOL,
+    toolsets: [JAVASCRIPT_TOOLSET],
     icon: "rateReview",
     label: "Change review",
     description:
-      "Runs entity-level change analysis on a commit or range and answers with one row per " +
-      "changed entity — risk level, entity type and name, file, line range, risk score, blast " +
-      "radius, whether it is public API, and how it changed (added, modified, deleted) — riskiest " +
-      "first. `min_risk` drops the quiet rows; the risk mix of the whole change is stated even " +
-      "when the rows are bounded. Read-only.",
+      "Reviews a commit or a range and answers with one row per thing it changes: how risky " +
+      "it is, what kind of thing it is and its name, the file and line range, the risk score, " +
+      "how far the change reaches, whether it is public API, and how it changed (added, " +
+      "modified, deleted) — riskiest first. `min_risk` drops the quiet rows; the risk mix of " +
+      "the whole change is stated even when the rows are bounded. Read-only.",
     promptSnippet:
-      "Score a commit's entity-level impact — risk, blast radius, what changed",
+      "Score what a commit changes — risk, how far it reaches, what moved",
     promptGuidelines: [
-      "Read a change's blast radius with code-review before merging or refactoring on top of it — never reach for a shell command instead of it.",
+      "Read a change's reach with code-review before merging or refactoring on top of it — never reach for a shell command instead of it.",
       "Name the ref you mean (`HEAD~1`, `main..feature`); a range is one call, not two.",
       "A critical row is where to look first, not what to revert: check its dependents before touching it.",
     ],

@@ -1,13 +1,3 @@
-/**
- * The one file that names an analyser binary.
- *
- * A code-quality tool says which analyser to run, with what arguments, and in
- * which directory; it never names a flag or a shell. What comes back is one
- * `AnalyserRun`, and its `status` is already the answer vocabulary the tools
- * report in: the binary was not there, it ran out of time, or it ran and said
- * what it said.
- */
-
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -37,7 +27,6 @@ export interface AnalyserRun {
   command: string;
 }
 
-/** Where to run: the scope a call named, or here, and never a directory that is not there. */
 export function scopeDir(path: string | undefined): {
   dir: string;
   error: string;
@@ -48,14 +37,12 @@ export function scopeDir(path: string | undefined): {
   return { dir, error: "" };
 }
 
-/** Every analyser answers in JSON, so a view never has to parse a table. */
 const jsonArgs = (args: readonly string[]): string[] => [
   ...args,
   JSON_FORMAT,
   JSON_VALUE,
 ];
 
-/** How an analyser is spoken about: the tools abstract the binary, so nothing the agent is told names it. */
 const PROJECT_ANALYSER = "the project analyser";
 const CHANGE_ANALYSER = "the change analyser";
 
@@ -77,7 +64,6 @@ export async function runReview(
   return run([REVIEW_BINARY, args], cwd, CHANGE_ANALYSER);
 }
 
-/** What `execFile` reports when a spawn fails, in the parts this file can read. */
 interface ExecFailure {
   stdout?: string;
   stderr?: string;
@@ -93,12 +79,6 @@ interface RunBase {
   command: string;
 }
 
-/**
- * The three things a failed spawn can mean. A binary that is not installed is
- * `unsupported`, not a failure of the project; a killed run is a failure the
- * caller can only fix by narrowing its scope; and any other exit is the
- * analyser answering on its own terms, with its output in hand.
- */
 function outcomeOfFailure(
   failed: ExecFailure,
   base: RunBase,
@@ -147,8 +127,7 @@ async function run(
       cwd,
       maxBuffer: MAX_BUFFER,
       timeout: ANALYSER_TIMEOUT_MS,
-      // The analyser is a foreign program with its own dependencies: mu's loader
-      // paths must not answer for it.
+
       env: withoutMuLoaderEnv({ ...process.env, NO_COLOR: "1" }),
     });
     return { ...base, stdout, stderr, code: 0, status: "ok", error: "" };

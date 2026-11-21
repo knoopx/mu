@@ -1,3 +1,5 @@
+import type { ToolsetRef } from "../core/lib/plugin/toolsets";
+
 import type { BadgeVariant } from "adwaita-gpuix";
 
 export const CODE_COMPLEXITY_TOOL = "code-complexity";
@@ -16,7 +18,6 @@ export const CODE_QUALITY_TOOL_NAMES: readonly string[] = [
   CODE_SYMBOL_REFERENCES_TOOL,
 ];
 
-/** How a finding's badge is painted: what is worst, what is only worth a second look. */
 export const QUALITY_BADGE_VARIANTS: Readonly<Record<string, BadgeVariant>> = {
   critical: "destructive",
   high: "warning",
@@ -43,3 +44,9 @@ export const MAX_FINDING_LIMIT = 200;
 
 export const DEFAULT_TRACE_DEPTH = 2;
 export const MAX_TRACE_DEPTH = 5;
+
+export const JAVASCRIPT_TOOLSET: ToolsetRef = {
+  name: "javascript",
+  summary:
+    "Grade a TypeScript or JavaScript project for complexity, dead code and duplicated code",
+};

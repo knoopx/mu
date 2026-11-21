@@ -13,8 +13,6 @@ import {
   blocks,
   counted,
   missing,
-  moreLine,
-  statusTable,
   tableOf,
   toolResult,
 } from "../../core/lib/agent/toolText";
@@ -24,13 +22,14 @@ import type {
   CodeSymbolReferencesDetails,
   CodeSymbolReferencesParams,
 } from "../types";
+import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   symbol: Type.String({
     minLength: 1,
     pattern: "^\\s*\\S",
     description:
-      "The symbol to trace: `FILE:SYMBOL` (e.g. `src/plugins/vcs/lib/ops.ts:runLog`), or a bare name when `path` names the file.",
+      "The symbol to trace: `FILE:SYMBOL` (e.g. `src/lib/format.ts:parseDate`), or a bare name when `path` names the file.",
   }),
   path: Type.Optional(
     Type.String({
@@ -41,7 +40,7 @@ const Parameters = Type.Object({
   root: Type.Optional(
     Type.String({
       description:
-        "Project root the analyser runs in (default: the working directory).",
+        "Project root to trace from (default: the working directory).",
     }),
   ),
   depth: Type.Optional(
@@ -106,12 +105,7 @@ async function executeCodeSymbolReferences(
     params.limit ?? DEFAULT_FINDING_LIMIT,
   );
 
-  const head = statusTable({
-    target,
-    depth: details.depth,
-    symbol_found: details.found ? "yes" : "no",
-    status: details.status,
-  });
+  const head = "";
 
   const nothing = answerUnlessOk(
     head,
@@ -144,7 +138,6 @@ async function executeCodeSymbolReferences(
       head,
       rows(details.callers, "callers"),
       rows(details.callees, "callees"),
-      moreLine(details.omitted, "edge"),
       `${counted(
         details.caller_count,
         "caller",
@@ -165,14 +158,15 @@ export const codeSymbolReferencesTool: PluginTool<
   CodeSymbolReferencesDetails
 > = {
   name: CODE_SYMBOL_REFERENCES_TOOL,
+  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "accountTree",
   label: "Symbol references",
   description:
-    "Traces a symbol's call chain — the files that import it (callers) and the symbols it " +
-    "reaches (callees) — as rows of hop, name, file and whether the edge is type-only, with " +
-    "the counts for each direction and how many callees the walk could not resolve. The target " +
-    "is `FILE:SYMBOL`; `depth` bounds how far each direction walks. The walk is best-effort and " +
-    "syntactic, so it is a survey of who could be affected, not a compiler's answer. Read-only.",
+    "Traces a symbol's call chain — the files that read it and the things it reaches — as " +
+    "rows of hop, name, file and whether the link is type-only, with the counts for each " +
+    "direction and how many links the trace could not resolve. The target is `FILE:SYMBOL`; " +
+    "`depth` bounds how far each direction walks. The trace is a survey of who could be " +
+    "affected, not a compiler's answer. Read-only.",
   promptSnippet: "Trace who calls a symbol and what it calls, hop by hop",
   promptGuidelines: [
     "Read code-symbol-references before changing or deleting a symbol — never reach for a shell command instead of it.",

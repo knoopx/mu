@@ -7,15 +7,14 @@ import { fallowDupes } from "../lib/fallow";
 import {
   blocks,
   counted,
-  moreLine,
   scopeLabel,
-  statusTable,
   tableOf,
   toolResult,
 } from "../../core/lib/agent/toolText";
 import { answerUnlessOk } from "../lib/answer";
 import { limitParam } from "../lib/params";
 import type { CodeDuplicatesDetails, CodeDuplicatesParams } from "../types";
+import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.Optional(
@@ -40,15 +39,7 @@ async function executeCodeDuplicates(
       ? "0%"
       : `${details.duplication_percentage.toFixed(2)}%`;
 
-  const head = statusTable({
-    scope: scopeLabel(details.path),
-    files: details.total_files,
-    duplicated_lines: `${String(details.duplicated_lines)} of ${String(
-      details.total_lines,
-    )}`,
-    duplication: percent,
-    status: details.status,
-  });
+  const head = "";
 
   const nothing = answerUnlessOk(head, details, "no clone groups found");
   if (nothing !== null) return nothing;
@@ -77,7 +68,6 @@ async function executeCodeDuplicates(
     blocks(
       head,
       groups.join("\n\n"),
-      moreLine(details.omitted, "clone group"),
       `${counted(
         details.clone_groups,
         "group",
@@ -94,13 +84,15 @@ export const codeDuplicatesTool: PluginTool<
   CodeDuplicatesDetails
 > = {
   name: CODE_DUPLICATES_TOOL,
+  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "contentCopy",
   label: "Duplicate code",
   description:
-    "Compares a project directory against itself and answers with one row per clone " +
-    "group — its fingerprint, line and token counts, spread, and the file and line range of " +
-    "every instance — with the project's duplication percentage above them. Use it to find " +
-    "copy-pasted logic worth extracting into one shared function. Read-only: nothing is edited.",
+    "Compares a project against itself and answers with one row per group of copied code — " +
+    "how long the block is, how many tokens it runs to, how far the copies are spread, and the " +
+    "file and line range of every instance — with the project's duplication percentage above " +
+    "them. Use it to find copy-pasted logic worth extracting into one shared function. " +
+    "Read-only — nothing is edited.",
   promptSnippet: "Find copy-pasted code blocks and every place each clone sits",
   promptGuidelines: [
     "Check code-duplicates before writing a second near-identical block — never reach for a shell command instead of it.",

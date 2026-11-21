@@ -1,11 +1,5 @@
-/**
- * code-quality — six reads over one analyser.
- *
- * The header says the scope and nothing else; the counts belong to the row's own
- * summary line, which is why the preview and the body are registered together.
- */
-
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { diagnosticsLens } from "./lenses/diagnostics";
 import { codeComplexityTool } from "./tools/codeComplexity";
 import { codeDeadCodeTool } from "./tools/codeDeadCode";
 import { codeDuplicatesTool } from "./tools/codeDuplicates";
@@ -24,11 +18,13 @@ export const codeQualityPlugin = definePlugin(
   {
     title: "Code quality",
     summary:
-      "Six reads of the project itself: complexity, dead code, clones, a file's surface, a symbol's callers.",
+      "Grades the project for hard-to-follow code, dead code and clones.",
     icon: "analytics",
     category: "project",
   },
   (app) => {
+    app.lenses.register(diagnosticsLens);
+
     app.tools.register(
       codeComplexityTool,
       codeDeadCodeTool,

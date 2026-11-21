@@ -1,14 +1,3 @@
-/**
- * Entity-level change review.
- *
- * `inspect` scores every entity a change touched rather than every line of the
- * patch, so a review names the entities a change puts most at risk: the ones
- * with the widest blast radius and the most dependents. This file folds that
- * answer into rows worst-first, and scales each row's meter to the widest
- * blast radius in the same answer, so the log can draw it without knowing the
- * scale of the commit.
- */
-
 import { runReview, scopeDir } from "./cli";
 import {
   numberOf,
@@ -44,7 +33,6 @@ const rowOfReview = (record: JsonRecord): RiskRow => ({
   meter: { score: 0, worst: 0 },
 });
 
-/** Riskiest first, above the floor the call asked for, each meter scaled to the widest blast radius in the answer. */
 function ranked(
   rows: readonly RiskRow[],
   minRisk: string | undefined,
@@ -71,7 +59,6 @@ const countsOf = (record: JsonRecord | null, key: string): QualityCount[] => {
     .map(([kind, count]) => ({ kind, count: count as number }));
 };
 
-/** The arguments of a diff review: JSON, the risk floor if there is one, the repo, the ref. */
 const reviewArgs = (
   target: string,
   minRisk: string | undefined,
@@ -89,7 +76,6 @@ const reviewArgs = (
   ];
 };
 
-/** The shape of a review that never happened: the same fields, nothing changed. */
 const emptyReview = (
   target: string,
   repo: string | undefined,

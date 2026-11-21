@@ -1,5 +1,11 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, failed, ran, userTurn, usage } from "../turn";
+import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
+import {
+  answer,
+  failed,
+  ran,
+  userTurn,
+  usage,
+} from "../../../../../test/fixtures/turn";
 
 const TIDY_LIST = [
   "figures/",
@@ -34,10 +40,6 @@ export const FILE_TIDY_ITEMS: TranscriptItem[] = [
     ].join("\n"),
     4_000,
     {
-      // The scene has to carry the envelope the tool really answers with: with
-      // only the text, the row cannot read a shape and falls back to printing the
-      // answer verbatim — which shows the table's own header band twice, once as
-      // the header's preview and once as the blob's first line.
       details: {
         status: "ok",
         analyzer: "fallow",

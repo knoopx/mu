@@ -7,21 +7,20 @@ import { fallowComplexity } from "../lib/fallow";
 import {
   blocks,
   counted,
-  moreLine,
   scopeLabel,
-  statusTable,
   tableOf,
   toolResult,
 } from "../../core/lib/agent/toolText";
 import { answerUnlessOk } from "../lib/answer";
 import { limitParam } from "../lib/params";
 import type { CodeComplexityDetails, CodeComplexityParams } from "../types";
+import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.Optional(
     Type.String({
       description:
-        "Project directory to analyze (default: the working directory). The analyser runs there.",
+        "Project directory to analyze (default: the working directory).",
     }),
   ),
   limit: limitParam("findings to return, worst first"),
@@ -30,7 +29,7 @@ const Parameters = Type.Object({
       [Type.Literal("score"), Type.Literal("complexity"), Type.Literal("file")],
       {
         description:
-          "`score` ranks by severity then CRAP (default); `complexity` by cyclomatic; `file` by path then line.",
+          "How to rank the rows: `score` by severity then test-adjusted risk (default); `complexity` by branching; `file` by path then line.",
       },
     ),
   ),
@@ -45,12 +44,7 @@ async function executeCodeComplexity(
     params.sort,
   );
 
-  const head = statusTable({
-    scope: scopeLabel(details.path),
-    functions: details.functions_analyzed,
-    above_threshold: details.above_threshold,
-    status: details.status,
-  });
+  const head = "";
 
   const nothing = answerUnlessOk(head, details, "no complexity findings");
   if (nothing !== null) return nothing;
@@ -71,7 +65,6 @@ async function executeCodeComplexity(
           severity: row.severity,
         })),
       ),
-      moreLine(details.omitted, "finding"),
       `${counted(
         details.above_threshold,
         "function",
@@ -90,16 +83,17 @@ export const codeComplexityTool: PluginTool<
   CodeComplexityDetails
 > = {
   name: CODE_COMPLEXITY_TOOL,
+  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "analytics",
   label: "Code complexity",
   description:
-    "Analyses a project directory and answers with one row per " +
-    "function over the thresholds — path, symbol, line:col, cyclomatic, cognitive, CRAP, " +
-    "line count, which threshold was exceeded and how severe the finding is. Rows come back " +
-    "worst first and the call states how many it left out, so `limit` is the only way to " +
-    "widen it. Read-only: nothing in the project is touched.",
+    "Answers which functions in a project are too hard to follow: one row per function over " +
+    "the thresholds — path, symbol, line, the branching and cognitive scores, the " +
+    "test-adjusted risk, the line count, which threshold was exceeded and how severe the " +
+    "finding is. Rows come back worst first and the answer says how many it left out, so " +
+    "`limit` is the only way to widen it. Read-only — nothing in the project is touched.",
   promptSnippet:
-    "Find the functions over the complexity thresholds, ranked by severity and CRAP",
+    "Find the functions over the complexity thresholds, ranked worst first",
   promptGuidelines: [
     "Read complexity with code-complexity — never reach for a shell command instead of it.",
     "Bound the read with `limit` and rank it with `sort`; an unbounded read of a large project is noise, not a plan.",

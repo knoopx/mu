@@ -8,8 +8,6 @@ import {
   blocks,
   counted,
   missing,
-  moreLine,
-  statusTable,
   tableOf,
   toolResult,
 } from "../../core/lib/agent/toolText";
@@ -19,30 +17,30 @@ import type {
   CodeSymbolInspectDetails,
   CodeSymbolInspectParams,
 } from "../types";
+import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.String({
     minLength: 1,
     pattern: "^\\s*\\S",
     description:
-      "File to read, project-relative (e.g. `src/plugins/vcs/lib/ops.ts`).",
+      "The file to read, relative to the project root (e.g. `src/lib/format.ts`).",
   }),
   symbol: Type.Optional(
     Type.String({
       description:
-        "Export in that file to narrow the bundle to one symbol (e.g. `runLog`). Empty reads the whole file.",
+        "One export to narrow the answer to (e.g. `parseDate`). Empty reads the whole file.",
     }),
   ),
   root: Type.Optional(
     Type.String({
       description:
-        "Project root the analyser runs in (default: the working directory).",
+        "Project root to read from (default: the working directory).",
     }),
   ),
   limit: limitParam("exports and hotspots to return"),
 });
 
-/** The answer of a call that never reached the analyser: the same shape, failed. */
 const blankOf = (
   params: CodeSymbolInspectParams,
   error: string,
@@ -66,7 +64,6 @@ const blankOf = (
   error,
 });
 
-/** The file's surface: one line per export and how many files read it. */
 const surfaceOf = (details: CodeSymbolInspectDetails): string =>
   tableOf(
     details.rows.map((row) => ({
@@ -76,7 +73,6 @@ const surfaceOf = (details: CodeSymbolInspectDetails): string =>
     })),
   );
 
-/** The file's own complexity, as a section only when it has any. */
 const hotspotsOf = (details: CodeSymbolInspectDetails): string =>
   details.hotspots.length === 0
     ? ""
@@ -108,13 +104,7 @@ async function executeCodeSymbolInspect(
     params.limit ?? DEFAULT_FINDING_LIMIT,
   );
 
-  const head = statusTable({
-    file: details.path,
-    symbol: details.symbol,
-    reachable: details.reachable ? "yes" : "no",
-    entry_point: details.entry_point ? "yes" : "no",
-    status: details.status,
-  });
+  const head = "";
 
   const nothing = answerUnlessOk(head, details, `${file} has no exports`);
   if (nothing !== null) return nothing;
@@ -126,7 +116,6 @@ async function executeCodeSymbolInspect(
     blocks(
       head,
       surface,
-      moreLine(details.omitted, "export"),
       hotspots,
       details.reason === ""
         ? `${counted(details.export_count, "export")} — read by ${String(
@@ -143,14 +132,15 @@ export const codeSymbolInspectTool: PluginTool<
   CodeSymbolInspectDetails
 > = {
   name: CODE_SYMBOL_INSPECT_TOOL,
+  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "category",
   label: "File surface",
   description:
     "Answers what a file exposes and who uses it: one row per export with the number of " +
     "files that read it and whether it is type-only, plus whether the file is reachable and " +
-    "an entry point, its import counts, the complexity hotspots inside it, and any clone " +
-    "matches. `symbol` narrows the same bundle to one export and says why it is used or unused. " +
-    "Read this before changing a file you did not write. Read-only.",
+    "an entry point, its import counts, the complexity hotspots inside it, and any copied-code " +
+    "matches. `symbol` narrows the same answer to one export and says why it is used or " +
+    "unused. Read this before changing a file you did not write. Read-only.",
   promptSnippet:
     "Read one file's exports, who reads them, and its own complexity hotspots",
   promptGuidelines: [

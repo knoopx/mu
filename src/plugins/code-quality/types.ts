@@ -11,7 +11,6 @@ export type QualityToolStatus =
   | "empty"
   | "none";
 
-/** A chip of what the call read — the shared row shape, under this plugin's name. */
 export type QualityCell = ToolRowCell;
 
 export interface QualityCount {
@@ -41,13 +40,6 @@ export interface ComplexityRow {
   meter: QualityMeter;
 }
 
-/**
- * What every analyser answer carries, whatever it read: which analyser ran, how
- * it went, how much it left out, and why it failed. The figures each tool adds
- * are its own interface's, and the log's fold reads the shared four through
- * this name — so a field the fold needs cannot be missing from one tool's answer
- * while the fold still asks for it.
- */
 export interface QualityAnswer {
   analyzer: string;
   status: QualityToolStatus;

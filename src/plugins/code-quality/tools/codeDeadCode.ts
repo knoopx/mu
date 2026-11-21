@@ -7,21 +7,20 @@ import { fallowDeadCode } from "../lib/fallow";
 import {
   blocks,
   counted,
-  moreLine,
   scopeLabel,
-  statusTable,
   tableOf,
   toolResult,
 } from "../../core/lib/agent/toolText";
 import { answerUnlessOk } from "../lib/answer";
 import { limitParam } from "../lib/params";
 import type { CodeDeadCodeDetails, CodeDeadCodeParams } from "../types";
+import { JAVASCRIPT_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.Optional(
     Type.String({
       description:
-        "Project directory to scan (default: the working directory). The whole project graph is built either way.",
+        "Project directory to scan (default: the working directory).",
     }),
   ),
   limit: limitParam("findings to return"),
@@ -52,13 +51,7 @@ async function executeCodeDeadCode(
     params.scope,
   );
 
-  const head = statusTable({
-    scope: scopeLabel(details.path),
-    filter: params.scope ?? "all",
-    total_issues: details.total_issues,
-    entry_points: details.entry_points,
-    status: details.status,
-  });
+  const head = "";
 
   const nothing = answerUnlessOk(head, details, "nothing unused found");
   if (nothing !== null) return nothing;
@@ -80,7 +73,6 @@ async function executeCodeDeadCode(
           auto_fixable: row.fixable ? "yes" : "",
         })),
       ),
-      moreLine(details.omitted, "finding"),
       `${counted(
         details.total_issues,
         "issue",
@@ -95,14 +87,15 @@ export const codeDeadCodeTool: PluginTool<
   CodeDeadCodeDetails
 > = {
   name: CODE_DEAD_CODE_TOOL,
+  toolsets: [JAVASCRIPT_TOOLSET],
   icon: "sweep",
   label: "Dead code",
   description:
-    "Reads a project directory and answers with one row per " +
-    "unused thing — unused files, exports, types, enum and class members, plus dependency " +
-    "hygiene (unused, unlisted, duplicated exports) — each with its kind, path, symbol, line " +
-    "and whether the fix is mechanical. `scope` answers one category at a time; the per-category " +
-    "totals come back whether or not the rows are bounded. Read-only: nothing is deleted.",
+    "Answers what a project carries that nothing uses: one row per unused thing — files, " +
+    "exports, types, enum and class members, and dependency housekeeping (unused, unlisted, " +
+    "duplicated) — each with its kind, path, symbol, line and whether the fix is mechanical. " +
+    "`scope` answers one category at a time; the per-category totals come back whether or not " +
+    "the rows are bounded. Read-only — nothing is deleted.",
   promptSnippet:
     "Find unused files, exports, types, members and dependencies before deleting them",
   promptGuidelines: [

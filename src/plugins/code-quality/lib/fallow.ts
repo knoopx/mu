@@ -1,14 +1,3 @@
-/**
- * Reading an analyser's envelope.
- *
- * `fallow` answers every question with one JSON envelope whose keys differ per
- * command. Each function here turns one of those envelopes into the details
- * object a tool returns: the summary the analyser states, the findings it
- * found, and the status the transcript paints. A missing key reads as empty
- * rather than throwing, because a version of the analyser that renames a field
- * must cost a row, not a call.
- */
-
 import { runFallow, scopeDir, type AnalyserRun } from "./cli";
 import {
   listOf,
@@ -90,12 +79,6 @@ async function fallow(
   };
 }
 
-/**
- * The head every answer carries: the analyser that ran, the version that
- * answered, how the call ended, and how long it took. A tool adds its own
- * counts and rows below this, so the head of one answer can never drift from
- * the head of another.
- */
 const baseOf = (found: FallowRun): QualityToolHead => ({
   analyzer: "fallow",
   version: found.version,
@@ -121,7 +104,6 @@ const actionIsCheap = (entry: unknown): boolean =>
 const anyCheapAction = (record: JsonRecord): boolean =>
   listOf(record["actions"]).some(actionIsCheap);
 
-/** The first value that is actually there — an analyser names a thing differently per finding kind. */
 const firstText = (...values: readonly string[]): string =>
   values.find((value) => value !== "") ?? "";
 
@@ -149,14 +131,6 @@ const rowOfComplexity = (record: JsonRecord): ComplexityRow => ({
   meter: { score: 0, worst: 0 },
 });
 
-/**
- * Each row's own score, against the worst score in the same answer — the pair a
- * meter is drawn from. The score is CRAP, the largest figure the row prints, on
- * purpose: a bar must be a reading of a number the reader can see, so two rows
- * that both say `CRAP 110` draw the same bar. Scoring the row on its worst
- * complexity figure instead leaves a bar that measures something no line of the
- * row says, and equal numbers draw unequal bars.
- */
 function metered(rows: readonly ComplexityRow[]): ComplexityRow[] {
   const worst = rows.reduce(
     (top, row) => Math.max(top, Math.round(row.crap)),
@@ -237,7 +211,6 @@ export async function fallowComplexity(
   };
 }
 
-/** What each `scope` of `code-dead-code` answers with, by the envelope keys it reads. */
 const DEAD_KINDS: ReadonlyMap<
   string,
   { label: string; groups: readonly string[] }
@@ -255,14 +228,12 @@ const DEAD_KINDS: ReadonlyMap<
   ],
 ]);
 
-/** The category an envelope key reports, without the prefix the analyser hangs off it. */
 const deadGroupOf = (key: string): string =>
   key
     .replace(/^unused_/, "")
     .replace(/^unlisted_/, "")
     .replace(/^duplicate_/, "");
 
-/** What a reader calls that category: `unused_class_members` is an unused class member. */
 const deadKindOf = (key: string): string =>
   key.replace(/_/g, " ").replace(/s$/, "");
 
@@ -271,7 +242,6 @@ interface DeadGroup {
   entries: JsonRecord[];
 }
 
-/** Every array the envelope reports findings in, kept or dropped by the scope the call asked for. */
 function deadGroupsOf(
   envelope: JsonRecord,
   groups: readonly string[] | null,
@@ -284,7 +254,6 @@ function deadGroupsOf(
   });
 }
 
-/** The name of an unused thing: an export, a package, a binary, a member of a parent, or the file itself. */
 function deadNameOf(record: JsonRecord): string {
   const named = firstText(
     textOf(record, "export_name"),
@@ -424,7 +393,6 @@ const surfaceRowOf = (record: JsonRecord): SurfaceRow => ({
   type_only: record["is_type_only"] === true,
 });
 
-/** What the analyser says about the file itself, with the counts it left out filled from the rows. */
 function identityOf(
   envelope: JsonRecord,
   exports: number,
