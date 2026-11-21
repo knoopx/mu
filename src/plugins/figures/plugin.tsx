@@ -1,27 +1,20 @@
-/**
- * figures — a plot, drawn from the data the call left behind.
- *
- * A plot is drawn from the figure in the call's `details`, never from a bitmap,
- * which is why a session resumed next week still shows it in the theme it is
- * wearing now. Its row surface is the plot's own widget over the plot's own shape.
- */
-
 import { definePlugin } from "../core/lib/plugin/manifest";
-import { chartRenderTool } from "./tools/chartRender";
 import {
   ChartToolRows,
   chartChipsOf,
   chartToolPreviewOf,
   isChartTool,
 } from "./components/ChartToolRows";
+import { CHART_RENDER_TOOL, FIGURES_ICON, FIGURES_PLUGIN } from "./constants";
+import type { ChartFigure } from "./types";
+import { chartRenderTool } from "./tools/chartRender";
 
 export const figuresPlugin = definePlugin(
-  "figures",
+  FIGURES_PLUGIN,
   {
     title: "Figures",
-    summary:
-      "Charts plotted in the log, and the plot read back as figures rather than as a picture.",
-    icon: "insights",
+    summary: "Draws a chart in the log, and states its numbers in words.",
+    icon: FIGURES_ICON,
     category: "surface",
   },
   (app) => {

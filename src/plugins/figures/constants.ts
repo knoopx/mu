@@ -1,53 +1,32 @@
-/**
- * What the figures plugin shares: the tool name a user's guardrail rule points
- * at, the bounds a plot lives inside, and the geometry of the canvas adwaita
- * draws on.
- */
+import type { IconName } from "adwaita-gpuix";
+
+import type { ToolsetRef } from "../core/lib/plugin/toolsets";
+
+export const FIGURES_PLUGIN = "figures";
 
 export const CHART_RENDER_TOOL = "chart-render";
 
 export const CHART_TOOL_LABEL = "Chart";
 
-/**
- * How many points a plot holds.
- *
- * A bar is a flex child of the row it stands in, so past a few dozen bars the
- * picture stops being a picture and becomes a texture. The cap is what makes the
- * tool answer say "group these yourself" instead of drawing a comb.
- *
- * It is also the only bound on how wide a bar is: a bar fills the slot the row's
- * layout gives it, and there is no pixel cap on it. Two categories are two wide
- * bars, sixty is a comb, and both are the plot the caller asked for — a fixed
- * bar width is what turned nine monthly figures into nine sticks in a field of
- * air, which is why the width left the constants file rather than moving here.
- */
+export const FIGURES_ICON: IconName = "insights";
+
 export const MAX_POINTS = 64;
 
-/** How many series one plot carries: the ramp core builds is this long. */
 export const MAX_SERIES = 8;
 
-/** How many of the plotted points are read back to the model as figures. */
 export const MAX_READOUT_POINTS = 24;
 
-/** An axis label longer than this is clipped: it is a tick, not a sentence. */
 export const MAX_LABEL_CHARS = 24;
 
-/**
- * How many points a line may carry and still have a marker at every one.
- *
- * A marker is a dot the eye counts; past a dozen on one canvas they are a second
- * series drawn over the first, and the thing the line was showing — its shape —
- * is what gets buried. A run this short is marked whatever the caller left
- * unsaid; a longer one marks only the point it points at.
- */
 export const MAX_MARKED_POINTS = 12;
 
-/** The plot box the height parameter is bounded to, in px. */
 export const MIN_PLOT_HEIGHT = 72;
 export const MAX_PLOT_HEIGHT = 360;
 
-/* Plot geometry ------------------------------------------------------------ */
-
-/** A plot's geometry: the box adwaita draws in, and the width a line's canvas is laid out at. */
 export const CHART_HEIGHT = 168;
 export const CHART_CANVAS_WIDTH = 560;
+
+export const FIGURES_TOOLSET: ToolsetRef = {
+  name: "figures",
+  summary: "Draw a chart in the log, and state its numbers in words",
+};
