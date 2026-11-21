@@ -132,12 +132,6 @@ question asks person at window one or more questions with choices, and waits for
 
 ![A question over the input box, with its options listed](docs/screens/questions.png)
 
-## skills
-
-skill is page of instructions for one kind of task. App puts one line per skill in front of model on every turn, and model reads body only when task matches. List says which skills came with build and which conversation wrote. Kept skill carries its reason, how often it was read, and its version. Skill that names skill nobody holds is reported. Skill build ships cannot be overwritten or removed by conversation.
-
-![Skills this build carries, with read counts, ages and versions](docs/screens/skills.png)
-
 ## toolsets
 
 toolsets lists app tools by group, for agent to reach. Each group says what it is for, how many tools it holds, and whether model can see them yet. Declaring one group makes its tools available from next request, and group stays open for rest of conversation.
@@ -146,7 +140,7 @@ toolsets lists app tools by group, for agent to reach. Each group says what it i
 
 ## memory
 
-memory keeps records in two scopes. Project records belong to folder and outlive conversation. Global records follow you to every folder, and write must name global scope. Store lists what it holds with kind, scope and one-line summary, answers words with matching records, brings one record whole with links, labelled facts, and who wrote each version and why. Update names version it read, so two writers cannot overwrite each other in silence. Mark that says you stood behind record yourself cannot be set by tool.
+memory keeps records in two scopes. Project records belong to folder and outlive conversation. Global records follow you to every folder, and write must name global scope. Store lists what it holds with kind, scope and one-line summary, answers words with matching records, brings one record whole with links, labelled facts, and who wrote each version and why. Update names version it read, so two writers cannot overwrite each other in silence. Mark that says you stood behind record yourself cannot be set by tool. Page of instructions for one kind of task is a record of kind skill: one line per page stands in front of model on every turn, and model reads body only when task matches. Page build ships arrives with that build, and conversation cannot overwrite or remove it.
 
 ![What the project remembers, and records nobody has confirmed](docs/screens/memories.png)
 

@@ -2,7 +2,7 @@
 
 mu carries its plugins in two places: the plugins written into this tree, and
 the plugin folders it finds on disk. A folder is a plugin in the same sense as a
-built-in one — it registers tools, panels, log rows, skills and extensions
+built-in one — it registers tools, panels, log rows, memory pages and extensions
 through the same api — and the plugins panel lists both, switching either one off
 the same way.
 
@@ -54,7 +54,7 @@ The module answers with a default export of `{ name, setup(app) }`. `name` is
 repeated so a folder whose module drifted from its manifest is refused rather
 than loaded under the wrong name, and `setup` is handed the same api a plugin
 written inside mu is handed: `app.tools`, `app.log`, `app.lenses`, `app.testing`,
-`app.checks`, `app.composer`, `app.banner`, `app.skills`, `app.extensions`.
+`app.checks`, `app.composer`, `app.banner`, `app.memory`, `app.extensions`.
 
 [`docs/plugin-folders/wordcount/`](plugin-folders/wordcount) is a whole example,
 and a test takes it through the roster and the plugin host so the example cannot
