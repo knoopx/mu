@@ -1,3 +1,4 @@
+import { Listeners } from "../utils/observer";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SCHEMES, type AccentKey, type ColorScheme } from "adwaita-gpuix";
@@ -111,14 +112,14 @@ function saveSelection(selection: ThemeSelection): void {
   } catch {}
 }
 
-type Listener = () => void;
+const listeners = new Listeners();
 
-const listeners = new Set<Listener>();
+const subscribe = listeners.subscribe;
 
 let state: ThemeState = { applied: readSaved(), preview: null };
 
 function emit(): void {
-  for (const listener of [...listeners]) listener();
+  listeners.notify();
 }
 
 function same(a: ThemeSelection, b: ThemeSelection): boolean {
@@ -155,13 +156,6 @@ function setApplied(
 
 function apply(selection: ThemeSelection): boolean {
   return setApplied(selection, true);
-}
-
-function subscribe(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
 }
 
 function getState(): ThemeState {

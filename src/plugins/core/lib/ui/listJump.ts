@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
 import type { EventPayload } from "@gpuix/native";
 import { canonicalKey } from "adwaita-gpuix";
@@ -15,15 +8,11 @@ import { addInputListener } from "../../../../window/window";
 
 export type JumpDirection = -1 | 1;
 
-/**
- * How a key asks to move the log: to the point before or after the one showing,
- * or to one of the two ends of it.
- */
 export type JumpMove = JumpDirection | "start" | "end";
 
-const SETTLE_PASSES = 2;
+export const endAnchorOf = (rowCount: number): number => rowCount;
 
-function jumpTargetRow(
+export function jumpTargetRow(
   targets: readonly number[],
   topRow: number,
   direction: JumpDirection,
@@ -56,10 +45,8 @@ export interface ListJumpBindings {
 
   next: string;
 
-  /** The key that sends the log to its first row, when it has one. */
   start?: string;
 
-  /** The key that sends the log to its last row, when it has one. */
   end?: string;
 }
 
@@ -68,95 +55,137 @@ export interface ListJumpOptions {
 
   targets: readonly number[];
 
-  /**
-   * The last row the list draws, which is where an end jump lands: 0 when the
-   * log has nothing past its first row, and then has no end to jump to.
-   */
-  lastRow: number;
+  rowCount: number;
 
   enabled: boolean;
 
   bindings: ListJumpBindings;
-
-  onJump?: (target: number, isEnd: boolean) => void;
 }
 
 export interface ListJump {
   jump: (move: JumpMove) => boolean;
 
-  onVisibleRange: (event: EventPayload) => void;
+  reveal: (target: number) => boolean;
+
+  toEnd(): void;
+
+  /**
+   * Counts the moves the log has made, whether a scroll made them or the app
+   * did, and the page reads the figures again on every one of them. A report of
+   * a range the list already reported is not a move.
+   */
+  moves: number;
+
+  onVisibleRange(event: EventPayload): void;
 }
 
-/** The row a visible-range event reports, when the list reports one. */
-function rangeStart(event: EventPayload): number | null {
-  return typeof event.startIndex === "number" ? event.startIndex : null;
-}
+export function useListJump(options: ListJumpOptions): ListJump {
+  const { listRef, targets, rowCount, enabled, bindings } = options;
+  const renderer = useGpuixRequired();
 
-/**
- * What the list's latest report means for the jump still in flight: nothing is
- * jumping, the jump has landed, the list needs another push, or the jump gives
- * up rather than fight a row the list refuses to show.
- */
-type JumpSettlement = "idle" | "arrived" | "nudge" | "give-up";
+  const live = useRef({ targets, enabled, rowCount });
+  live.current = { targets, enabled, rowCount };
 
-function settleJump(
-  pending: number,
-  start: number,
-  passes: number,
-): JumpSettlement {
-  if (start === pending) return "arrived";
-  return passes < SETTLE_PASSES ? "nudge" : "give-up";
-}
-
-/**
- * The row a jump asked the list to show, and how many times the list has been
- * asked. A list reports what it is showing after every scroll, and a jump is
- * only settled when the report agrees with the request.
- */
-function useJumpTracker() {
-  const topRow = useRef<number | null>(null);
-  const pending = useRef<number | null>(null);
-  const passes = useRef(0);
-
-  const arm = useCallback((target: number): void => {
-    pending.current = target;
-    passes.current = 0;
+  // The list says what it can see when it moves, and the app asks it to say
+  // again after a jump of its own, so the page reads the figures anew.
+  const [moves, setMoves] = useState(0);
+  const moved = useCallback((): void => {
+    setMoves((before) => before + 1);
   }, []);
 
-  const settle = useCallback((): void => {
-    pending.current = null;
-  }, []);
+  // The range the list reported last. A report asks for the figures to be read
+  // again only when it says what the last one did not: two reports of one range
+  // describe one place, and a bump per report re-renders the page, which lays
+  // the list out again, which reports again, and so on until React stops it.
+  const reported = useRef<{
+    start: number | null;
+    end: number | null;
+  } | null>(null);
 
-  const report = useCallback((start: number): JumpSettlement => {
-    topRow.current = start;
-    const wanted = pending.current;
-    if (wanted === null) return "idle";
-    return settleJump(wanted, start, passes.current);
-  }, []);
-
-  /** Another push for the row still in flight, and how many it has had. */
-  const nudge = useCallback((): number | null => {
-    passes.current += 1;
-    return pending.current;
-  }, []);
-
-  /** The row a new jump counts from: the one in flight, else the one shown. */
-  const base = useCallback(
-    (): number | null => pending.current ?? topRow.current,
-    [],
+  const moveTo = useCallback(
+    (target: number): void => {
+      const id = listRef.current?.id;
+      if (id === undefined) return;
+      renderer.scrollToItem?.(id, target, 0);
+      moved();
+    },
+    [listRef, renderer, moved],
   );
 
-  return useMemo(
-    () => ({ arm, settle, report, nudge, base }),
-    [arm, settle, report, nudge, base],
+  const topRow = useCallback((): number => {
+    const id = listRef.current?.id;
+    if (id === undefined) return 0;
+    return renderer.getListScrollTop?.(id)?.[0] ?? 0;
+  }, [listRef, renderer]);
+
+  const toEnd = useCallback((): void => {
+    moveTo(endAnchorOf(live.current.rowCount));
+  }, [moveTo]);
+
+  const jump = useCallback(
+    (move: JumpMove): boolean => {
+      if (live.current.enabled === false) return false;
+      const stops = live.current.targets;
+      const rows = live.current.rowCount;
+
+      if (move === "end") {
+        toEnd();
+        return true;
+      }
+      if (move === "start") {
+        if (rows <= 1) return false;
+        moveTo(0);
+        return true;
+      }
+
+      if (stops.length < 2) return false;
+      const from = topRow();
+      const target = jumpTargetRow(stops, from, move);
+      if (target === null) return false;
+      moveTo(target);
+      return true;
+    },
+    [topRow, moveTo, toEnd],
   );
+
+  const reveal = useCallback(
+    (target: number): boolean => {
+      if (target < 0 || live.current.rowCount <= 0) return false;
+      moveTo(Math.min(target, endAnchorOf(live.current.rowCount)));
+      return true;
+    },
+    [moveTo],
+  );
+
+  const jumpRef = useRef(jump);
+  jumpRef.current = jump;
+
+  const onVisibleRange = useCallback(
+    (event: EventPayload): void => {
+      const start =
+        typeof event.startIndex === "number" ? event.startIndex : null;
+      const end = typeof event.endIndex === "number" ? event.endIndex : null;
+      const last = reported.current;
+      if (last !== null && last.start === start && last.end === end) return;
+      reported.current = { start, end };
+      moved();
+    },
+    [moved],
+  );
+
+  useEffect(
+    () =>
+      addInputListener((event) => {
+        const move = jumpMoveOf(event, bindings);
+        if (move === null) return false;
+        return jumpRef.current(move);
+      }),
+    [bindings.prev, bindings.next, bindings.start, bindings.end],
+  );
+
+  return { jump, reveal, toEnd, moves, onVisibleRange };
 }
 
-/** Whether the jump landed on the last stop, which is the end of the log. */
-const isLastStop = (stops: readonly number[], target: number): boolean =>
-  target >= (stops[stops.length - 1] as number);
-
-/** Which way a key asks to move, when it is one of the jump bindings. */
 function jumpMoveOf(
   event: EventPayload,
   bindings: ListJumpBindings,
@@ -168,121 +197,4 @@ function jumpMoveOf(
   if (matchesBinding(event, bindings.prev)) return -1;
   if (matchesBinding(event, bindings.next)) return 1;
   return null;
-}
-
-export function useListJump(options: ListJumpOptions): ListJump {
-  const { listRef, targets, lastRow, enabled, bindings, onJump } = options;
-  const renderer = useGpuixRequired();
-
-  const live = useRef({ targets, enabled, onJump, lastRow });
-  live.current = { targets, enabled, onJump, lastRow };
-
-  const tracker = useJumpTracker();
-  const [request, setRequest] = useState<{
-    target: number;
-    seq: number;
-  } | null>(null);
-  const seqRef = useRef(0);
-
-  const scrollTo = useCallback(
-    (target: number): boolean => {
-      const id = listRef.current?.id;
-      if (id === undefined) return false;
-      renderer.scrollToItem?.(id, target, 0);
-      return true;
-    },
-    [listRef, renderer],
-  );
-
-  const anchorRow = useCallback((): number => {
-    const id = listRef.current?.id;
-    if (id === undefined) return 0;
-    const anchor = renderer.getListScrollTop?.(id);
-    return anchor != null && anchor.length > 0 ? (anchor[0] ?? 0) : 0;
-  }, [listRef, renderer]);
-
-  /**
-   * Send the list to a row, and say whether the log is now at its end.
-   *
-   * `chase` is whether the row is one the list can be nudged onto: a jump
-   * between points asks again until the report agrees, because the heights on
-   * the way there may still be estimates.
-   */
-  const moveTo = useCallback(
-    (target: number, isEnd: boolean, chase: boolean): boolean => {
-      if (chase === true) tracker.arm(target);
-      live.current.onJump?.(target, isEnd);
-      seqRef.current += 1;
-      setRequest({ target, seq: seqRef.current });
-      return true;
-    },
-    [tracker],
-  );
-
-  const jump = useCallback(
-    (move: JumpMove): boolean => {
-      if (live.current.enabled === false) return false;
-      const stops = live.current.targets;
-
-      if (move === "start" || move === "end") {
-        const last = live.current.lastRow;
-        if (last <= 0) return false;
-        // Asking the list for the last row of the log is a request that runs
-        // past what fits, so it shows the bottom it has and the report that
-        // follows can never name the row that was asked for: there is nothing
-        // to chase. The first row is a row the list can be nudged onto.
-        return moveTo(
-          move === "start" ? 0 : last,
-          move === "end",
-          move === "start",
-        );
-      }
-
-      if (stops.length < 2) return false;
-      const from = tracker.base() ?? anchorRow();
-      const target = jumpTargetRow(stops, from, move);
-      if (target === null) return false;
-      return moveTo(target, isLastStop(stops, target), true);
-    },
-    [anchorRow, moveTo, tracker],
-  );
-
-  const jumpRef = useRef(jump);
-  jumpRef.current = jump;
-
-  useLayoutEffect(() => {
-    if (request === null) return;
-    scrollTo(request.target);
-  }, [request, scrollTo]);
-
-  const onVisibleRange = useCallback(
-    (event: EventPayload): void => {
-      const start = rangeStart(event);
-      if (start === null) return;
-      switch (tracker.report(start)) {
-        case "idle":
-        case "arrived":
-        case "give-up":
-          tracker.settle();
-          return;
-        case "nudge": {
-          const wanted = tracker.nudge();
-          if (wanted !== null) scrollTo(wanted);
-          return;
-        }
-      }
-    },
-    [scrollTo, tracker],
-  );
-
-  useEffect(
-    () =>
-      addInputListener((event) => {
-        const move = jumpMoveOf(event, bindings);
-        if (move !== null) jumpRef.current(move);
-      }),
-    [bindings.prev, bindings.next, bindings.start, bindings.end],
-  );
-
-  return { jump, onVisibleRange };
 }

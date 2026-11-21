@@ -1,13 +1,3 @@
-/**
- * The full-screen picture.
- *
- * The view is window-wide state rather than a row's, so three things have to hold
- * of it and none is visible from the component that draws it: the keys the picture
- * answers are the keys it prints (Escape puts it away, and the arrows are printed
- * only when there is a group to walk), a group wraps without losing its place, and
- * the snapshot a subscription reads does not change unless the view does — or the
- * window would redraw itself on every keystroke that came while a picture was up.
- */
 import { describe, expect, test } from "bun:test";
 
 import { ImageViewerStore, viewerHints } from "./imageViewer";
@@ -48,6 +38,25 @@ describe("ImageViewerStore", () => {
     expect(viewer.current?.active).toBe(0);
     viewer.press("left");
     expect(viewer.current?.active).toBe(2);
+  });
+
+  // The window route stops at the first scope that answers a press, so the
+  // press that puts the picture away never reaches the scopes behind it.
+  test("the picture holds the keyboard while it stands up front", () => {
+    const viewer = new ImageViewerStore();
+    viewer.open(picture("a"));
+    expect(viewer.holds()).toBe(true);
+    expect(viewer.press("x")).toBe(false);
+    expect(viewer.holds()).toBe(true);
+
+    expect(viewer.press("escape")).toBe(true);
+    expect(viewer.isOpen()).toBe(false);
+    expect(viewer.holds()).toBe(false);
+  });
+
+  test("no keystroke is held while no picture stands up front", () => {
+    const viewer = new ImageViewerStore();
+    expect(viewer.holds()).toBe(false);
   });
 
   test("a picture with no pixels never opens", () => {

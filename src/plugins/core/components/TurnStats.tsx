@@ -19,8 +19,6 @@ interface Segment {
   icon?: IconName;
   text: string;
 
-  /** A figure the run is still moving — a rate read off a decode in flight —
-   * stands in the accent so it reads as the live one, not a settled record. */
   live?: boolean;
 }
 
@@ -64,7 +62,7 @@ function StatsLine(props: {
   const muted = mutedText(t);
   const live = t.color.accent.base;
   const size = t.type.caption;
-  // A mark in a stat line stands beside figures of this size and takes its measure.
+
   const glyph = glyphForText(size);
   const row: StyleDesc = {
     display: "flex",
@@ -123,10 +121,6 @@ export interface TurnStatsProps {
 
 export function TurnStatsLine({ stats, style }: TurnStatsProps): JSX.Element {
   return (
-    // One separator for the figures of a run, wherever they are read: a turn's own
-    // footer and the bar at the foot of the window print the same numbers thirty
-    // pixels apart, and a `|` up top against a `·` below reads as two kinds of
-    // figure where there is one.
     <StatsLine segments={turnSegments(stats)} separator={DOT} style={style} />
   );
 }

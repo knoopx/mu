@@ -1,39 +1,77 @@
-/**
- * Where the log has a point to jump between.
- *
- * The transcript list draws every item in a fixed number of rows, so a jump
- * target is the row an item starts at. The points a reader walks are the turns
- * of the conversation — what someone asked and what the agent said — while a
- * tool row is only ever part of the answer above it.
- */
 import type { TranscriptItem } from "../agent/transcriptState";
+import { daySeparatorCount, dayStartIndexesOf } from "../session/days";
 
-const TRANSCRIPT_ROW_STRIDE = 2;
+export const TRANSCRIPT_ROW_STRIDE = 2;
+
+/** The probe the page stands after the log's last row, and reads for its end. */
+export const TRANSCRIPT_TAIL_PROBE_ROWS = 1;
 
 function isConversationPoint(item: TranscriptItem): boolean {
   return item.kind === "user" || item.kind === "assistant";
 }
 
-/** The rows of the conversation points, in the order the log shows them. */
+function beganAt(item: TranscriptItem): number | null {
+  if (item.kind === "user") return item.ts ?? null;
+  if (item.kind === "assistant")
+    return item.startTs ?? item.usage?.startTs ?? null;
+  return null;
+}
+
+function seamShiftOf(
+  items: readonly TranscriptItem[],
+): (index: number) => number {
+  const starts = dayStartIndexesOf(items);
+  let seen = 0;
+  return (index: number): number => {
+    while (seen < starts.length && (starts[seen] ?? -1) <= index) seen += 1;
+    return seen;
+  };
+}
+
+const rowOf = (
+  items: readonly TranscriptItem[],
+  index: number,
+  seamsAbove: (index: number) => number,
+): number => (index + seamsAbove(index)) * TRANSCRIPT_ROW_STRIDE;
+
 export function transcriptPointRows(
   items: readonly TranscriptItem[],
 ): number[] {
-  const rows = new Set<number>();
+  const seamsAbove = seamShiftOf(items);
+  const rows: number[] = [];
   items.forEach((item, index) => {
-    if (isConversationPoint(item)) rows.add(index * TRANSCRIPT_ROW_STRIDE);
+    if (isConversationPoint(item)) rows.push(rowOf(items, index, seamsAbove));
   });
-  return [...rows].sort((a, b) => a - b);
+
+  return rows;
 }
 
-/**
- * The row the last item starts on: the end of the log.
- *
- * A streaming run hangs a loader below the items, but asking the list for the
- * row of its last item is already a request past what fits, so the list lands
- * on its bottom either way and the end stays the items'.
- *
- * A log with a single row has no end past its first row and answers 0.
- */
-export function transcriptLastRow(items: readonly TranscriptItem[]): number {
-  return items.length === 0 ? 0 : (items.length - 1) * TRANSCRIPT_ROW_STRIDE;
+export function pointRowAt(
+  items: readonly TranscriptItem[],
+  moment: number,
+): number | null {
+  const seamsAbove = seamShiftOf(items);
+  let landed: number | null = null;
+  let first: number | null = null;
+
+  items.forEach((item, index) => {
+    if (!isConversationPoint(item)) return;
+
+    const row = rowOf(items, index, seamsAbove);
+    if (first === null) first = row;
+
+    const at = beganAt(item);
+    if (at !== null && at <= moment) landed = row;
+  });
+
+  return landed ?? first;
+}
+
+export function transcriptRowCount(items: readonly TranscriptItem[]): number {
+  if (items.length === 0) return 0;
+  return (
+    (items.length + daySeparatorCount(items)) * TRANSCRIPT_ROW_STRIDE -
+    1 +
+    TRANSCRIPT_TAIL_PROBE_ROWS
+  );
 }

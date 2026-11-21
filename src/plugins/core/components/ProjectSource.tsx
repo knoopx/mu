@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { createContext, useContext, type ReactNode } from "react";
-import {
-  loadProjectSummary,
-  type ProjectSummaryModel,
-} from "../lib/project/projectSummary";
+import { readProjectMeta, type ProjectMeta } from "../lib/project/projectMeta";
 import {
   readWorkspaceStatus,
   type WorkspaceStatus,
@@ -12,16 +9,10 @@ import {
 export interface ProjectSource {
   workspace(cwd: string): WorkspaceStatus;
 
-  projectSummary(cwd: string): Promise<ProjectSummaryModel>;
+  projectMeta(cwd: string): ProjectMeta;
 
   readFile(path: string): string | null;
 }
-
-const LIVE_PROJECT: ProjectSource = {
-  workspace: (cwd) => readWorkspaceStatus(cwd),
-  projectSummary: (cwd) => loadProjectSummary({ cwd }),
-  readFile: (path) => readText(path),
-};
 
 function readText(path: string): string | null {
   try {
@@ -30,6 +21,12 @@ function readText(path: string): string | null {
     return null;
   }
 }
+
+const LIVE_PROJECT: ProjectSource = {
+  workspace: (cwd) => readWorkspaceStatus(cwd),
+  projectMeta: (cwd) => readProjectMeta(cwd),
+  readFile: (path) => readText(path),
+};
 
 const ProjectSourceContext = createContext<ProjectSource>(LIVE_PROJECT);
 

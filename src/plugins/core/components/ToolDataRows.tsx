@@ -1,46 +1,59 @@
-/**
- * The row primitives every tool result is drawn from: a chip line of what a
- * call resolved, a data row, a summary line, a state line, a section head and
- * the running block. One plugin paints a finding and another a revision, and
- * the log must not be able to tell them apart — so the shapes are stated once
- * here and a tool's own view only fills them in.
- */
-
-import type { JSX } from "react";
+import { memo, type JSX } from "react";
 import type { StyleDesc } from "@gpuix/react";
 import {
   Badge,
   Icon,
   Skeleton,
   T,
+  codePalette,
   useAdwaita,
   type AdwaitaTheme,
   type BadgeVariant,
+  type DiffToken,
   type IconName,
 } from "adwaita-gpuix";
 
 import type { ToolTranscriptItem } from "../lib/agent/transcriptState";
 import { firstLine } from "../../../utils/truncate";
-import { StateSpinner } from "./StateSpinner";
+import { FileLink } from "./FileLink";
 import { ToolStateLine } from "./ToolStateLine";
-import { chipGlyphOf } from "../lib/ui/toolChipIcons";
-import { mutedText } from "../lib/ui/theme";
+import { useSourceTokens } from "../hooks/useSourceTokens";
 import {
-  INLINE_GLYPH,
+  codeLinesOf,
+  type CodeLine,
+  type CodeLines,
+  type SourceRowTokens,
+} from "../lib/syntax/sourceRows";
+import { chipGlyphOf } from "../lib/ui/toolChipIcons";
+import { mutedText, withAlpha } from "../lib/ui/theme";
+import {
+  FIGURE_DETAIL,
+  FIGURE_LEAD,
   METER_RULE_HEIGHT,
   METER_RULE_RADIUS,
   METER_TRACK_WIDTH,
   MARKER_GLYPH,
+  ROW_DETAIL,
+  ROW_LEAD,
+  figureDetailBox,
+  figureLeadBox,
+  monoTextWidth,
+  plainWeight,
+  rowDetailBox,
+  rowLeadBox,
+  titleWeight,
+  TOOL_CHIP_FIGURE,
+  TOOL_CHIP_LABEL,
   emphasisWeight,
   lineBox,
-  subLineIndent,
+  toolChipGlyph,
 } from "../lib/ui/tokens";
 import {
   toolBodyColumn,
   toolEllipsis,
   toolGapColumn,
+  toolGrow,
   toolLine,
-  toolMark,
   toolMonoOneLine,
   toolOneLine,
   toolText,
@@ -53,36 +66,30 @@ import {
   toolChip,
   toolChipLine,
   toolDataRow,
+  ROW_COVER,
+  toolBadgeInLead,
   toolFigureRow,
+  toolFigureStack,
+  toolLeadLine,
+  type ToolRowFile,
   toolFigureSlot,
+  toolIdInk,
   toolIdText,
   toolKeyColumn,
+  toolRowListColumn,
   toolStatusIcon,
   toolStatusTone,
   toolToneColor,
   type ToolPaintRow,
   type ToolPaintSection,
   type ToolRowCell,
+  type ToolRowCover,
+  type ToolRowFigure,
   type ToolRowFigureColumns,
   type ToolRowMeter,
   type ToolRowTone,
 } from "../lib/ui/toolRowPaint";
 
-/**
- * The chips a call resolved, riding the right end of its header's single line:
- * what it was pointed at and what it resolved there.
- *
- * They belong to the header because they are the call rather than its answer, and a
- * header is one row tall — so the line never wraps and gives way at its end instead
- * of pushing the tool's own name onto a second row. They stand at the end of the
- * line, against the status mark, because the figures of successive rows are read
- * down a column: a chip line that starts after a title of varying length is a row
- * of numbers that never line up.
- *
- * A chip says its figure with a mark where the vocabulary in `toolChipIcons` has
- * one, and with its word where it does not. The value keeps its text — a mark is a
- * noun, never a number.
- */
 export function ToolHeaderChips({
   cells,
 }: {
@@ -107,19 +114,23 @@ export function ToolHeaderChips({
         return (
           <div key={`${cell.label}/${cell.value}`} style={toolChip(t)}>
             {glyph === null ? (
-              <T size="caption" color={mutedText(t)} style={{ flexShrink: 0 }}>
+              <T
+                size={TOOL_CHIP_LABEL}
+                color={mutedText(t)}
+                style={{ flexShrink: 0 }}
+              >
                 {cell.label}
               </T>
             ) : (
               <Icon
                 name={glyph}
-                size={INLINE_GLYPH}
+                size={toolChipGlyph(t)}
                 color={mutedText(t)}
                 style={{ flexShrink: 0 }}
               />
             )}
             <T
-              size="body"
+              size={TOOL_CHIP_FIGURE}
               color={t.color.text.primary}
               style={{ flexShrink: 0, fontFamily: t.type.fontFamilyMono }}
             >
@@ -132,7 +143,6 @@ export function ToolHeaderChips({
   );
 }
 
-/** How far a row's score fills its track, in the tone of the row. */
 function ToolMeterBar({
   meter,
   color,
@@ -159,8 +169,7 @@ function ToolMeterBar({
         style={{
           height: METER_RULE_HEIGHT,
           borderRadius: METER_RULE_RADIUS,
-          // The track is the column: an invisible one leaves a score reading as
-          // a dash of no particular length, floating where nothing anchors it.
+
           backgroundColor: t.color.divider.default,
           display: "flex",
           flexDirection: "column",
@@ -181,51 +190,175 @@ function ToolMeterBar({
   );
 }
 
-/** A trailing figure is a set of numbers and words measured in mono, so its
- *  digits line up down the column the way the id column's do. */
 const toolFigureText = (t: AdwaitaTheme): StyleDesc => ({
   fontFamily: t.type.fontFamilyMono,
   flexShrink: 0,
-  // The figure stands in a column the list measured, so it is clipped there
-  // rather than broken over two lines and lifting the row out of the pitch.
+
   ...toolEllipsis,
 });
 
-/** The body of a row: what it is about, where it is, and the lines under it.
- *  A member line stands under its parent's body, so it clears the id column the
- *  list measured rather than a column of its own choosing. */
+function SourceLine({
+  runs,
+  size,
+  plain,
+  lineHeight,
+  indent = 0,
+  weight,
+}: {
+  runs: readonly DiffToken[];
+  size: "caption" | "micro";
+  plain: string;
+  lineHeight: number;
+  indent?: number;
+  weight?: number;
+}): JSX.Element {
+  const t = useAdwaita();
+  const palette = codePalette(t);
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "row",
+        alignItems: "center",
+        ...toolGrow,
+        lineHeight,
+        ...(indent === 0 ? {} : { paddingLeft: indent }),
+      }}
+    >
+      {runs.map((token, at) => (
+        <T
+          key={at}
+          size={size}
+          {...(weight === undefined ? {} : { weight })}
+          color={token.kind === "plain" ? plain : palette[token.kind]}
+          style={{
+            fontFamily: t.type.fontFamilyMono,
+            whiteSpace: "nowrap",
+            lineHeight,
+
+            flexShrink: at === runs.length - 1 ? 1 : 0,
+            minWidth: 0,
+          }}
+        >
+          {token.text}
+        </T>
+      ))}
+    </div>
+  );
+}
+
+const painted = (line: CodeLine | undefined): line is CodeLine =>
+  line !== undefined && line.runs.length > 0;
+
 function ToolRowBody({
   primary,
   secondary,
   members,
-  keyWidth,
+  file,
+  code,
+  badge = "",
+  variants = {},
+  badgeInLead = false,
+  linkable = true,
+  emphasise = true,
   muted = false,
 }: {
   primary: string;
   secondary: string;
   members: readonly string[];
-  keyWidth: number;
-  /** The primary line is a placeholder, and reads at the weight of the line under it. */
+
+  file?: ToolRowFile;
+
+  badge?: string;
+
+  variants?: Readonly<Record<string, BadgeVariant>>;
+
+  badgeInLead?: boolean;
+
+  linkable?: boolean;
+
+  emphasise?: boolean;
+
   muted?: boolean;
+
+  code?: CodeLines | null;
 }): JSX.Element {
   const t = useAdwaita();
-  // Two lines of text per row and never more: each line is one line of text with
-  // a marked cut, so no row of the table stands taller than its neighbours and
-  // the figures stay level down the list.
-  const lines = (
-    <>
+
+  const link =
+    linkable && file !== undefined && file.path !== "" ? file : undefined;
+  const lead = emphasise ? emphasisWeight(t) : plainWeight(t);
+
+  const leadBox: StyleDesc = { ...toolOneLine, lineHeight: rowLeadBox(t) };
+  const detailBox: StyleDesc = {
+    ...toolMonoOneLine(t),
+    lineHeight: rowDetailBox(t),
+  };
+
+  const head =
+    link !== undefined && link.on === "primary" && primary !== "" ? (
+      <FileLink
+        text={primary}
+        file={link}
+        size={ROW_LEAD}
+        weight={lead}
+        color={muted ? mutedText(t) : t.color.text.primary}
+        style={leadBox}
+      />
+    ) : painted(code?.lead) ? (
+      <SourceLine
+        runs={code.lead.runs}
+        size={ROW_LEAD}
+        plain={muted ? mutedText(t) : t.color.text.primary}
+        lineHeight={rowLeadBox(t)}
+        indent={monoTextWidth(t, code.lead.indent, t.type[ROW_LEAD])}
+        weight={lead}
+      />
+    ) : (
       <T
-        size="list"
+        size={ROW_LEAD}
+        weight={lead}
         color={primary === "" || muted ? mutedText(t) : t.color.text.primary}
-        style={toolOneLine}
+        style={leadBox}
       >
         {primary === "" ? "—" : primary}
       </T>
-      {secondary === "" ? null : (
-        <T size="caption" color={mutedText(t)} style={toolMonoOneLine(t)}>
-          {secondary}
-        </T>
-      )}
+    );
+
+  const tail =
+    secondary === "" ? null : link !== undefined && link.on !== "primary" ? (
+      <FileLink
+        text={secondary}
+        file={link}
+        size={ROW_DETAIL}
+        color={mutedText(t)}
+        style={detailBox}
+      />
+    ) : (
+      <T size={ROW_DETAIL} color={mutedText(t)} style={detailBox}>
+        {secondary}
+      </T>
+    );
+
+  // A badge that names the row rather than measures it stands with the row's own
+  // words, and keeps the neutral tint: the row's tone is its move, not its name.
+  const leadLine =
+    badgeInLead && badge !== "" ? (
+      <div style={toolLeadLine(t)}>
+        {head}
+        <Badge size="sm" variant={toolBadgeVariant(badge, variants, "neutral")}>
+          {badge}
+        </Badge>
+      </div>
+    ) : (
+      head
+    );
+
+  const lines = (
+    <>
+      {leadLine}
+      {tail}
     </>
   );
 
@@ -239,53 +372,131 @@ function ToolRowBody({
           display: "flex",
           flexDirection: "column",
           gap: 0,
-          paddingLeft: subLineIndent(t, keyWidth),
           flexGrow: 1,
           flexBasis: 0,
           minWidth: 0,
           pointerEvents: "none",
         }}
       >
-        {members.map((member) => (
-          <T
-            key={member}
-            size="caption"
-            color={mutedText(t)}
-            style={toolMonoOneLine(t)}
-          >
-            {`↳ ${member}`}
-          </T>
-        ))}
+        {members.map((member, at) => {
+          const line = code?.members[at];
+          if (!painted(line))
+            return (
+              <T
+                key={`${member}-${String(at)}`}
+                size={ROW_DETAIL}
+                color={mutedText(t)}
+                style={detailBox}
+              >
+                {member}
+              </T>
+            );
+
+          return (
+            <SourceLine
+              key={`${member}-${String(at)}`}
+              runs={line.runs}
+              size={ROW_DETAIL}
+              plain={mutedText(t)}
+              lineHeight={rowDetailBox(t)}
+              indent={monoTextWidth(t, line.indent, t.type[ROW_DETAIL])}
+            />
+          );
+        })}
       </div>
     </div>
   );
 }
 
-/**
- * The figures a row trails, standing in the columns its list reserved: a score
- * meter, a trailing count, a state badge. A row stands a slot in every column
- * the list has, empty when it has nothing for it, so the meter of the row under
- * a `high` is not shoved half a badge to the left of it by a `widespread`.
- */
+function ToolFigureStack({
+  figure,
+  tone,
+}: {
+  figure: ToolRowFigure;
+  tone: ToolRowTone;
+}): JSX.Element {
+  const t = useAdwaita();
+  return (
+    <div style={toolFigureStack()}>
+      <T
+        size={FIGURE_LEAD}
+        color={t.color.text.primary}
+        style={{
+          ...toolFigureText(t),
+          lineHeight: figureLeadBox(t),
+          flexGrow: 0,
+        }}
+      >
+        {figure.lead}
+      </T>
+      {figure.detail === "" ? null : (
+        <T
+          size={FIGURE_DETAIL}
+          color={toolToneColor(t, tone)}
+          style={{
+            ...toolFigureText(t),
+            lineHeight: figureDetailBox(t),
+            flexGrow: 0,
+          }}
+        >
+          {figure.detail}
+        </T>
+      )}
+    </div>
+  );
+}
+
 function ToolRowFigures({
   row,
   columns,
   variants,
+  lines = 1,
 }: {
   row: ToolPaintRow;
   columns: ToolRowFigureColumns;
   variants: Readonly<Record<string, BadgeVariant>>;
+
+  lines?: number;
 }): JSX.Element | null {
   const t = useAdwaita();
-  if (columns.meter === 0 && columns.trailing === 0 && columns.badge === 0) {
+  const figure =
+    row.figure === null || row.figure === undefined ? null : row.figure;
+  if (
+    columns.meter === 0 &&
+    columns.trailing === 0 &&
+    columns.badge === 0 &&
+    columns.figure === 0
+  ) {
     return null;
   }
   const badge = row.badge.trim();
   const trailing = row.trailing ?? "";
   const meter = row.meter;
 
+  // The figures stand on the middle of the row's words, so they span as much
+  // height as those words take: one line, or a lead line over a detail line. A
+  // figure stack states its own two lines, larger than the words beside it.
+  const words = rowLeadBox(t) + (lines >= 2 ? rowDetailBox(t) : 0);
+  const stack =
+    figure === null
+      ? 0
+      : figureLeadBox(t) + (figure.detail === "" ? 0 : figureDetailBox(t));
+  const height = Math.max(words, stack);
+
   return (
-    <div style={toolFigureRow(t)}>
+    <div style={toolFigureRow(t, height)}>
+      {columns.badge === 0 ? null : (
+        <div style={toolFigureSlot(columns.badge, "end")}>
+          {badge === "" ? null : (
+            <Badge
+              size="sm"
+              variant={toolBadgeVariant(badge, variants, row.tone ?? "neutral")}
+            >
+              {badge}
+            </Badge>
+          )}
+        </div>
+      )}
       {columns.meter === 0 ? null : (
         <div style={toolFigureSlot(columns.meter, "start")}>
           {meter === null || meter === undefined ? null : (
@@ -305,75 +516,152 @@ function ToolRowFigures({
           )}
         </div>
       )}
-      {columns.badge === 0 ? null : (
-        <div style={toolFigureSlot(columns.badge, "end")}>
-          {badge === "" ? null : (
-            <Badge size="sm" variant={toolBadgeVariant(badge, variants)}>
-              {badge}
-            </Badge>
-          )}
+      {columns.figure === 0 || figure === null ? null : (
+        <div style={toolFigureSlot(columns.figure, "end")}>
+          <ToolFigureStack figure={figure} tone={row.tone ?? "neutral"} />
         </div>
       )}
     </div>
   );
 }
 
-/**
- * One data row: the id in a mono key column, the thing the row is about, a
- * muted secondary line, the member lines under it, how far its score fills a
- * meter, and a Badge when it carries a state. The badge variants and whether
- * the row lights up under a press are the caller's, because only the caller
- * knows what its rows mean.
- */
+function RowCover({
+  cover,
+  color,
+}: {
+  cover?: ToolRowCover;
+  color: string;
+}): JSX.Element {
+  const t = useAdwaita();
+  const src = cover?.src ?? "";
+  const mark = cover?.mark ?? "";
+  const side = cover?.size ?? ROW_COVER;
+
+  // A mark is cut round, a photograph keeps the card's corner.
+  const radius = cover?.shape === "disc" ? side / 2 : t.radius.sm;
+
+  const box: StyleDesc = {
+    width: side,
+    height: side,
+    flexShrink: 0,
+    borderRadius: radius,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  };
+
+  if (src !== "")
+    return (
+      <img
+        src={src}
+        alt=""
+        objectFit="cover"
+        style={{ ...box, backgroundColor: withAlpha(color, 0.12) }}
+      />
+    );
+
+  return (
+    <div style={{ ...box, backgroundColor: withAlpha(color, 0.12) }}>
+      {mark === "" ? (
+        <Icon name={cover?.glyph ?? "sell"} size={side / 2} color={color} />
+      ) : (
+        <T
+          size="caption"
+          weight={titleWeight(t)}
+          color={color}
+          style={{ lineHeight: side }}
+        >
+          {mark}
+        </T>
+      )}
+    </div>
+  );
+}
+
 function ToolDataRow({
   row,
   first,
   columns,
   variants = {},
   pressable = true,
+  links = true,
+  emphasise = true,
+  tokens = {},
 }: {
   row: ToolPaintRow;
   first: boolean;
   columns: ToolRowFigureColumns;
   variants?: Readonly<Record<string, BadgeVariant>>;
   pressable?: boolean;
+
+  links?: boolean;
+
+  emphasise?: boolean;
+
+  tokens?: SourceRowTokens;
 }): JSX.Element {
   const t = useAdwaita();
   const members = row.members ?? [];
 
+  const code =
+    row.source === undefined
+      ? null
+      : codeLinesOf(tokens[row.key], row.source.at);
+  const linkable =
+    links && row.file !== undefined && (row.file.path ?? "") !== "";
+
+  const responds = pressable || linkable;
+  const multiline = members.length > 0 || (row.secondary ?? "").trim() !== "";
+
   return (
     <div
       style={{
-        ...toolDataRow(t, first, pressable),
-        alignItems: members.length === 0 ? "center" : "flex-start",
+        ...toolDataRow(t, first, responds),
+
+        alignItems:
+          !multiline || row.figureAnchor === "row" ? "center" : "flex-start",
       }}
     >
+      {columns.cover === 0 ? null : (
+        <RowCover
+          cover={row.cover}
+          color={toolToneColor(t, row.tone ?? "neutral")}
+        />
+      )}
       {columns.id === 0 ? null : (
-        <T
-          size="caption"
-          color={mutedText(t)}
-          style={toolKeyColumn(t, columns.id)}
-        >
-          {toolIdText(row.id ?? "")}
-        </T>
+        <div style={toolKeyColumn(columns.id)}>
+          <T
+            size="caption"
+            color={mutedText(t)}
+            style={{ ...toolIdInk(t), lineHeight: rowLeadBox(t) }}
+          >
+            {toolIdText(row.id ?? "")}
+          </T>
+        </div>
       )}
       <ToolRowBody
         primary={row.primary}
         secondary={row.secondary}
         members={members}
-        keyWidth={columns.id}
+        file={row.file}
+        badge={row.badge}
+        variants={variants}
+        badgeInLead={toolBadgeInLead(row)}
+        linkable={linkable}
+        emphasise={emphasise}
         muted={row.primaryMuted === true}
+        code={code}
       />
-      <ToolRowFigures row={row} columns={columns} variants={variants} />
+      <ToolRowFigures
+        row={row}
+        columns={columns}
+        variants={variants}
+        lines={multiline ? 2 : 1}
+      />
     </div>
   );
 }
 
-/**
- * A call whose details have no view for this tool: the log shows the first
- * line of the text the tool answered with, and says outright when the call
- * itself errored.
- */
 export function ToolUnknownResult({
   item,
   tool,
@@ -393,11 +681,10 @@ export function ToolUnknownResult({
     ) : (
       <ToolStateNote icon="info" text={line} />
     );
-  /** A mark hangs into the inset from the log's body column, so a lone note
-   *  still has to sit in that column to land in the header's mark gutter. */
+
   return <div style={toolBodyStack(t)}>{note}</div>;
 }
-/** A state the log has to say in words — a failure, a scope with nothing in it. */
+
 export function ToolStateNote({
   icon,
   text,
@@ -414,7 +701,6 @@ export function ToolStateNote({
   );
 }
 
-/** The name of a group of rows inside one tool's answer. */
 function ToolSectionHead({ text }: { text: string }): JSX.Element | null {
   const t = useAdwaita();
   if (text === "") return null;
@@ -432,50 +718,62 @@ function ToolSectionHead({ text }: { text: string }): JSX.Element | null {
   );
 }
 
-/**
- * A call's rows in the order its view put them: one row each, divided, the
- * first undivided. The badge variants are the plugin's because only it knows
- * what its rows' states are called.
- */
-export function ToolRowList({
+export const ToolRowList = memo(function ToolRowList({
   rows,
   variants = {},
   pressable = true,
+  links = true,
+  emphasise = true,
   columns,
 }: {
   rows: readonly ToolPaintRow[];
   variants?: Readonly<Record<string, BadgeVariant>>;
   pressable?: boolean;
-  /** The figure columns, when a wider block than this list already decided them. */
+
+  links?: boolean;
+
+  emphasise?: boolean;
+
   columns?: ToolRowFigureColumns;
-}): JSX.Element[] {
+}): JSX.Element {
   const t = useAdwaita();
   const cols = columns ?? figureColumnsOf(rows, t);
-  return rows.map((row, index) => (
-    <ToolDataRow
-      key={`${row.key}-${String(index)}`}
-      row={row}
-      first={index === 0}
-      columns={cols}
-      variants={variants}
-      pressable={pressable}
-    />
-  ));
-}
 
-/** Every section of a call's answer: a head when it has a title, then its rows. */
+  const tokens = useSourceTokens(rows);
+  return (
+    <div style={toolRowListColumn()}>
+      {rows.map((row, index) => (
+        <ToolDataRow
+          key={`${row.key}-${String(index)}`}
+          row={row}
+          first={index === 0}
+          columns={cols}
+          variants={variants}
+          pressable={pressable}
+          links={links}
+          emphasise={emphasise}
+          tokens={tokens}
+        />
+      ))}
+    </div>
+  );
+});
+
 export function ToolSections({
   sections,
   variants = {},
   pressable = false,
+  links = true,
+  emphasise = true,
 }: {
   sections: readonly ToolPaintSection[];
   variants?: Readonly<Record<string, BadgeVariant>>;
   pressable?: boolean;
+  links?: boolean;
+  emphasise?: boolean;
 }): JSX.Element[] {
   const t = useAdwaita();
-  // Every section of one answer stands in the same figure columns, or a head
-  // divides the table into columns that only agree with themselves.
+
   const columns = figureColumnsOf(
     sections.flatMap((section) => [...section.rows]),
     t,
@@ -490,17 +788,14 @@ export function ToolSections({
         rows={section.rows}
         variants={variants}
         pressable={pressable}
+        links={links}
+        emphasise={emphasise}
         columns={columns}
       />
     </div>
   ));
 }
 
-/**
- * The note of a view, in the tone and icon its status states. A plugin names
- * its own extra states in `tones`/`icons`; everything else reads from the
- * shared status vocabulary, so a failure looks like a failure in every tool.
- */
 export function ToolStatusNote({
   status,
   note,
@@ -520,31 +815,15 @@ export function ToolStatusNote({
     />
   );
 }
-/**
- * The bars a running call shows before its rows arrive, in characters of the
- * marker glyph: three chips of an identity line, then an id and a body per row.
- */
+
 const SKELETON_CHIP_GLYPHS = [6, 8, 6] as const;
 const SKELETON_KEY_GLYPHS = 6;
 const SKELETON_BODY_GLYPHS = 18;
 
-/** The running block: a spinner with what is being read, then skeleton rows. */
-export function ToolRunning({
-  text,
-  rows = 3,
-}: {
-  text: string;
-  rows?: number;
-}): JSX.Element {
+export function ToolRunning({ rows = 3 }: { rows?: number }): JSX.Element {
   const t: AdwaitaTheme = useAdwaita();
   return (
     <div style={toolGapColumn(t)}>
-      <div style={{ ...toolLine(t), paddingTop: t.space.xs }}>
-        <StateSpinner style={toolMark} />
-        <T size="caption" color={mutedText(t)} style={toolText(t)}>
-          {text}
-        </T>
-      </div>
       <div style={{ ...toolLine(t), gap: t.space.xs, flexWrap: "wrap" }}>
         {SKELETON_CHIP_GLYPHS.map((chars, i) => (
           <Skeleton

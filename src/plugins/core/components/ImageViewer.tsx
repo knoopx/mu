@@ -1,19 +1,3 @@
-/**
- * The picture the window is showing full-screen.
- *
- * A log's picture is a thumbnail — a tile beside a file read, a square in a
- * message, one side of a change squeezed into a preview pane — and none of them
- * says what the picture actually is. This layer gives it the whole window: the
- * page inset stays, the picture is scaled into what is left of it without
- * distortion, and the words that name it (the file, the kind, the size, which
- * side of a change) stand under it in the same caption measure the log uses.
- *
- * The ground is near-black whatever theme the window wears, so the words on it
- * are fixed light ink rather than the theme's — see `PICTURE_*` in
- * `../lib/ui/theme`. The picture itself takes no click: clicking the ground
- * beside it, the close mark, or Escape all put it away, and with a group of them
- * the arrows walk it.
- */
 import { type JSX } from "react";
 import {
   Icon,
@@ -37,10 +21,8 @@ import {
 } from "../lib/ui/theme";
 import { HAIRLINE, figureGap, lineBox } from "../lib/ui/tokens";
 
-/** How far the picture stands in from the window's edges. */
 const VIEWER_INSET = 32;
 
-/** The box a close mark sits in, and the glyph that fills it. */
 const CLOSE_BOX = 28;
 const CLOSE_GLYPH = 15;
 
@@ -68,7 +50,6 @@ const headRow = (t: AdwaitaTheme): StyleDesc => ({
   minWidth: 0,
 });
 
-/** The picture's own page: everything the head and the caption are not. */
 const stage: StyleDesc = {
   display: "flex",
   flexDirection: "row",

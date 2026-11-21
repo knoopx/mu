@@ -1,4 +1,12 @@
-import { Fragment, memo, useEffect, useMemo, useRef, type JSX } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type JSX,
+} from "react";
 import {
   Message,
   MessageContent,
@@ -28,26 +36,28 @@ import type { AgentSnapshot } from "../lib/agent/agentService";
 import type { ToolImage } from "../lib/agent/content";
 import { type TurnStats } from "../lib/agent/turnStats";
 import { ChatTranscript } from "../components/ChatTranscript";
+import { JumpToLatest } from "../components/JumpToLatest";
 import { ImageViewer } from "../components/ImageViewer";
 import { ChatComposerSlot } from "../components/ChatComposerSlot";
 import { AssistantMessage } from "../components/AssistantMessage";
 import { ToolExecution } from "../components/ToolExecution";
+import { BashExecutionRow } from "../components/BashExecutionRow";
 import { HOST } from "../../registry";
-import {
-  commandSurfaces,
-  dedicatedRowOf,
-  panelOverlays,
-} from "../lib/plugin/surfaces";
+import { commandSurfaces, dedicatedRowOf } from "../lib/plugin/surfaces";
 import {
   composerGap,
   PAGE_INSET,
+  pagePad,
+  pageTopInset,
   userMessageLineHeight,
 } from "../lib/ui/transcriptLayout";
 import {
   AttachmentThumbs,
+  attachmentsOfBlocks,
   type ComposerAttachment,
 } from "../components/composer/attachments";
 import {
+  type ComposerContextSpec,
   type ComposerPanelRow,
   type ComposerPanelSpec,
 } from "../components/composer/Composer";
@@ -62,19 +72,17 @@ import {
   composerPanelSpec,
 } from "../components/composer/panels";
 import type { ComposerPanelData } from "../lib/composer/panelData";
-import { SessionStatus } from "../components/SessionStatus";
+import { SessionStatusSlot } from "../components/SessionStatusSlot";
+import { DaySeparator } from "../components/DaySeparator";
 import { useAskSnapshot, useAskUiHost } from "../../interaction/hooks/useAsk";
 import { askProgressLabel } from "../../interaction/lib/progress";
 import { askStore } from "../../interaction/lib/store";
 import type { AskResponse, AskRequest } from "../../interaction/types";
-import { projectSummaryRows } from "../components/ProjectSummary";
-import {
-  useProjectSummary,
-  type ProjectSummaryState,
-} from "../hooks/useProjectSummary";
-import type { PromptPill } from "../lib/project/promptTemplates";
-import type { SlashCommand } from "../../../autocomplete";
+import { Banner } from "../components/Banner";
+
+import type { CommandSurface } from "../lib/plugin/manifest";
 import { openChatSession, type ChatSession } from "../lib/session/chatSession";
+import { dayMarksOf, latestStampOf } from "../lib/session/days";
 import {
   type SessionList,
   type SessionListRow,
@@ -82,7 +90,6 @@ import {
 } from "../lib/session/sessionList";
 import type { SessionListState } from "../hooks/useSessionList";
 import { useChatSession } from "../hooks/useChatSession";
-import { useRunningClock } from "../hooks/useRunningClock";
 import type { ChatSessionEffects } from "../lib/session/sessionCommands";
 import {
   useComposerState,
@@ -93,41 +100,90 @@ import { useWindowHandlers } from "../hooks/useWindowHandlers";
 import { useTranscriptView } from "../hooks/useTranscriptView";
 import { useChatPanels, type ChatPanels } from "../hooks/useChatPanels";
 import { useReloadAll } from "../hooks/useReloadAll";
-import { pruneFences } from "../../openui/lib/fences/store";
-import { supersededOf } from "../../openui/lib/fences/supersession";
-import { useAnswerSheet } from "../../openui/hooks/useAnswerSheet";
-import { answerSheet } from "../../openui/lib/answer/store";
+import { useComposerPanelView } from "../hooks/useComposerPanelView";
 
-const slashCommands = (): SlashCommand[] => commandSurfaces(HOST);
+interface RowPlate {
+  item: TranscriptItem;
+  stats?: TurnStats;
+  seam: string | null;
+  seamNode: JSX.Element | null;
+  node: JSX.Element;
+}
+
+const rowPlates = new Map<string, RowPlate>();
+
+const PLATE_SLACK = 64;
+
+function rowPlateFor(
+  item: TranscriptItem,
+  stats: TurnStats | undefined,
+  seam: string | null,
+): RowPlate {
+  const kept = rowPlates.get(item.id);
+  if (
+    kept !== undefined &&
+    kept.item === item &&
+    kept.stats === stats &&
+    kept.seam === seam
+  )
+    return kept;
+
+  const plate: RowPlate = {
+    item,
+    ...(stats === undefined ? {} : { stats }),
+    seam,
+    seamNode:
+      seam === null ? null : (
+        <DaySeparator key={`day-${item.id}`} label={seam} />
+      ),
+    node: (
+      <TranscriptRow
+        key={item.id}
+        item={item}
+        {...(stats === undefined ? {} : { stats })}
+      />
+    ),
+  };
+  rowPlates.set(item.id, plate);
+  return plate;
+}
+
+function sweepRowPlates(source: readonly TranscriptItem[]): void {
+  if (rowPlates.size <= source.length + PLATE_SLACK) return;
+  const held = new Set(source.map((item) => item.id));
+  for (const id of rowPlates.keys()) if (!held.has(id)) rowPlates.delete(id);
+}
 
 function conversationLog(
   t: AdwaitaTheme,
   source: readonly TranscriptItem[],
   perTurn: Map<string, TurnStats>,
+  dayClock: number,
 ): JSX.Element[] {
-  // A `ui` block belongs to the reply it stands in, and a reply is named by its
-  // place among the conversation's replies; a reply with a user message after it
-  // has been answered, and its block's questions have closed with that message.
-  const answered = supersededOf(source);
-  let replies = -1;
-  return withRowSpacers(
-    source.map((item, index) => (
-      <TranscriptRow
-        key={item.id}
-        item={item}
-        stats={perTurn.get(item.id)}
-        uiMessage={item.kind === "assistant" ? (replies += 1) : -1}
-        answered={answered[index] === true}
-      />
-    )),
-    transcriptRowGap(t),
+  const seams = new Map(
+    dayMarksOf(source, dayClock).map((mark) => [mark.index, mark.label]),
   );
+
+  const rows: JSX.Element[] = [];
+
+  source.forEach((item, index) => {
+    const plate = rowPlateFor(
+      item,
+      perTurn.get(item.id),
+      seams.get(index) ?? null,
+    );
+    if (plate.seamNode !== null) rows.push(plate.seamNode);
+    rows.push(plate.node);
+  });
+
+  sweepRowPlates(source);
+  return withRowSpacers(rows, transcriptRowGap(t));
 }
 
 interface ComposerMeta {
   model: string | null;
   thinking: AgentSnapshot["thinking"] | null;
-  context: { used: number; total: number } | null;
+  context: ComposerContextSpec | null;
 }
 
 const NO_META: ComposerMeta = { model: null, thinking: null, context: null };
@@ -161,11 +217,6 @@ const snapshotOf = (session: ChatSession | null): AgentSnapshot | null =>
 const progressOf = (request: AskRequest | null): string | null =>
   request === null ? null : askProgressLabel(request);
 
-const followTopOf = (
-  showProjectSummary: boolean,
-  followTail: boolean,
-): boolean => showProjectSummary || !followTail;
-
 const previewOf = (
   treePreview: SessionPreviewData | null,
   sessions: SessionListState,
@@ -173,104 +224,50 @@ const previewOf = (
 ): SessionPreviewData | null =>
   treePreview ?? sessions.preview(activeSessionRow);
 
-function summaryRowsOf(
-  open: boolean,
-  project: ProjectSummaryState,
-  onPrompt: (text: string) => void,
-  pills: PromptPill[],
-): JSX.Element[] {
-  if (!open) return [];
-  return projectSummaryRows({
-    model: project.summary,
-    error: project.error,
-    onPrompt,
-    onReload: project.reload,
-    pills,
-  });
-}
-
-function panelDataOf(
-  panels: ChatPanels,
-  theme: AdwaitaTheme,
-  cwd: string,
-  mode: ComposerMode,
-  session: ChatSession | null,
-): ComposerPanelData {
-  const { sessions, userMessages, composerActions } = panels;
-  return {
-    cwd,
-    theme,
-    mode,
-    query: panels.query,
-    commands: slashCommands(),
-    session,
-    themePanel: panels.themePanel,
-    sessionRows: sessions.rows,
-    sessionsLoading: sessions.loading,
-    sessionsError: sessions.error,
-    userMessages: userMessages.messages,
-    userMessagesLoading: userMessages.loading,
-    userMessagesError: userMessages.error,
-    tree: panels.tree,
-    panelState: panels.panelState,
-    previewFor: panels.previewFor,
-    windowHeight: panels.windowHeight,
-    // The panel's own state travels with the pick: what the row means is the
-    // panel's business, and the state it built is what it acts on.
-    onPick: (row, intent) =>
-      composerActions.pickRow(row, intent, panels.panelState),
-    onDelete: composerActions.deleteRow,
-    onOpen: composerActions.openRow,
-    onEdit: composerActions.editRow,
-    onHover: composerActions.onHover,
-  };
-}
-
 function chatEffectsOf(
   toast: ToastFn,
   composer: ComposerState,
   sessionsChanged: () => void,
+  revealLogEnd: () => void,
 ): ChatSessionEffects {
   return {
     notify: (message: string) => toast(message),
     composerText: composer.setInput,
+
+    draftText: () => composer.input,
+
+    composerImages: (images) =>
+      composer.setAttachments(attachmentsOfBlocks(images)),
     clearAttachments: composer.clearAttachments,
-    followTail: composer.setFollowTail,
+
+    revealLogEnd,
     sessionsChanged,
   };
-}
-
-function sessionRowUnderCursor(
-  rows: readonly SessionListRow[],
-  panelRows: readonly ComposerPanelRow[],
-  mode: ComposerMode,
-): SessionListRow | undefined {
-  const row = panelRows[panelIndex(mode, panelRows.length)];
-  if (row === undefined) return undefined;
-  return rows.find((item) => item.path === row.key);
 }
 
 export function transcriptRowGap(t: AdwaitaTheme): number {
   return t.space.xl;
 }
 
-interface ComposerPanelView {
-  rows: ComposerPanelRow[];
-  panel: ComposerPanelSpec | undefined;
-  activeSessionRow: SessionListRow | undefined;
-}
+let spacerRun: { gapPx: number; nodes: JSX.Element[] } = {
+  gapPx: -1,
+  nodes: [],
+};
 
-function composerPanelViewOf(data: ComposerPanelData): ComposerPanelView {
-  const rows = composerPanelRows(data);
-  const underCursor =
-    panelTarget(data.mode) === "session"
-      ? sessionRowUnderCursor(data.sessionRows, rows, data.mode)
-      : undefined;
-  return {
-    rows,
-    panel: composerPanelSpec(data, rows),
-    activeSessionRow: underCursor,
-  };
+const tailProbe: StyleDesc = { height: 1, width: "100%", flexShrink: 0 };
+
+function spacerAt(i: number, gapPx: number): JSX.Element {
+  if (spacerRun.gapPx !== gapPx) spacerRun = { gapPx, nodes: [] };
+  const held = spacerRun.nodes[i];
+  if (held !== undefined) return held;
+  const spacer = (
+    <div
+      key={`gap-${String(i)}`}
+      style={{ height: gapPx, width: "100%", flexShrink: 0 }}
+    />
+  );
+  spacerRun.nodes[i] = spacer;
+  return spacer;
 }
 
 export function withRowSpacers(
@@ -279,13 +276,7 @@ export function withRowSpacers(
 ): JSX.Element[] {
   const out: JSX.Element[] = [];
   nodes.forEach((node, i) => {
-    if (i > 0)
-      out.push(
-        <div
-          key={`gap-${i}`}
-          style={{ height: gapPx, width: "100%", flexShrink: 0 }}
-        />,
-      );
+    if (i > 0) out.push(spacerAt(i, gapPx));
     out.push(node);
   });
   return out;
@@ -294,26 +285,19 @@ export function withRowSpacers(
 export const TranscriptRow = memo(function TranscriptRow({
   item,
   stats,
-  uiMessage,
-  answered,
 }: {
   item: TranscriptItem;
   stats?: TurnStats;
-  uiMessage?: number;
-  answered?: boolean;
 }): JSX.Element {
   const body =
     item.kind === "user" ? (
       <UserRow text={item.text} images={item.images} />
     ) : item.kind === "assistant" ? (
-      <AssistantMessage
-        item={item}
-        stats={stats}
-        uiMessage={uiMessage}
-        answered={answered}
-      />
+      <AssistantMessage item={item} stats={stats} />
     ) : item.kind === "tool" ? (
       (dedicatedRowOf(HOST, item) ?? <ToolExecution item={item} />)
+    ) : item.kind === "bash" ? (
+      <BashExecutionRow item={item} />
     ) : (
       <SystemRow text={item.text} />
     );
@@ -342,8 +326,7 @@ function userCardStyle(t: AdwaitaTheme): StyleDesc {
     flexShrink: 1,
     alignSelf: "flex-start",
     minWidth: 0,
-    // A long message is prose too, so it stops at the same measure the replies
-    // do rather than running the width of a wide window.
+
     maxWidth: proseMeasure(t),
     padding: t.space.md,
     borderRadius: t.radius.sm,
@@ -403,13 +386,12 @@ function SystemRow({ text }: { text: string }): JSX.Element {
   );
 }
 
-function contextSpecOf(
-  snapshot: AgentSnapshot,
-): { used: number; total: number } | null {
+function contextSpecOf(snapshot: AgentSnapshot): ComposerContextSpec | null {
   if (snapshot.contextTotal <= 0) return null;
   return {
     used: snapshot.contextUsed ?? 0,
     total: snapshot.contextTotal,
+    reserve: snapshot.contextReserve,
   };
 }
 
@@ -426,10 +408,9 @@ export interface ChatAppProps {
 
   initialAttachments?: ComposerAttachment[];
 
-  /** whether the log stands at the end of the transcript (the live default) or at its top */
-  followTail?: boolean;
-
   now?: number;
+
+  banners?: unknown;
 }
 
 const chatLayer: StyleDesc = {
@@ -496,8 +477,6 @@ export function ChatApp(props: ChatAppProps): JSX.Element {
   return (
     <div style={chatLayer}>
       <ChatAppBody {...props} toast={toast} />
-      {/* A picture the log was clicked over covers the whole window; the toast
-          layer stays above it so a message is still read while one is up. */}
       <ImageViewer />
       <ToastLayer toasts={toasts} onDismiss={dismiss} />
     </div>
@@ -515,39 +494,21 @@ function ChatAppBody(props: ChatAppProps & { toast: ToastFn }): JSX.Element {
     initialInput: props.initialInput,
     initialAttachments: props.initialAttachments,
     initialMode: props.initialMode,
-    initialFollowTail: props.followTail,
   });
-  const { input, attachments, mode, setMode, followTail } = composer;
+  const { input, attachments, mode, setMode } = composer;
 
-  // The answer sheet lives in the draft: what the human answers in a screen goes
-  // into the message they are already typing, and nothing of it is sent until
-  // they send.
-  useAnswerSheet(composer);
+  const [logEndAsked, setLogEndAsked] = useState(0);
+  const askLogEnd = useCallback((): void => {
+    setLogEndAsked((count) => count + 1);
+  }, []);
 
   const reloadAll = useReloadAll();
   const chat = useChatSession(
     cwd,
     openSessionOf(props, cwd),
-    chatEffectsOf(toast, composer, reloadAll.changed),
+    chatEffectsOf(toast, composer, reloadAll.changed, askLogEnd),
   );
   const { items, isStreaming, session, sessionStart } = chat;
-
-  // A different conversation takes its staged answers and its sent record with it.
-  const sessionFile = session?.sessionFile() ?? "";
-  useEffect(() => {
-    answerSheet.clear();
-  }, [sessionFile]);
-
-  // A `ui` block is named by the reply it stands in, so a rewind that drops a
-  // reply drops its block: nothing paints it any more, and its staged answers
-  // would otherwise go on answering a question no longer on screen.
-  const replies = items.reduce(
-    (count, item) => count + (item.kind === "assistant" ? 1 : 0),
-    0,
-  );
-  useEffect(() => {
-    if (items.length > 0) pruneFences(replies);
-  }, [replies, items.length]);
 
   const panels = useChatPanels({
     cwd,
@@ -556,11 +517,47 @@ function ChatAppBody(props: ChatAppProps & { toast: ToastFn }): JSX.Element {
     composer,
     sessionList: props.sessionList,
     noteReloadAll: reloadAll.note,
+    revealLogEnd: askLogEnd,
   });
-  const { workspace, sessions, composerActions, treePreview, promptPills } =
-    panels;
+  const { workspace, sessions, composerActions, treePreview } = panels;
 
   const transcriptListRef = useRef<PublicInstance | null>(null);
+  // The page the log scrolls in, and the probe standing after the log's last
+  // row: the two boxes say at any moment how far the page stands from the end.
+  const logSlotRef = useRef<PublicInstance | null>(null);
+  const transcriptTailRef = useRef<PublicInstance | null>(null);
+
+  const panelView = useComposerPanelView({
+    panels,
+    theme: t,
+    cwd,
+    mode,
+    session,
+  });
+  const preview = previewOf(treePreview, sessions, panelView.activeSessionRow);
+
+  // A command line the shell band is still running holds a row in the log that
+  // grows as the command writes. The window stands busy for it exactly as it does
+  // while the agent answers, so the same press stops either.
+  const lineRunning = useMemo(
+    () =>
+      items.some((item) => item.kind === "bash" && item.status === "running"),
+    [items],
+  );
+  const busy = isStreaming || lineRunning;
+
+  const running = preview === null && busy;
+
+  const transcript = useTranscriptView({
+    items,
+    preview,
+    mode,
+    askOpen: ask.request !== null,
+    listRef: transcriptListRef,
+    pageRef: logSlotRef,
+    tailRef: transcriptTailRef,
+    endAsked: logEndAsked,
+  });
 
   const newWindow = useNewWindow(chat.system);
   useWindowHandlers({
@@ -568,40 +565,21 @@ function ChatAppBody(props: ChatAppProps & { toast: ToastFn }): JSX.Element {
     newWindow,
   });
 
-  const panelView = composerPanelViewOf(
-    panelDataOf(panels, t, cwd, mode, session),
+  const showBanner = emptyTranscript(preview, items, isStreaming);
+
+  const dayClock = useMemo(
+    () => props.now ?? latestStampOf(transcript.source) ?? Date.now(),
+    [props.now, transcript.source],
   );
-  const preview = previewOf(treePreview, sessions, panelView.activeSessionRow);
-
-  const showProjectSummary = emptyTranscript(preview, items, isStreaming);
-  const project = useProjectSummary(cwd, {
-    active: showProjectSummary,
-  });
-
-  const running = preview === null && isStreaming;
-  const tick = useRunningClock(running);
-
-  const transcript = useTranscriptView({
-    items,
-    preview,
-    sessionStart,
-    clock: { now: props.now ?? tick, running },
-    mode,
-    askOpen: ask.request !== null,
-    listRef: transcriptListRef,
-    followTail: composer.setFollowTail,
-  });
 
   const transcriptRows: JSX.Element[] = useMemo(
-    () => conversationLog(t, transcript.source, transcript.stats),
-    [t, transcript.source, transcript.stats],
+    () => [
+      ...conversationLog(t, transcript.source, transcript.stats, dayClock),
+      <div key="log-tail" ref={transcriptTailRef} style={tailProbe} />,
+    ],
+    [t, transcript.source, transcript.stats, dayClock],
   );
-  const summaryRows: JSX.Element[] = summaryRowsOf(
-    showProjectSummary,
-    project,
-    composerActions.seedPrompt,
-    promptPills,
-  );
+
   const composerMeta = composerMetaOf(snapshotOf(session));
 
   const onAskAnswer = (response: AskResponse): void => {
@@ -621,6 +599,7 @@ function ChatAppBody(props: ChatAppProps & { toast: ToastFn }): JSX.Element {
     flexBasis: 0,
     minHeight: 0,
   };
+
   const content: StyleDesc = {
     display: "flex",
     flexDirection: "column",
@@ -628,67 +607,103 @@ function ChatAppBody(props: ChatAppProps & { toast: ToastFn }): JSX.Element {
     flexShrink: 1,
     flexBasis: 0,
     minHeight: 0,
+
+    paddingBottom: pagePad(t),
+    backgroundColor: paneFill(t),
+  };
+
+  const logStack: StyleDesc = {
+    display: "flex",
+    flexDirection: "column",
+    flexGrow: 1,
+    flexBasis: 0,
+    minHeight: 0,
+    minWidth: 0,
+    gap: pagePad(t),
     paddingLeft: PAGE_INSET,
     paddingRight: PAGE_INSET,
 
-    paddingTop: t.space.sm,
-    paddingBottom: t.space.sm,
-    gap: t.space.sm,
-    backgroundColor: paneFill(t),
+    paddingTop: pageTopInset(t),
+  };
+
+  // The log's own box, and the frame the jump back to its end hangs in.
+  const logSlot: StyleDesc = {
+    display: "flex",
+    flexDirection: "column",
+    position: "relative",
+    flexGrow: 1,
+    flexBasis: 0,
+    minHeight: 0,
+    minWidth: 0,
   };
 
   return (
     <div style={root}>
       <div style={content}>
-        <ChatTranscript
-          listRef={transcriptListRef}
-          onVisibleRange={transcript.onVisibleRange}
-          followTop={followTopOf(showProjectSummary, followTail)}
-          summaryRows={summaryRows}
-          transcriptRows={transcriptRows}
-        />
-        <ChatComposerSlot
-          gap={composerGap(t)}
-          ask={{
-            request: ask.request,
-            onAnswer: onAskAnswer,
-            onCancel: onAskCancel,
-          }}
-          attachments={attachments}
-          pasting={composerActions.pasting}
-          onRemoveAttachment={composer.removeAttachment}
-          composer={{
-            value: input,
-            onChange: composer.setInput,
-            onSubmit: (value: string) => {
-              // What was staged went out with this message: its questions fold.
-              answerSheet.markSent();
-              composerActions.onSubmit(value);
-            },
-            mode,
-            onMode: setMode,
-            panel: panelView.panel,
-            isStreaming,
-            onAbort: chat.abort,
-            onPaste: composerActions.paste,
-            onClear: composer.clearComposer,
-            onHistory: composerActions.onHistory,
-            onComplete: composerActions.completePath,
-            placeholder: composerPlaceholder(),
-            model: composerMeta.model,
-            thinking: composerMeta.thinking,
-            context: composerMeta.context,
-          }}
-        />
-        <SessionStatus
-          projectPath={workspace.projectPath}
-          bookmark={workspace.bookmark}
-          stats={transcript.conversation}
-          progress={progressOf(ask.request)}
-        />
-        {panelOverlays(HOST, panels.panelState).map(({ key, node }) => (
-          <Fragment key={key}>{node}</Fragment>
-        ))}
+        <div style={logStack}>
+          <div ref={logSlotRef} style={logSlot}>
+            {showBanner ? (
+              <Banner
+                cwd={cwd}
+                banners={props.banners}
+                promptTemplates={() => session?.promptTemplates() ?? []}
+                sendInstruction={composerActions.sendInstruction}
+              />
+            ) : (
+              <ChatTranscript
+                listRef={transcriptListRef}
+                onVisibleRange={transcript.onVisibleRange}
+                transcriptRows={transcriptRows}
+              />
+            )}
+            {showBanner || transcript.followsEnd ? null : (
+              <JumpToLatest onJump={transcript.toEnd} />
+            )}
+          </div>
+          <ChatComposerSlot
+            gap={composerGap(t)}
+            ask={{
+              request: ask.request,
+              onAnswer: onAskAnswer,
+              onCancel: onAskCancel,
+            }}
+            attachments={attachments}
+            pasting={composerActions.pasting}
+            onRemoveAttachment={composer.removeAttachment}
+            composer={{
+              value: input,
+              onChange: composer.setInput,
+              // A draft composer's line goes to the panel that stands it,
+              // so the panel state travels with the Enter.
+              onSubmit: (value: string) =>
+                composerActions.onSubmit(value, panels.panelState),
+              mode,
+              onMode: setMode,
+              panel: panelView.panel,
+              isStreaming: busy,
+
+              onAbort: () => chat.abort(),
+              onFollowUp: composerActions.onFollowUp,
+              onPaste: composerActions.paste,
+              onClear: composer.clearComposer,
+              onHistory: composerActions.onHistory,
+              onComplete: composerActions.completePath,
+              placeholder: composerPlaceholder(),
+              model: composerMeta.model,
+              thinking: composerMeta.thinking,
+              context: composerMeta.context,
+            }}
+          />
+          <SessionStatusSlot
+            projectPath={workspace.projectPath}
+            bookmark={workspace.bookmark}
+            items={transcript.source}
+            running={running}
+            sessionStart={preview?.startTs ?? sessionStart}
+            now={props.now}
+            progress={progressOf(ask.request)}
+          />
+        </div>
       </div>
     </div>
   );

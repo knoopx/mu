@@ -1,28 +1,10 @@
 import type { DiffTokenKind } from "adwaita-gpuix";
 
-/**
- * Reading a syntax node as a kind of thing.
- *
- * A grammar names its nodes by what they are — `comment`, `string_content`,
- * `type_identifier`, `property_identifier` — and those names agree across the
- * languages far better than any per-language highlight query would have to. So
- * the rule here is a name match, not a query: a node whose name says "string"
- * reads as a string in every grammar that has one.
- *
- * Keywords are the exception. A grammar writes `if`, `const`, `def` and `func`
- * as *anonymous* tokens whose type is the word itself, with nothing in the name
- * to match on, so the word is looked up in a set that is the union of the
- * languages'. A word that is a keyword in one language and an ordinary
- * identifier in another is rare, and reads as a keyword either way.
- */
-
-/** A node whose whole span is one thing, whatever sits inside it. */
 const STRONG: [RegExp, DiffTokenKind][] = [
   [/comment/, "comment"],
   [/string|heredoc|char_literal|literal_block/, "string"],
 ];
 
-/** A leaf node's name, and the kind it says the leaf is. */
 const LEAF: [RegExp, DiffTokenKind][] = [
   [/comment/, "comment"],
   [/string|char/, "string"],
@@ -40,16 +22,9 @@ const LEAF: [RegExp, DiffTokenKind][] = [
   [/constant|upper_case/, "constant"],
 ];
 
-/** The name of an identifier-ish leaf, whose text decides what it is. */
 const NAMED_THING = /identifier|variable|name|expression$/;
 
-/**
- * The words that introduce or control a construct, across the languages this
- * app reads. They match a whole token type, so `for` never colours the letters
- * inside `format`.
- */
 const KEYWORDS = new Set([
-  // the words most of them share
   "abstract",
   "as",
   "async",
@@ -107,7 +82,7 @@ const KEYWORDS = new Set([
   "volatile",
   "while",
   "yield",
-  // c, c++, c#, java
+
   "auto",
   "bool",
   "char",
@@ -141,7 +116,7 @@ const KEYWORDS = new Set([
   "unsigned",
   "virtual",
   "wchar_t",
-  // javascript, typescript
+
   "declare",
   "debugger",
   "infer",
@@ -149,7 +124,7 @@ const KEYWORDS = new Set([
   "keyof",
   "module",
   "satisfies",
-  // python
+
   "and",
   "assert",
   "def",
@@ -164,7 +139,7 @@ const KEYWORDS = new Set([
   "pass",
   "raise",
   "with",
-  // rust
+
   "crate",
   "cratename",
   "dyn",
@@ -180,7 +155,7 @@ const KEYWORDS = new Set([
   "unsafe",
   "use",
   "where",
-  // go
+
   "chan",
   "fallthrough",
   "func",
@@ -188,7 +163,7 @@ const KEYWORDS = new Set([
   "map",
   "range",
   "select",
-  // ruby
+
   "alias",
   "begin",
   "end",
@@ -201,7 +176,7 @@ const KEYWORDS = new Set([
   "unless",
   "until",
   "when",
-  // php
+
   "echo",
   "elseif",
   "endif",
@@ -218,7 +193,7 @@ const KEYWORDS = new Set([
   "require",
   "require_once",
   "unset",
-  // shell, powershell
+
   "begin",
   "done",
   "elif",
@@ -236,19 +211,11 @@ const KEYWORDS = new Set([
   "workflow",
 ]);
 
-/** A span that reads as one thing no matter what sits inside it. */
 export function strongKindOf(type: string): DiffTokenKind | null {
   for (const [pattern, kind] of STRONG) if (pattern.test(type)) return kind;
   return null;
 }
 
-/**
- * What a leaf reads as.
- *
- * An identifier is decided by its shape and the character after it: a SCREAMING
- * name is a constant, and a name followed by `(` is being called, which is how
- * a call site stands out in a line that is otherwise all plain text.
- */
 export function leafKindOf(
   type: string,
   text: string,

@@ -4,17 +4,6 @@ import type { StyleDesc } from "@gpuix/react";
 
 import { STATE_GLYPH } from "../lib/ui/tokens";
 
-/**
- * The mark a running thing wears: the log's running tool, a search still
- * fetching, a session still answering, a program's line of work still open.
- *
- * It is pi's own spinner, frame for frame. pi's `Loader` turns through ten
- * braille cells — its `DEFAULT_FRAMES` — and takes a frame every 80ms, its
- * `DEFAULT_INTERVAL_MS`, so a session running in mu says exactly what it says
- * in the terminal: one dot walking round a cell, painted in the accent tone
- * because pi colours its working spinner with the accent too. The cells are set
- * in the mono family, which is where a braille cell has its glyph.
- */
 const PI_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
 
 const FRAME_MS = 80;
@@ -35,12 +24,6 @@ export function StateSpinner({ style }: StateSpinnerProps): JSX.Element {
     return () => clearInterval(turn);
   }, []);
 
-  /**
-   * The box is the mark's, not the glyph's: a braille cell is narrower than the
-   * `STATE_GLYPH` column every mark in the log hangs in, so the box keeps that
-   * column and the cell stands centred in it. A row whose frame changed would
-   * otherwise shift by a cell's width every 80ms.
-   */
   const box: StyleDesc = {
     display: "flex",
     flexDirection: "row",

@@ -1,4 +1,4 @@
-import { type JSX } from "react";
+import { useMemo, type JSX } from "react";
 import { useAdwaita } from "adwaita-gpuix";
 import type { StyleDesc } from "@gpuix/react";
 import { Composer, type ComposerProps } from "./composer/Composer";
@@ -31,18 +31,6 @@ export interface ChatComposerSlotProps {
   composer: ComposerProps;
 }
 
-/**
- * A running session says so with a spinner beside the composer, not with a line
- * of prose at the bottom of the log.
- *
- * The mark hangs `MARK_HANG` out of the page inset — the column every mark in
- * the log stands in, where a tool header's glyph hangs — so the window keeps one
- * gutter of marks down its whole height. The box never moves: a mark hung that
- * far left contributes `STATE_GLYPH - MARK_HANG` to its row, and `busyBox` pays
- * the difference back, so the composer keeps the width and the x it had a moment
- * before. The composer's fill clips its own children, so the mark stands in this
- * row rather than inside the box.
- */
 const busyRow: StyleDesc = {
   display: "flex",
   flexDirection: "row",
@@ -59,11 +47,6 @@ const busyMark: StyleDesc = {
   marginLeft: -MARK_HANG,
 };
 
-/**
- * The box steps back to the ink column the mark hung out of, and takes the row's
- * width as it took the column's: in a row a stretched column no longer grows
- * across the line on its own, so the mark's row has to give it the slack.
- */
 const busyBox: StyleDesc = {
   marginLeft: MARK_HANG - STATE_GLYPH,
   flexGrow: 1,
@@ -73,11 +56,20 @@ const busyBox: StyleDesc = {
 
 function ComposerWithBusyMark(props: { composer: ComposerProps }): JSX.Element {
   const { composer } = props;
+
+  // The mark's box is one constant, so the merged style is built once for the
+  // style it stands on. Rebuilt every paint, it would be a new object each time,
+  // and the band would throw its whole style sheet away on every streamed token.
+  const style = useMemo(
+    () => ({ ...composer.style, ...busyBox }),
+    [composer.style],
+  );
+
   if (composer.isStreaming === false) return <Composer {...composer} />;
   return (
     <div style={busyRow}>
       <StateSpinner style={busyMark} />
-      <Composer {...composer} style={{ ...composer.style, ...busyBox }} />
+      <Composer {...composer} style={style} />
     </div>
   );
 }

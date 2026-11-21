@@ -3,16 +3,15 @@ import {
   EmptyDescription,
   GraphGutter,
   Icon,
-  ListRow,
-  RowShell,
   T,
   VirtualListPanel,
   useAdwaita,
-  useListWindow,
   type GraphNode,
 } from "adwaita-gpuix";
-import type { PublicInstance } from "@gpuix/react";
+import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
+import { ComposerRow } from "./composer/rows";
 import { ellipsisFill } from "../lib/ui/layout";
+import { useListWindow } from "../lib/ui/listWindow";
 import { usePanelChrome } from "../lib/composer/chrome";
 import { mutedText } from "../lib/ui/theme";
 import {
@@ -50,14 +49,13 @@ function TreeRowView({
     : row.active
       ? color.text.primary
       : mutedText(t);
+
   return (
-    <ListRow
-      selected={selected}
+    <ComposerRow
+      active={selected}
       focused={focused}
       height={ROW_HEIGHT}
-      onClick={() => onSelect(index)}
-    >
-      <RowShell>
+      gutter={
         <GraphGutter
           node={node}
           prev={prev}
@@ -66,42 +64,44 @@ function TreeRowView({
           dotStroke={row.leaf ? color.accent.base : undefined}
           selectedStroke={color.text.primary}
         />
-        <Icon
-          name={row.icon}
-          size={MARKER_GLYPH}
-          color={row.role === "tool" ? mutedText(t) : text}
-        />
-        {row.label !== undefined && row.label.length > 0 && (
-          <T
-            size="caption"
-            weight={emphasisWeight(t)}
-            color={color.functional.warning}
-            style={{ flexShrink: 0 }}
-          >
-            {row.label}
-          </T>
-        )}
+      }
+      onClick={() => onSelect(index)}
+    >
+      <Icon
+        name={row.icon}
+        size={MARKER_GLYPH}
+        color={row.role === "tool" ? mutedText(t) : text}
+      />
+      {row.label !== undefined && row.label.length > 0 && (
         <T
           size="caption"
-          weight={active ? emphasisWeight(t) : plainWeight(t)}
-          color={text}
-          style={ellipsisFill()}
+          weight={emphasisWeight(t)}
+          color={color.functional.warning}
+          style={{ flexShrink: 0 }}
         >
-          {row.text}
+          {row.label}
         </T>
-        <T
-          size="caption"
-          color={row.leaf ? color.accent.base : mutedText(t)}
-          style={{
-            fontFamily: t.type.fontFamilyMono,
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-          }}
-        >
-          {row.leaf ? "here" : row.meta}
-        </T>
-      </RowShell>
-    </ListRow>
+      )}
+      <T
+        size="caption"
+        weight={active ? emphasisWeight(t) : plainWeight(t)}
+        color={text}
+        style={ellipsisFill()}
+      >
+        {row.text}
+      </T>
+      <T
+        size="caption"
+        color={row.leaf ? color.accent.base : mutedText(t)}
+        style={{
+          fontFamily: t.type.fontFamilyMono,
+          whiteSpace: "nowrap",
+          flexShrink: 0,
+        }}
+      >
+        {row.leaf ? "here" : row.meta}
+      </T>
+    </ComposerRow>
   );
 }
 
@@ -121,9 +121,12 @@ export function SessionTreePanel({
   onSelect,
 }: SessionTreePanelProps): JSX.Element {
   const s = usePanelChrome();
+  const renderer = useGpuixRequired();
   const fallbackListRef = useRef<PublicInstance | null>(null);
+  const ref = listRef ?? fallbackListRef;
   const rows = model.rows;
-  const win = useListWindow(rows.length, ROW_HEIGHT);
+
+  const win = useListWindow(rows.length, ROW_HEIGHT, sel, renderer, ref);
   const windowed = win.slice(rows);
 
   return (
@@ -138,7 +141,7 @@ export function SessionTreePanel({
         </div>
       ) : (
         <VirtualListPanel
-          listRef={listRef ?? fallbackListRef}
+          listRef={ref}
           bare
           estimatedItemHeight={ROW_HEIGHT}
           itemCount={win.itemCount}

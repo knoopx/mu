@@ -1,94 +1,166 @@
-/**
- * How a tool row is painted, once.
- *
- * Every plugin's transcript rows are the same handful of theme decisions: the
- * colour a tone wears, the badge a state gets, the width of an id column, the
- * fill of a meter, the divider between two data rows. They live here so a
- * plugin supplies the words and the mapping of its own states, and the drawing
- * of a row is one implementation for the whole log. Nothing here knows a tool.
- */
-
 import {
-  rowHoverBg,
   type AdwaitaTheme,
   type BadgeVariant,
   type IconName,
 } from "adwaita-gpuix";
 import type { StyleDesc } from "@gpuix/react";
 
-import { mutedText } from "./theme";
+import { mutedText, rowActiveFill, rowHoverFill } from "./theme";
 import {
-  CHIP_PAD,
+  FIGURE_DETAIL,
+  FIGURE_LEAD,
   HAIRLINE,
   MARK_HANG,
   METER_MIN_FILL,
   METER_TRACK_REMAINDER,
   METER_TRACK_WIDTH,
+  TOOL_CHIP_PAD,
   badgeWidth,
   figureGap,
   idColumn,
   monoTextWidth,
+  rowLeadBox,
+  rowPadding,
 } from "./tokens";
 import { toolEllipsis, toolGapColumn, toolLine } from "./toolRows";
 
-/** The colour roles a tool row can paint. */
 export type ToolRowTone = "neutral" | "accent" | "ok" | "warn" | "bad";
 
-/** How far a score fills its meter track. */
 export interface ToolRowMeter {
   score: number;
   worst: number;
 }
 
-/** A label and the value a call resolved for it — one chip on the identity line. */
 export interface ToolRowCell {
   label: string;
   value: string;
 }
 
-/**
- * One row as the log draws it: an id, a body, and only what this row carries.
- * A finding brings a meter, a clone group brings its instances as member
- * lines, a call-chain edge says whether it left the project, and a revision
- * brings nothing but its two lines — so every extra here is optional.
- */
+export interface ToolRowFile {
+  path: string;
+
+  line?: number;
+
+  on?: "primary" | "secondary";
+}
+
+export interface ToolRowSource {
+  lines: readonly string[];
+
+  at: number;
+}
+
+// The mark a row is recognised by: the picture its own source publishes, and
+// when that source publishes none, the letters or glyph made of the row's data.
+// A mark is drawn as a disc, so it reads as a mark rather than a clipped photo;
+// a photograph keeps the square corner a card gives its pictures.
+export interface ToolRowCover {
+  src?: string;
+
+  glyph?: IconName;
+
+  mark?: string;
+
+  shape?: "square" | "disc";
+
+  // The side of the mark, in pixels: the default when a row identifies its thing,
+  // larger where the picture is the thing — the sleeve of the record a track sits
+  // on, which a listener recognises as a picture and not as a mark.
+  size?: number;
+}
+
+// A row can state its figure as a stack instead of one trailing word: the number
+// it answers with on the lead line, and the move that made it under the number,
+// drawn in the row's tone. Both lines are measured mono, so a column of figures
+// closes on one edge however long the numbers are.
+export interface ToolRowFigure {
+  lead: string;
+
+  detail: string;
+}
+
 export interface ToolPaintRow {
-  /** The React key, and nothing the reader sees: two rows may share a name and a
-   *  key must not, so this is never the column's text. */
   key: string;
-  /** The id drawn in the mono key column — a change id, a step number, a finding's
-   *  fingerprint. A row already named by its own primary line draws no id: the
-   *  column would print the same word twice. */
+
   id?: string;
   primary: string;
   secondary: string;
   badge: string;
-  /** The primary line stands in for nothing — a placeholder, not a thing. It is
-   *  drawn quiet, the way the same change is drawn in the panel that lists it,
-   *  so the rows that do say something are the ones that stand out. */
+
   primaryMuted?: boolean;
+
+  file?: ToolRowFile;
   tone?: ToolRowTone;
   meter?: ToolRowMeter | null;
   members?: readonly string[];
+
+  source?: ToolRowSource;
   trailing?: string;
+
+  figure?: ToolRowFigure | null;
+
+  cover?: ToolRowCover;
+
+  // A badge that names the row instead of measuring it — the venue a listing
+  // trades on, the kind of a record — can stand in the lead line right after the
+  // row's own words, where a reader meets it before any figure. By default the
+  // badge sits with the figures.
+  badgeOn?: "figures" | "lead";
+
+  figureAnchor?: "line" | "row";
 }
 
-/**
- * A titled group of rows inside one call's answer: findings the view splits
- * into categories (a surface, its hotspots, its clones) wear one head each.
- */
 export interface ToolPaintSection {
   title: string;
   rows: readonly ToolPaintRow[];
 }
 
-/** The value of one chip, read by a view that paints that chip itself. */
+export const sectionOf = (
+  title: string,
+  rows: readonly ToolPaintRow[],
+): ToolPaintSection[] => (rows.length === 0 ? [] : [{ title, rows }]);
+
+// A row's key is how a reader, and the screen, tell one row from the next. The
+// fields that name a row can repeat — the same ticker held at two brokers is two
+// rows, priced by one listing — so a key is built from every naming field at once,
+// and a whole repeat is numbered instead of sharing a key with the row before it.
+export type RowKey = (names: readonly string[]) => string;
+
+export const rowKeysOf = (): RowKey => {
+  const times = new Map<string, number>();
+
+  return (names) => {
+    const key = names
+      .map((name) => name.trim())
+      .filter((name) => name !== "")
+      .join("-");
+    const seen = (times.get(key) ?? 0) + 1;
+    times.set(key, seen);
+    return seen === 1 ? key : `${key}-${String(seen)}`;
+  };
+};
+
 export const toolCellOf = (
   cells: readonly ToolRowCell[],
   label: string,
 ): string => cells.find((cell) => cell.label === label)?.value ?? "";
 
-/** The colour of a tone, from the theme's functional and accent roles. */
+export const chip = (
+  label: string,
+  value: string | number | null | undefined,
+): ToolRowCell[] => {
+  if (value === null || value === undefined) return [];
+  if (typeof value === "number" && !Number.isFinite(value)) return [];
+  const text = String(value).trim();
+  return text === "" ? [] : [{ label, value: text }];
+};
+
+export const chipWhen = (
+  on: boolean,
+  label: string,
+  value: string | number,
+): ToolRowCell[] => (on ? chip(label, value) : []);
+
 export function toolToneColor(t: AdwaitaTheme, tone: ToolRowTone): string {
   if (tone === "bad") return t.color.functional.destructive;
   if (tone === "warn") return t.color.functional.warning;
@@ -97,47 +169,53 @@ export function toolToneColor(t: AdwaitaTheme, tone: ToolRowTone): string {
   return mutedText(t);
 }
 
-/** A badge's variant, from the map the plugin owns; anything unmapped is plain. */
+const BADGE_OF_TONE: Readonly<Record<ToolRowTone, BadgeVariant>> = {
+  bad: "destructive",
+  warn: "warning",
+  ok: "success",
+  accent: "default",
+  neutral: "outline",
+};
+
 export const toolBadgeVariant = (
   badge: string,
   variants: Readonly<Record<string, BadgeVariant>>,
-): BadgeVariant => variants[badge.trim().toLowerCase()] ?? "outline";
+  tone: ToolRowTone = "neutral",
+): BadgeVariant => variants[badge.trim().toLowerCase()] ?? BADGE_OF_TONE[tone];
 
-/** A bad state reads as destructive and a partial one as a warning; a clean one is good news. */
 const TONE_OF_STATUS: Readonly<Record<string, ToolRowTone>> = {
   failed: "bad",
   unsupported: "bad",
+  "not-found": "warn",
+  blocked: "warn",
+  "no-results": "neutral",
   none: "ok",
 };
 
-/** The icon that states a status in words, beside the words themselves. */
 const ICON_OF_STATUS: Readonly<Record<string, IconName>> = {
   failed: "close",
   unsupported: "warning",
+  "not-found": "search",
+  "no-results": "search",
+  blocked: "shield",
   none: "check",
 };
 
-/** The tone of a status, with the states a plugin's own vocabulary adds. */
 export const toolStatusTone = (
   status: string,
   extras: Readonly<Record<string, ToolRowTone>> = {},
 ): ToolRowTone => extras[status] ?? TONE_OF_STATUS[status] ?? "neutral";
 
-/** The icon of a status, with the states a plugin's own vocabulary adds. */
 export const toolStatusIcon = (
   status: string,
   extras: Readonly<Record<string, IconName>> = {},
 ): IconName => extras[status] ?? ICON_OF_STATUS[status] ?? "info";
 
-/** An id column shows an id short; the reader has the full id in `details`. */
 const ID_MAX = 13;
 
-/** An id column's own ink, so a column is measured on what is drawn and never
- *  on the raw id behind it — a cut id prints its ellipsis too. */
 export const toolIdText = (key: string): string =>
   key.length <= ID_MAX ? key : `${key.slice(0, ID_MAX)}…`;
 
-/** The wrapping line of identity chips under a tool's head. */
 export const toolChipLine = (t: AdwaitaTheme): StyleDesc => ({
   ...toolLine(t),
   flexWrap: "wrap",
@@ -145,16 +223,15 @@ export const toolChipLine = (t: AdwaitaTheme): StyleDesc => ({
   paddingTop: 0,
 });
 
-/** One label over one resolved value, in a box of its own. */
 export const toolChip = (t: AdwaitaTheme): StyleDesc => ({
   display: "flex",
   flexDirection: "row",
   alignItems: "center",
   gap: t.space.xs,
-  paddingLeft: t.space.xs + CHIP_PAD,
-  paddingRight: t.space.xs + CHIP_PAD,
-  paddingTop: CHIP_PAD,
-  paddingBottom: CHIP_PAD,
+  paddingLeft: t.space.xs + TOOL_CHIP_PAD,
+  paddingRight: t.space.xs + TOOL_CHIP_PAD,
+  paddingTop: TOOL_CHIP_PAD,
+  paddingBottom: TOOL_CHIP_PAD,
   borderRadius: t.radius.sm,
   borderWidth: HAIRLINE,
   borderColor: t.color.divider.faint,
@@ -162,70 +239,81 @@ export const toolChip = (t: AdwaitaTheme): StyleDesc => ({
   flexShrink: 0,
 });
 
-/**
- * The columns a list of rows reserves for the figures its rows trail. A badge
- * hugs its own word and a meter is only there on the rows that carry a score,
- * so a column that exists on some rows and not others is the same column at a
- * different x — the list decides the columns once, over every row it holds,
- * and each row stands a slot in each of them whether or not it has anything to
- * put there.
- */
 export interface ToolRowFigureColumns {
-  /** The id column, measured off the widest id the list holds. */
+  cover: number;
   id: number;
-  meter: number;
-  trailing: number;
+
   badge: number;
+  meter: number;
+  figure: number;
+  trailing: number;
 }
 
-/**
- * The columns a list of rows needs, measured off the widest thing each column
- * holds. The trailing figure is a set of numbers, so it is budgeted in the mono
- * it is drawn in — a proportional budget leaves the widest figure spilling out
- * of its column and the column below it out of step.
- */
+export const ROW_COVER = 36;
+
+// The lead line carries a badge inline, so its own words pay for the gap between
+// them and the badge.
+export const LEAD_BADGE_GAP = 6;
+
+export const toolBadgeInLead = (row: ToolPaintRow): boolean =>
+  row.badgeOn === "lead" && row.badge.trim() !== "";
+
 export function figureColumnsOf(
   rows: readonly ToolPaintRow[],
   t: AdwaitaTheme,
 ): ToolRowFigureColumns {
+  let cover = 0;
   let idChars = 0;
   let badgeChars = 0;
   let trailingChars = 0;
   let meter = 0;
+  let figureLeadChars = 0;
+  let figureDetailChars = 0;
   for (const row of rows) {
+    if (row.cover !== undefined)
+      cover = Math.max(cover, row.cover.size ?? ROW_COVER);
     idChars = Math.max(idChars, toolIdText(row.id ?? "").trim().length);
-    badgeChars = Math.max(badgeChars, row.badge.trim().length);
+    if (!toolBadgeInLead(row))
+      badgeChars = Math.max(badgeChars, row.badge.trim().length);
     trailingChars = Math.max(trailingChars, (row.trailing ?? "").trim().length);
     if (row.meter !== null && row.meter !== undefined)
       meter = METER_TRACK_WIDTH;
+
+    const figure = row.figure;
+    if (figure !== null && figure !== undefined) {
+      figureLeadChars = Math.max(figureLeadChars, figure.lead.trim().length);
+      figureDetailChars = Math.max(
+        figureDetailChars,
+        figure.detail.trim().length,
+      );
+    }
   }
   return {
+    cover,
     id: idColumn(t, idChars),
+    badge: badgeChars === 0 ? 0 : badgeWidth(t, badgeChars),
     meter,
+    figure:
+      figureLeadChars === 0 && figureDetailChars === 0
+        ? 0
+        : Math.max(
+            monoTextWidth(t, figureLeadChars, t.type[FIGURE_LEAD]),
+            monoTextWidth(t, figureDetailChars, t.type[FIGURE_DETAIL]),
+          ),
     trailing:
       trailingChars === 0 ? 0 : monoTextWidth(t, trailingChars, t.type.micro),
-    badge: badgeChars === 0 ? 0 : badgeWidth(t, badgeChars),
   };
 }
 
-/** The cluster of figures one row trails: its own gap, tighter than the row's,
- *  so a meter, a count and a badge read as one group rather than loose ink. */
-export const toolFigureRow = (t: AdwaitaTheme): StyleDesc => ({
+export const toolFigureRow = (t: AdwaitaTheme, height: number): StyleDesc => ({
   display: "flex",
   flexDirection: "row",
   alignItems: "center",
   gap: figureGap(t),
+  height,
   flexShrink: 0,
 });
 
-/**
- * One figure's column: a fixed width, and the ink pinned to one named edge of
- * it. A meter grows from the column's start, so every bar in a list opens at the
- * same x and the only thing that moves is where it stops; a count or a pill reads
- * against the column's end, so a column of words of different lengths keeps one
- * edge instead of a ragged one. A slot that names no edge lets the word decide
- * the column, and the column of every row under it moves with it.
- */
 export type ToolFigureAlign = "start" | "end";
 
 export const toolFigureSlot = (
@@ -240,56 +328,92 @@ export const toolFigureSlot = (
   flexShrink: 0,
 });
 
-/** One row of a table of rows: padded to the column edge, divided from the one above. */
 export function toolDataRow(
   t: AdwaitaTheme,
   first: boolean,
-  pressable = true,
+  responds = true,
 ): StyleDesc {
+  const pad = rowPadding(t);
   const row: StyleDesc = {
     ...toolLine(t),
+
+    minHeight: rowLeadBox(t),
     gap: t.space.md,
-    // The fill bleeds to the mark gutter, so the mark a row leads with sits
-    // inside the highlight rather than outside it.
+    paddingTop: pad,
+    paddingBottom: pad,
+
     marginLeft: -MARK_HANG,
     marginRight: -t.space.sm,
     paddingLeft: MARK_HANG,
     paddingRight: t.space.sm,
-    borderRadius: t.radius.sm,
     borderTopWidth: first ? 0 : HAIRLINE,
-    // A rule over the log's own surface takes the default divider: `faint` is
-    // the nightsky window colour, so a faint rule there draws nothing.
+
     borderColor: t.color.divider.default,
-    hover: { backgroundColor: rowHoverBg(t) },
   };
-  return pressable
-    ? { ...row, active: { backgroundColor: t.color.surface.active } }
+  return responds
+    ? {
+        ...row,
+        hover: { backgroundColor: rowHoverFill(t) },
+        active: { backgroundColor: rowActiveFill(t) },
+      }
     : row;
 }
 
-/** The id column: the width the list measured for its own ids, so every body
- *  line of that list starts at the same x and no more than the widest id in it
- *  is ever reserved.
- *
- *  An id box is a fixed column, so it clips rather than wraps: an id longer than
- *  the column prints its ellipsis and the row stays one line tall. Wrapping put
- *  the last letter of a change id on a second line beside the row below it.
- */
-export const toolKeyColumn = (t: AdwaitaTheme, width: number): StyleDesc => ({
+export const toolKeyColumn = (width: number): StyleDesc => ({
   width,
   flexShrink: 0,
-  fontFamily: t.type.fontFamilyMono,
+  display: "flex",
+  flexDirection: "row",
+  // The id column is measured mono, so its rows close on one edge: an id of
+  // four letters and an id of nine end at the same x.
+  justifyContent: "flex-end",
   pointerEvents: "none",
+});
+
+export const toolIdInk = (t: AdwaitaTheme): StyleDesc => ({
+  fontFamily: t.type.fontFamilyMono,
+  flexShrink: 0,
   ...toolEllipsis,
 });
 
-/** A tool's own body column: gapped, and sized by its rows rather than by the space left in the log. */
+// The row's lead line, when it carries a badge inline: its words, then the badge.
+export const toolLeadLine = (t: AdwaitaTheme): StyleDesc => ({
+  display: "flex",
+  flexDirection: "row",
+  alignItems: "center",
+  gap: LEAD_BADGE_GAP,
+  minWidth: 0,
+});
+
+// The figure stack closes on the card's content edge, so its lines set
+// themselves against that edge.
+export const toolFigureStack = (): StyleDesc => ({
+  display: "flex",
+  flexDirection: "column",
+  gap: 0,
+  alignItems: "flex-end",
+  minWidth: 0,
+});
+
 export const toolBodyStack = (t: AdwaitaTheme): StyleDesc => ({
   ...toolGapColumn(t),
   flexShrink: 0,
 });
-/** How far a score fills its meter track — never a sliver too thin to see, and
- *  never the whole plate, so the plate stays the thing the bar is measured by. */
+
+export const toolRowListColumn = (): StyleDesc => ({
+  display: "flex",
+  flexDirection: "column",
+  gap: 0,
+  minWidth: 0,
+  flexShrink: 0,
+});
+
+export const toolPlateStack = (t: AdwaitaTheme): StyleDesc => ({
+  ...toolGapColumn(t),
+  paddingRight: 0,
+  flexShrink: 0,
+});
+
 export const meterFill = (meter: ToolRowMeter): number => {
   if (meter.worst <= 0) return 0;
   const room = METER_TRACK_WIDTH - METER_TRACK_REMAINDER;

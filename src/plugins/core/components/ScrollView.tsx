@@ -6,6 +6,8 @@ import type { JSX } from "react";
 export interface ScrollViewProps {
   children: ReactNode;
   follow?: "auto" | "end" | "top";
+
+  align?: "top" | "bottom";
   primary?: boolean;
   overscroll?: boolean;
   listRef?: Ref<PublicInstance>;
@@ -23,7 +25,7 @@ export function ScrollView(props: ScrollViewProps): JSX.Element {
       onVisibleRange={props.onVisibleRange}
       estimatedItemHeight={props.estimatedItemHeight ?? 40}
       followTail={follow === "end"}
-      alignment={follow === "top" ? "top" : "bottom"}
+      alignment={props.align ?? (follow === "top" ? "top" : "bottom")}
       style={props.style}
     >
       {props.children}

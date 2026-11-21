@@ -1,7 +1,18 @@
-import { isDarkScheme, type AdwaitaTheme, type KbdColors } from "adwaita-gpuix";
+import {
+  CHART_SERIES,
+  isDarkScheme,
+  type AdwaitaTheme,
+  type KbdColors,
+} from "adwaita-gpuix";
 import type { GpuixTheme, StyleDesc } from "@gpuix/react";
 
-import { ELEVATION, codeLineBox, headingLineBox, lineBox } from "./tokens";
+import {
+  ELEVATION,
+  codeLineBox,
+  headingLineBox,
+  lineBox,
+  lineBoxAt,
+} from "./tokens";
 
 function rgbTriplet(hex: string): [number, number, number] {
   const h = hex.replace("#", "");
@@ -38,6 +49,55 @@ export function mutedText(t: AdwaitaTheme): string {
   return mixHex(t.color.text.dim, t.color.text.primary, MUTED_RAISE);
 }
 
+export type FigureInk = "meta" | "row";
+
+export function figureInk(
+  t: AdwaitaTheme,
+  ink: FigureInk = "meta",
+  dimmed = false,
+): string {
+  return ink === "row" && !dimmed ? t.color.text.primary : mutedText(t);
+}
+
+export function bookmarkInk(t: AdwaitaTheme): string {
+  return t.color.functional.warning;
+}
+
+const PLATE_RAISE = 0.12;
+
+const BAND_SINK = 0.05;
+
+const WELL_LIGHTNESS_FLOOR = 0.03;
+
+const PLATE_PRESS_RAISE = 0.2;
+
+const USER_PLATE_RAISE = 0.13;
+
+export function plateOver(t: AdwaitaTheme, page: string): string {
+  return mixHex(page, t.color.text.primary, PLATE_RAISE);
+}
+
+export function plateOverPress(t: AdwaitaTheme, page: string): string {
+  return mixHex(page, t.color.text.primary, PLATE_PRESS_RAISE);
+}
+
+function bandWell(page: string): string {
+  const [hue, saturation, lightness] = hslTriplet(page);
+  return hexFromHsl(
+    hue,
+    saturation,
+    Math.max(WELL_LIGHTNESS_FLOOR, lightness - BAND_SINK),
+  );
+}
+
+export function figureChipFill(t: AdwaitaTheme): string {
+  return plateOver(t, paneFill(t));
+}
+
+export function figureChipHoverFill(t: AdwaitaTheme): string {
+  return plateOverPress(t, paneFill(t));
+}
+
 function toneHue(t: AdwaitaTheme, tone: ComposerTone): string | null {
   if (tone === "confirm") return t.color.functional.destructive;
   if (tone === "awaiting") return t.color.accent.base;
@@ -72,71 +132,72 @@ export function tintedBorder(t: AdwaitaTheme, tone: ComposerTone): string {
   return tinted(t, t.color.border.default, tone);
 }
 
-export function tintedDivider(t: AdwaitaTheme, tone: ComposerTone): string {
-  return tinted(t, t.color.divider.default, tone);
-}
-
-/** The wash behind a block the log quotes: a code preview, a diff hunk. */
 function panelFill(t: AdwaitaTheme): string {
-  return t.color.surface.headerbar;
+  return bandWell(paneFill(t));
 }
 
-/**
- * The page the log sits on. A different role from a quoted block — the block
- * has to read as set into the page — and the same surface until a scheme says
- * otherwise.
- */
 export function paneFill(t: AdwaitaTheme): string {
   return t.color.surface.headerbar;
 }
 
-/** The band a tool shows its own output in: lines read, lines written, a patch. */
+export function paneRuleInk(t: AdwaitaTheme, edge = false): string {
+  return edge ? t.color.divider.strong : t.color.divider.default;
+}
+
+const RULE_RAISE = 0.12;
+
+export function ruleOver(t: AdwaitaTheme, surface: string): string {
+  return mixHex(surface, t.color.text.primary, RULE_RAISE);
+}
+
+export function bandRuleInk(
+  t: AdwaitaTheme,
+  tone: ComposerTone = "idle",
+): string {
+  return tinted(t, ruleOver(t, composerFill(t)), tone);
+}
+
 export function bandFill(t: AdwaitaTheme): string {
-  return t.color.surface.card;
+  return bandWell(paneFill(t));
+}
+
+export function patchHeaderFill(t: AdwaitaTheme): string {
+  return bandWell(bandFill(t));
+}
+
+export function failureBandFill(t: AdwaitaTheme): string {
+  return t.color.functional.destructiveTint;
+}
+
+export function warnBandFill(t: AdwaitaTheme): string {
+  return t.color.functional.warningTint;
+}
+
+export function okBandFill(t: AdwaitaTheme): string {
+  return t.color.functional.successTint;
+}
+
+export function accentBandFill(t: AdwaitaTheme): string {
+  return t.color.accent.tint;
 }
 
 export function userBandFill(t: AdwaitaTheme): string {
-  return isDarkScheme(t.scheme)
-    ? t.color.selection.muted
-    : t.color.selection.faint;
+  return mixHex(paneFill(t), t.color.accent.base, USER_PLATE_RAISE);
 }
 
-/* The series ramp -------------------------------------------------------
- *
- * A plot with several series on it has to say which one the reader is looking
- * at. adwaita's categorical ramp is five unrelated hues, and eight series walk
- * it twice over: every series is loud, so none is, and the third and fourth bar
- * come back wearing `destructive` and `warning` — the two colours that mean an
- * error and a caution everywhere else in the app — as decoration. mu's ramp
- * keeps one hue and walks its lightness, then hands the tail to neutrals, so
- * the first series leads and the rest read as context. A diagram takes the same
- * ramp, which is why a pie and a bar chart in the same window still agree.
- */
-
-/** How far one step of the ramp sits from the last, in lightness. */
 const SERIES_STEP = 0.13;
 
-/** The accent and its two lightness neighbours: the loud head of the ramp. */
 const SERIES_HUE_RUN = 3;
 
-/** The least a plot's leading series may stand out from the page it is drawn on. */
+const SERIES_MIN_HUE_GAP = 30;
+
 const SERIES_MIN_LEAD = 2.8;
 
-/**
- * The quiet tail, in contrast against the page: as many steps again, each one
- * standing a little less proud than the last, for the series that are context
- * rather than the figure. Greys, not more hues — one accent per chart, and
- * everything behind it steps down the neutral ramp. The ladder is measured in
- * stand, not in mixing weights, so it reads the same height on a white page as
- * on a near-black one, and its last rung is still a mark rather than a smudge.
- */
 const SERIES_QUIET_STANDS = [6.0, 4.7, 3.7, 2.9, 2.3] as const;
 
-/** How far the hue's own steps may go before they stop being a hue. */
 const SERIES_L_FLOOR = 0.16;
 const SERIES_L_CEILING = 0.88;
 
-/** A hex as hue, saturation and lightness, each normalised. */
 function hslTriplet(hex: string): [number, number, number] {
   const [r, g, b] = rgbTriplet(hex).map((v) => v / 255);
   const max = Math.max(r, g, b);
@@ -153,11 +214,6 @@ function hslTriplet(hex: string): [number, number, number] {
   return [((hue + 6) % 6) * 60, saturation, lightness];
 }
 
-/**
- * Which channel takes the chroma and which the partial leg, per sector of the
- * hue wheel. A table rather than a run of tests: the sectors are the definition,
- * and reading them in order is the whole of the conversion.
- */
 const HUE_SLOTS: readonly [number, number][] = [
   [0, 1],
   [1, 0],
@@ -167,7 +223,6 @@ const HUE_SLOTS: readonly [number, number][] = [
   [0, 2],
 ];
 
-/** Hue, saturation and lightness as a hex. */
 function hexFromHsl(
   hue: number,
   saturation: number,
@@ -178,8 +233,7 @@ function hexFromHsl(
   const chroma = (1 - Math.abs(2 * l - 1)) * s;
   const position = (((hue % 360) + 360) % 360) / 60;
   const sector = Math.floor(position);
-  // The partial leg is set by where in the sector the hue sits, not by which
-  // sector it is: it grows to the chroma at the sector's far edge and falls back.
+
   const leg = chroma * (1 - Math.abs((position % 2) - 1));
   const channels = [0, 0, 0];
   const [chromaChannel, legChannel] = HUE_SLOTS[sector];
@@ -196,7 +250,6 @@ function hexFromHsl(
   return `#${hex}`;
 }
 
-/** The same colour, `delta` of lightness away from where it was — chroma held. */
 function shiftLightness(hex: string, delta: number): string {
   const [hue, saturation, lightness] = hslTriplet(hex);
   const away = Math.max(
@@ -206,7 +259,6 @@ function shiftLightness(hex: string, delta: number): string {
   return hexFromHsl(hue, saturation, away);
 }
 
-/** The relative luminance of a hex, the figure contrast is measured from. */
 function luminance(hex: string): number {
   const [r, g, b] = rgbTriplet(hex)
     .map((v) => v / 255)
@@ -214,13 +266,11 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** How far two colours stand from each other, 1 to 21. */
 function contrastRatio(a: string, b: string): number {
   const [high, low] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (high + 0.05) / (low + 0.05);
 }
 
-/** The same colour, stepped away from `page` until it stands `wanted` from it. */
 function liftFrom(
   hex: string,
   page: string,
@@ -236,7 +286,6 @@ function liftFrom(
   return ink;
 }
 
-/** The colour between `ink` and `page` that stands `wanted` from the page. */
 function mixToContrast(ink: string, page: string, wanted: number): string {
   if (contrastRatio(ink, page) <= wanted) return ink;
   let low = 0;
@@ -249,37 +298,59 @@ function mixToContrast(ink: string, page: string, wanted: number): string {
   return mixHex(ink, page, (low + high) / 2);
 }
 
-/**
- * The `count` colours a multi-series figure is drawn in, in the order the
- * series take them. Fixed, never cycled from a shorter list: a ramp that runs
- * out repeats a colour, and two series wearing one colour are one series.
- *
- * The head is the accent and two lightness steps of the same hue, and the lead
- * is re-derived for the page it stands on — an accent dim enough to sink into
- * the log cannot lead a chart, and a chart whose context series shout over its
- * own figure is exactly the tell this ramp exists to kill. The tail is the
- * neutral ramp: the ink a caption is drawn in, then that ink nearer the page.
- */
+function hueGap(a: string, b: string): number {
+  const apart = Math.abs(hslTriplet(a)[0] - hslTriplet(b)[0]);
+  return Math.min(apart, 360 - apart);
+}
+
 export function seriesRamp(t: AdwaitaTheme, count: number): string[] {
   const page = paneFill(t);
-  // One direction, and the direction away from the page: a step toward the page
-  // is a series that fades before the context series start, and a step that
-  // crosses it is a series drawn in the paper's own colour.
+
   const away = isDarkScheme(t.scheme) ? SERIES_STEP : -SERIES_STEP;
-  const leadInk = liftFrom(t.color.accent.base, page, SERIES_MIN_LEAD, away);
-  const loud = Array.from({ length: SERIES_HUE_RUN }, (_unused, at) =>
-    at === 0 ? leadInk : shiftLightness(leadInk, away * at),
-  );
-  // The tail starts at the ink a caption is drawn in and steps toward the page.
-  // Grey against hue is already the separation: a context series does not have
-  // to be faint to read as background, and one washed to a smudge is a row of
-  // the table the chart is standing in.
+  const loud: string[] = [
+    liftFrom(t.color.accent.base, page, SERIES_MIN_LEAD, away),
+  ];
+  for (const stand of CHART_SERIES[t.scheme]) {
+    if (loud.length >= SERIES_HUE_RUN) break;
+    const ink = liftFrom(stand, page, SERIES_MIN_LEAD, away);
+    if (loud.some((held) => hueGap(held, ink) < SERIES_MIN_HUE_GAP)) continue;
+    loud.push(ink);
+  }
+
   const quiet = SERIES_QUIET_STANDS.map((stand) =>
     mixToContrast(t.color.text.secondary, page, stand),
   );
   return Array.from(
     { length: Math.max(0, count) },
     (_unused, at) => loud[at] ?? quiet[(at - loud.length) % quiet.length],
+  );
+}
+
+const CATEGORY_HUE_STRIDE = 137.508;
+
+const CATEGORY_MIN_SATURATION = 0.42;
+
+const CATEGORY_STAND = 3.2;
+
+const CATEGORY_LIGHTNESS: Record<"dark" | "light", number> = {
+  dark: 0.66,
+  light: 0.4,
+};
+
+export function categoryRamp(t: AdwaitaTheme, count: number): string[] {
+  const page = paneFill(t);
+  const dark = isDarkScheme(t.scheme);
+  const [accentHue, accentSaturation] = hslTriplet(t.color.accent.base);
+  const saturation = Math.max(accentSaturation, CATEGORY_MIN_SATURATION);
+  const lightness = CATEGORY_LIGHTNESS[dark ? "dark" : "light"];
+  const away = dark ? SERIES_STEP : -SERIES_STEP;
+  return Array.from({ length: Math.max(0, count) }, (_unused, at) =>
+    liftFrom(
+      hexFromHsl(accentHue + at * CATEGORY_HUE_STRIDE, saturation, lightness),
+      page,
+      CATEGORY_STAND,
+      away,
+    ),
   );
 }
 
@@ -291,12 +362,41 @@ export function composerFill(
 ): string {
   if (tone === "confirm") return t.color.functional.destructiveTint;
   if (tone === "awaiting") return t.color.accent.tint;
-  return t.color.surface.view;
+  return bandWell(paneFill(t));
 }
 
-export function buildNativeTheme(
+export function rowHoverFill(t: AdwaitaTheme): string {
+  return plateOver(t, bandFill(t));
+}
+
+export function rowActiveFill(t: AdwaitaTheme): string {
+  return plateOverPress(t, bandFill(t));
+}
+
+const CURSOR_RAISE = 0.07;
+
+export function rowQuietFill(t: AdwaitaTheme): string {
+  return mixHex(bandFill(t), t.color.text.primary, CURSOR_RAISE);
+}
+
+export function panelCursorFill(t: AdwaitaTheme, focused: boolean): string {
+  return focused ? t.color.accent.tint : rowQuietFill(t);
+}
+
+export type ProseScale = "page" | "band";
+
+const headingSizesOf = (
+  type: AdwaitaTheme["type"],
+  scale: ProseScale,
+): number[] =>
+  scale === "page"
+    ? [type.title1, type.title2, type.title3, type.title4]
+    : [type.title4, type.title4, type.caption, type.caption];
+
+function composeNativeTheme(
   t: AdwaitaTheme,
-  tone: ComposerTone = "idle",
+  tone: ComposerTone,
+  scale: ProseScale = "page",
 ): GpuixTheme {
   const c = t.color;
   const chart = c.chart.series;
@@ -324,10 +424,12 @@ export function buildNativeTheme(
     md: t.radius.md,
   };
 
-  const mdLineHeight = lineBox(t, "body");
-  const mdHeadingSizes = [text.title1, text.title2, text.title3, text.title4];
+  const proseSize = scale === "page" ? text.body : text.small;
+  const proseLineHeight =
+    scale === "page" ? lineBox(t, "body") : lineBox(t, "caption");
+  const mdHeadingSizes = headingSizesOf(type, scale);
   const mdHeadingLineHeights = mdHeadingSizes.map((size) =>
-    headingLineBox(t, size),
+    scale === "page" ? headingLineBox(t, size) : lineBoxAt(t, "caption", size),
   );
 
   return {
@@ -344,7 +446,8 @@ export function buildNativeTheme(
     codeWash: tone === "idle" ? panelFill(t) : tintedFill(t, tone),
     diffAdd: c.functional.successTint,
     diffDel: c.functional.destructiveTint,
-    diffHunkBg: panelFill(t),
+
+    diffHunkBg: patchHeaderFill(t),
     fontSans: type.fontFamily,
     fontMono: type.fontFamilyMono,
     syntax: {
@@ -378,9 +481,10 @@ export function buildNativeTheme(
       codeLineHeight: codeLineBox(t, text.small),
       diffTextSize: text.small,
       diffLineHeight: codeLineBox(t, text.small),
-      mdTextSize: text.body,
-      mdLineHeight,
-      mdBlockGap: space.md,
+      mdTextSize: proseSize,
+      mdLineHeight: proseLineHeight,
+
+      mdBlockGap: scale === "page" ? space.md : space.sm,
       mdHeadingSizes,
       mdHeadingLineHeights,
       mdCodePaddingX: space.md,
@@ -396,40 +500,44 @@ export function buildNativeTheme(
   };
 }
 
-/* The full-screen picture ------------------------------------------------
- *
- * A picture is shown on a ground of its own rather than the page's: a
- * photograph reads true against near-black whatever theme the window is
- * wearing, and words light enough to be read on that ground would vanish on a
- * light page. These are the only colours in the app that ignore the scheme, and
- * they ignore it on purpose — the ground and the ink are fixed together.
- */
+const nativeThemes = new WeakMap<AdwaitaTheme, Map<string, GpuixTheme>>();
 
-/** The ground a picture is shown on, and everything that sits on it. Opaque: a
- *  ground you can read the log through is a log asking to be read again. */
+export function buildNativeTheme(
+  t: AdwaitaTheme,
+  tone: ComposerTone = "idle",
+  scale: ProseScale = "page",
+): GpuixTheme {
+  let byTone = nativeThemes.get(t);
+  if (byTone === undefined) {
+    byTone = new Map<string, GpuixTheme>();
+    nativeThemes.set(t, byTone);
+  }
+
+  const key = `${tone}/${scale}`;
+  const held = byTone.get(key);
+  if (held !== undefined) return held;
+  const built = composeNativeTheme(t, tone, scale);
+  byTone.set(key, built);
+  return built;
+}
+
 export const PICTURE_GROUND = "rgba(10,10,13,1)";
 
-/** The words that name the picture on screen. */
 export const PICTURE_INK = "rgba(255,255,255,0.92)";
 
-/** Its figures: the kind, the size, which side of a change it is. */
 export const PICTURE_INK_MUTED = "rgba(255,255,255,0.6)";
 
-/** The key caps of the picture's hint line, lifted off the ground, not inked on it. */
 export const PICTURE_KEYS: KbdColors = {
   fill: "rgba(255,255,255,0.1)",
   border: "rgba(255,255,255,0.22)",
   color: PICTURE_INK,
 };
 
-/** The rule the picture's caption wears, and the box a close mark sits in. */
 export const PICTURE_RULE = "rgba(255,255,255,0.16)";
 export const PICTURE_HOVER = "rgba(255,255,255,0.12)";
 
-/** The ink of a floating surface's drop, over whatever is under it. */
 const ELEVATION_INK = "rgba(0,0,0,0.55)";
 
-/** The shadow every surface that floats above the log wears, at one height. */
 export function elevatedShadow(): NonNullable<StyleDesc["boxShadow"]> {
   return { offsetX: 0, ...ELEVATION, color: ELEVATION_INK };
 }

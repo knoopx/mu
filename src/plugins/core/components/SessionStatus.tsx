@@ -10,7 +10,6 @@ import type { ConversationStats } from "../lib/agent/turnStats";
 export interface SessionStatusProps {
   projectPath: string;
 
-  /** the bookmark the working copy stands on; nothing is shown when it is null */
   bookmark: string | null;
 
   stats?: ConversationStats | null;
