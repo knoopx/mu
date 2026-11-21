@@ -1,0 +1,67 @@
+import { describe, expect, test } from "bun:test";
+
+import { createPluginHost } from "../core/lib/plugin/host";
+import { SCRIPT_ICON, TYPESCRIPT_ICON } from "./constants";
+import { readScripts } from "./lib/scripts";
+import { typescriptPlugin } from "./plugin";
+
+describe("the typescript plugin's registration", () => {
+  const host = createPluginHost([typescriptPlugin]);
+  const scripts = readScripts(process.cwd());
+  const commands = host.slots.commands;
+
+  test("one command per script the project writes, and no more", () => {
+    expect(commands.map((command) => command.name)).toEqual(
+      scripts.map((script) => `bun:${script.name}`),
+    );
+    expect(host.contributionsFor("typescript").commands).toEqual(
+      commands.map((command) => command.name),
+    );
+  });
+
+  test("the project's own scripts are the rows the palette gets", () => {
+    const names = commands.map((command) => command.name);
+    expect(names).toContain("bun:dev");
+    expect(names).toContain("bun:typecheck");
+    expect(names).toContain("bun:format");
+  });
+
+  test("every command is a sentence for the agent and opens no surface", () => {
+    for (const command of commands) {
+      expect((command.run ?? "").trim()).not.toBe("");
+      expect(command.run).toContain("bun run ");
+      expect(command.target).toBeUndefined();
+    }
+  });
+
+  test("the formatter and the linter reach every session through the app's checks", () => {
+    expect(host.slots.extensions).toHaveLength(0);
+    expect(host.contributionsFor("typescript").extensions).toBe(0);
+    expect(host.slots.formatters.map((entry) => entry.formatter.id)).toEqual([
+      "prettier",
+    ]);
+    expect(host.slots.linters.map((entry) => entry.linter.id)).toEqual(["tsc"]);
+  });
+
+  test("it registers a formatter, a linter, runners and commands, and nothing that opens", () => {
+    const figures = host.contributionsFor("typescript");
+    expect(figures.tools).toEqual([]);
+    expect(figures.panels).toEqual([]);
+    expect(figures.rows).toEqual([]);
+    expect(figures.lenses).toEqual([]);
+
+    expect(figures.formatters).toEqual(["prettier"]);
+    expect(figures.linters).toEqual(["tsc"]);
+    expect(figures.testing).toEqual(["vitest", "bun", "jest"]);
+    expect(host.slots.testing.map((entry) => entry.provider.id)).toEqual([
+      "vitest",
+      "bun",
+      "jest",
+    ]);
+  });
+
+  test("the plugin and its rows each carry a mark", () => {
+    expect(typescriptPlugin.identity.icon).toBe(TYPESCRIPT_ICON);
+    for (const command of commands) expect(command.icon).toBe(SCRIPT_ICON);
+  });
+});
