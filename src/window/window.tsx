@@ -1,10 +1,10 @@
-import { type ReactNode } from "react";
 import type { EventPayload } from "@gpuix/native";
-import { type MuTheme } from "../theme";
 import { parseKey } from "../keys";
 import { getKeybindings } from "../keybindings/manager";
 
-export type WindowKeyListener = (event: EventPayload) => void;
+// A window keystroke reaches every scope in turn, and the first scope that
+// answers the press reports it, so the scopes behind it keep their hands off.
+export type WindowKeyListener = (event: EventPayload) => boolean;
 
 const NEW_WINDOW_BINDING = "ui.newWindow";
 const NEW_SESSION_BINDING = "ui.newSession";
@@ -23,14 +23,6 @@ function matchesBinding(event: EventPayload, bindingId: string): boolean {
     mods.cmd === parsed.cmd
   );
 }
-
-export interface AppWindowProps {
-  children?: ReactNode;
-
-  theme: MuTheme;
-  onDebug?: () => void;
-}
-
 let listeners: WindowKeyListener[] = [];
 let debugHandler: (() => void) | undefined;
 let newSessionHandler: (() => void) | undefined;
@@ -45,10 +37,6 @@ export function addInputListener(listener: WindowKeyListener): () => void {
   };
 }
 
-function setDebugHandler(fn?: () => void): void {
-  debugHandler = fn;
-}
-
 export function setNewSessionHandler(fn?: () => void): void {
   newSessionHandler = fn;
 }
@@ -60,6 +48,11 @@ export function setNewWindowHandler(fn?: () => void): void {
 export function createWindowKeyHandler(): (event: EventPayload) => void {
   if (!keyHandler) {
     keyHandler = (event: EventPayload) => {
+      // The window route stands behind every scope in front of it, and its own
+      // chords answer last: a panel band that spells `ctrl+n` for its own work
+      // keeps the press, and no session is started behind it.
+      for (const listener of listeners) if (listener(event)) return;
+
       if (matchesBinding(event, DEBUG_BINDING)) {
         debugHandler?.();
         return;
@@ -72,7 +65,6 @@ export function createWindowKeyHandler(): (event: EventPayload) => void {
         newSessionHandler?.();
         return;
       }
-      for (const listener of listeners) listener(event);
     };
   }
   return keyHandler;
