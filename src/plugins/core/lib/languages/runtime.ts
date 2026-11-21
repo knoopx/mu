@@ -1,19 +1,33 @@
 import { readFileSync } from "node:fs";
 import { Language, Parser } from "web-tree-sitter";
 
-import { PARSE_BUDGET_MS } from "../../constants";
-import type { GuardrailEngineState, GuardrailLanguage } from "../../types";
-import { CORE_WASM_PATH, GRAMMAR_ASSETS, grammarAssetOf } from "./grammar";
+import { CORE_WASM_PATH, grammarAssetOf } from "./grammar";
+import type { SourceLanguage } from "./languages";
+
+export const PARSE_BUDGET_MS = 25;
+
+export type LanguagePhase = "idle" | "loading" | "ready" | "failed";
+
+export interface LanguageRuntimeState {
+  phase: LanguagePhase;
+  error?: string;
+
+  bootMs: number;
+
+  grammars: string[];
+}
 
 let boot: Promise<void> | undefined;
 let bootMs = 0;
 let epoch = 0;
-let phase: GuardrailEngineState["phase"] = "idle";
+let phase: LanguagePhase = "idle";
 let failure: string | undefined;
-const grammars = new Map<GuardrailLanguage, Language>();
-const listeners = new Set<(state: GuardrailEngineState) => void>();
 
-function engineState(): GuardrailEngineState {
+const grammars = new Map<SourceLanguage, Language>();
+const parsers = new Map<SourceLanguage, Parser>();
+const listeners = new Set<(state: LanguageRuntimeState) => void>();
+
+function stateOf(): LanguageRuntimeState {
   return {
     phase,
     ...(failure === undefined ? {} : { error: failure }),
@@ -22,19 +36,18 @@ function engineState(): GuardrailEngineState {
   };
 }
 
-export function subscribeEngine(
-  listener: (state: GuardrailEngineState) => void,
+export function subscribeRuntime(
+  listener: (state: LanguageRuntimeState) => void,
 ): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
-
-function publish(next: GuardrailEngineState["phase"], error?: string): void {
+function publish(next: LanguagePhase, error?: string): void {
   phase = next;
   failure = error;
-  const state = engineState();
+  const state = stateOf();
   for (const listener of listeners) listener(state);
 }
 
@@ -66,20 +79,18 @@ function bootOnce(): Promise<void> {
 }
 
 export async function warmRuntime(
-  languages: readonly GuardrailLanguage[] = Object.keys(
-    GRAMMAR_ASSETS,
-  ) as GuardrailLanguage[],
-): Promise<GuardrailEngineState> {
+  languages: readonly SourceLanguage[] = [],
+): Promise<LanguageRuntimeState> {
   await bootOnce();
-  if (phase !== "ready") return engineState();
+  if (phase !== "ready") return stateOf();
   for (const language of languages) {
     await loadGrammar(language).catch(() => undefined);
   }
-  return engineState();
+  return stateOf();
 }
 
 export async function loadGrammar(
-  language: GuardrailLanguage,
+  language: SourceLanguage,
 ): Promise<Language | null> {
   const cached = grammars.get(language);
   if (cached !== undefined) return cached;
@@ -90,6 +101,7 @@ export async function loadGrammar(
   try {
     const loaded = await Language.load(readAsset(asset));
     grammars.set(language, loaded);
+
     epoch += 1;
     publish("ready");
     return loaded;
@@ -103,12 +115,34 @@ export function grammarEpoch(): number {
   return epoch;
 }
 
-export function residentGrammar(language: GuardrailLanguage): Language | null {
+export function residentGrammar(language: SourceLanguage): Language | null {
   return grammars.get(language) ?? null;
+}
+
+export async function parserFor(
+  language: SourceLanguage,
+): Promise<Parser | null> {
+  const grammar = await loadGrammar(language);
+  if (grammar === null) return null;
+  return residentParser(language, grammar);
+}
+
+export function residentParser(
+  language: SourceLanguage,
+  grammar: Language | null = residentGrammar(language),
+): Parser | null {
+  if (grammar === null) return null;
+  const cached = parsers.get(language);
+  if (cached !== undefined) return cached;
+  const parser = new Parser();
+  parser.setLanguage(grammar);
+  parsers.set(language, parser);
+  return parser;
 }
 
 export interface BudgetedParse {
   tree: ReturnType<Parser["parse"]>;
+
   timedOut: boolean;
 }
 

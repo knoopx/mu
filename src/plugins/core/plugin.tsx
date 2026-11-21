@@ -1,15 +1,3 @@
-/**
- * core — the app itself.
- *
- * It registers no agent tool: pi's five built-ins and pi's codemode are pi's, and
- * pi's are named by pi. What core registers is the rest of the window's own
- * surfaces — the codemode rows, because a script answers with what it printed and
- * the calls it made; the nine composer panels the window opens from its keymap;
- * and the eight slash commands that open them. Core uses the same API every plugin
- * is written against, which is what keeps that API from growing a plugin-only side
- * door.
- */
-
 import { definePlugin, type PanelSurface } from "./lib/plugin/manifest";
 import { usePluginPanel, type PluginPanelApi } from "./hooks/usePluginPanel";
 import { SessionTreePanel } from "./components/SessionTreePanel";
@@ -30,7 +18,17 @@ import {
   pathCompletionRows,
   pathStatusText,
 } from "./lib/composer/pathCompletion";
-import { fileRows } from "./lib/files/fileList";
+import { listPanelView } from "./lib/composer/panelView";
+import { useFilePanel, type FilePanelApi } from "./hooks/useFilePanel";
+import {
+  FILE_FILTER_CHOOSE,
+  FILE_FILTER_TARGET,
+  fileFilterEmptyText,
+  fileFilterPanelRows,
+  fileListPaneServicesOf,
+  fileFilterStatusText,
+  type FileListPaneServices,
+} from "./lib/files/filterPanel";
 import { sessionRows, sessionStatusText } from "./lib/session/sessionRows";
 import {
   pluginPanelRows,
@@ -42,34 +40,63 @@ import {
   CodemodeToolRows,
   isCodemodeTool,
 } from "./components/CodemodeToolRows";
+import { bannerHeaderBlock } from "./components/BannerBlocks";
 import { codemodePreviewOf } from "./lib/codemode/script";
-import { accentNameList, themeNameList } from "./lib/theme/themeStore";
+import { checksExtension } from "./lib/checks/hook";
+import { checkSwitches } from "./lib/checks/switches";
+import { listingRule } from "./lenses/listed";
+import { listingLens } from "./lenses/listing";
+import { patchRule } from "./lenses/patched";
+import { pathsLens } from "./lenses/paths";
+import { pictureRule } from "./lenses/picture";
+import { searchRule } from "./lenses/searched";
+import { searchLens } from "./lenses/search";
+import { sliceRule } from "./lenses/slice";
+import { sourceLens } from "./lenses/source";
+import { lensOf } from "./lib/testing/providers";
+import { writtenRule } from "./lenses/written";
 
 export const corePlugin = definePlugin(
   "core",
   {
-    title: "The window",
-    summary:
-      "The log, the composer and the pickers every other plugin hangs from, registered through the same API.",
+    title: "Built-in",
+    summary: "Draws the log, the composer and every picker the app has.",
     icon: "dashboard",
     category: "core",
   },
   (app) => {
+    app.banner.register(bannerHeaderBlock);
+
+    app.extensions.register(checksExtension(() => app.checks.sources()));
+
+    app.lenses.rules(
+      pictureRule,
+      patchRule,
+      writtenRule,
+      sliceRule,
+      searchRule,
+      listingRule,
+    );
+
+    app.lenses.register(
+      searchLens,
+      listingLens,
+      pathsLens,
+      sourceLens,
+      lensOf(() => app.testing.providers()),
+    );
+
     app.log.rows({
       key: "codemode",
       owns: isCodemodeTool,
-      // The script row draws its own band and leaves the wall time off it: the
-      // time a script took is not part of what it printed, and a line of it inside
-      // the plate reads as another line of output.
+
       frame: "page",
-      body: (item) => <CodemodeToolRows item={item} />,
+      body: (item) => (
+        <CodemodeToolRows item={item} answers={app.log.answers()} />
+      ),
       preview: codemodePreviewOf,
     });
 
-    // The window's own panels, registered the same way every plugin registers one:
-    // each says what its rows are and what its status line says, and core draws the
-    // list chrome around them. Nothing here is a fact core had to know about a
-    // panel — it is core saying what its own panels are.
     app.composer.panel({
       target: "model",
       keybinding: "composer.models",
@@ -116,7 +143,8 @@ export const corePlugin = definePlugin(
         };
       },
     });
-    app.composer.panel({
+
+    const filePanel: PanelSurface<FilePanelApi, FileListPaneServices> = {
       target: "file",
       keybinding: "composer.files",
       open: { type: "openPick", target: "file" },
@@ -124,20 +152,68 @@ export const corePlugin = definePlugin(
       deletes: "delete file",
       opens: "open",
       edits: "edit",
-      panel: (_state, data) => {
-        const rows = fileRows(data.cwd, data.query);
-        const active = rows[panelIndex(data.mode, rows.length)];
-        return {
-          rows,
-          ...(active === undefined || active.kind !== "option"
-            ? {}
-            : { preview: data.previewFor(active.key) }),
-        };
+      use: (ctx) =>
+        useFilePanel({
+          cwd: ctx.cwd,
+
+          open: ctx.workedOn,
+          query: ctx.query,
+          descend: ctx.actions.descend,
+        }),
+      panel: (state, data) =>
+        listPanelView(
+          {
+            target: "file",
+            rows: state.rows,
+            total: state.total,
+            statusText: state.statusText,
+            emptyText: state.emptyText,
+            keys: state.keys,
+            previewOf: (key) => data.previewFor(key),
+          },
+          data,
+
+          { onKey: (event) => state.runKey(event) },
+        ),
+
+      paneServices: fileListPaneServicesOf,
+    };
+    app.composer.panel(filePanel);
+
+    const fileFilterPanel: PanelSurface<null, FileListPaneServices> = {
+      target: FILE_FILTER_TARGET,
+      from: "file",
+      open: { type: "descend", target: FILE_FILTER_TARGET },
+      choose: FILE_FILTER_CHOOSE,
+      panel: (_state, data, files) => {
+        const rows = fileFilterPanelRows(
+          files.counts,
+          files.folderTotal,
+          files.filter,
+          data.query,
+        );
+        return listPanelView(
+          {
+            target: FILE_FILTER_TARGET,
+            rows,
+            statusText: fileFilterStatusText(
+              files.counts.length + 1,
+              files.folderTotal,
+            ),
+            emptyText: fileFilterEmptyText,
+            previewOf: () => undefined,
+          },
+          data,
+        );
       },
-    });
-    // Path completion is the draft in another shape: Tab opens it out of the text
-    // being typed, so it has no chord of its own. Its preview pane shows the folder
-    // a highlighted name would lead to, which is the one thing a file preview can't.
+      pick: (row, _state, actions) => {
+        actions.paneServices?.apply(row.key);
+
+        actions.close();
+      },
+    };
+    app.composer.panel(fileFilterPanel);
+
     app.composer.panel({
       target: "path",
       open: { type: "openPick", target: "path" },
@@ -188,8 +264,7 @@ export const corePlugin = definePlugin(
         };
       },
     });
-    // The conversation tree fills the band and sizes itself to the points it shows,
-    // because a tree of six points should not be a window tall.
+
     app.composer.panel({
       target: "tree",
       keybinding: "composer.tree",
@@ -234,23 +309,18 @@ export const corePlugin = definePlugin(
       }),
     });
 
-    // The plugin list is the one panel whose rows are the app itself: every row is
-    // a plugin the registry declares, and the figures on it are the registrations the
-    // host watched happen. Switching a row is the user's choice and the agent has no
-    // part in it — the same line guardrails draws — and the panel says plainly that
-    // the switch belongs to the next start, because the app that is already running
-    // has already loaded what it loaded.
     const pluginsPanel: PanelSurface<PluginPanelApi> = {
       target: "plugins",
       keybinding: "composer.plugins",
       open: { type: "openPick", target: "plugins" },
       choose: "switch",
-      use: () => usePluginPanel(),
-      // The rows are built here, not in the hook, because their columns are
-      // measured: they need the theme they are drawn in and the query that left
-      // them standing.
-      panel: (_state, data) => {
-        const rows = pluginPanelRows(data.query);
+      use: (ctx) => usePluginPanel(ctx),
+
+      panel: (state, data) => {
+        const rows = pluginPanelRows(data.query, {
+          theme: data.theme,
+          width: state.band,
+        });
         return {
           rows,
           status: {
@@ -260,8 +330,7 @@ export const corePlugin = definePlugin(
           emptyText: pluginsEmptyText(data.query),
         };
       },
-      // A switch, not a choice: the panel stays open and the cursor stays put, so the
-      // row can be flipped and read back in its new state.
+
       pick: (row, state, actions) => {
         actions.toast(state.toggle(row.key));
       },
@@ -272,14 +341,12 @@ export const corePlugin = definePlugin(
       name: "model",
       description: "Load a model by name",
       icon: "layers",
-      args: "name",
       target: "model",
     });
     app.composer.command({
       name: "thinking",
       description: "How long the model thinks first",
       icon: "autoAwesome",
-      args: "off | low | medium | high",
       target: "thinking",
     });
     app.composer.command({
@@ -291,26 +358,25 @@ export const corePlugin = definePlugin(
       name: "new",
       description: "Start a new chat",
       icon: "add",
+
+      keybinding: "ui.newSession",
     });
     app.composer.command({
       name: "resume",
       description: "Resume an existing session",
       icon: "schedule",
-      args: "session",
       target: "session",
     });
     app.composer.command({
       name: "theme",
       description: "Switch the theme with a live preview",
       icon: "darkMode",
-      args: themeNameList(),
       target: "theme",
     });
     app.composer.command({
       name: "accent",
       description: "Switch the accent colour with a live preview",
       icon: "palette",
-      args: accentNameList(),
       target: "accent",
     });
     app.composer.command({
@@ -324,6 +390,20 @@ export const corePlugin = definePlugin(
       description: "List what this build is made of, and switch a plugin off",
       icon: "extension",
       target: "plugins",
+    });
+    app.composer.command({
+      name: "auto-format",
+      description: "Switch formatting the files mu writes after each write",
+      icon: "textFormat",
+
+      act: (toast) => toast(checkSwitches.toggleFormat()),
+    });
+    app.composer.command({
+      name: "auto-lint",
+      description: "Switch checking the files mu writes after each write",
+      icon: "spellcheck",
+
+      act: (toast) => toast(checkSwitches.toggleLint()),
     });
   },
 );

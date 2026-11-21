@@ -1,0 +1,17 @@
+export type SourceLanguage =
+  | "bash"
+  | "cpp"
+  | "csharp"
+  | "css"
+  | "go"
+  | "ini"
+  | "java"
+  | "javascript"
+  | "php"
+  | "powershell"
+  | "python"
+  | "regex"
+  | "ruby"
+  | "rust"
+  | "tsx"
+  | "typescript";

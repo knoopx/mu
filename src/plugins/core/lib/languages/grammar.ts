@@ -17,11 +17,11 @@ import rustWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-rust.wasm" w
 import tsxWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-tsx.wasm" with { type: "file" };
 import typescriptWasmPath from "@vscode/tree-sitter-wasm/wasm/tree-sitter-typescript.wasm" with { type: "file" };
 
-import type { GuardrailLanguage } from "../../types";
+import type { SourceLanguage } from "./languages";
 
 export const CORE_WASM_PATH: string = coreWasmPath;
 
-export const GRAMMAR_ASSETS: Record<GuardrailLanguage, string> = {
+export const GRAMMAR_ASSETS: Record<SourceLanguage, string> = {
   bash: bashWasmPath,
   cpp: cppWasmPath,
   csharp: csharpWasmPath,
@@ -39,8 +39,7 @@ export const GRAMMAR_ASSETS: Record<GuardrailLanguage, string> = {
   tsx: tsxWasmPath,
   typescript: typescriptWasmPath,
 };
-export function grammarAssetOf(
-  language: GuardrailLanguage,
-): string | undefined {
+
+export function grammarAssetOf(language: SourceLanguage): string | undefined {
   return GRAMMAR_ASSETS[language];
 }
