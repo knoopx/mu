@@ -16,8 +16,10 @@ import { ownsTool } from "../../core/lib/agent/toolNames";
 import { kindLabel, MEMORY_KINDS, slugOf, titleOf } from "./kinds";
 import { ANSWER_ROWS, HISTORY_ROWS, MEMORY_TOOL_NAMES } from "../constants";
 import { relativeAge } from "../../core/lib/utils/time";
+import { isBuildPage } from "./build";
 import type {
   Concept,
+  MemoryEdge,
   MemoryFigure,
   MemoryKind,
   MemoryVersion,
@@ -42,6 +44,7 @@ const KINDS: readonly MemoryFigure["kind"][] = [
   "update",
   "forget",
   "history",
+  "graph",
 ];
 
 const VERSION_ACTIONS: readonly MemoryVersion["action"][] = [
@@ -90,6 +93,20 @@ function conceptOf(value: unknown): Concept | null {
   };
 }
 
+function edgeOf(value: unknown): MemoryEdge | null {
+  if (typeof value !== "object" || value === null) return null;
+  const row = value as Record<string, unknown>;
+  const from = detailText(row.from).trim();
+  const to = detailText(row.to).trim();
+  if (from === "" || to === "") return null;
+  return {
+    from,
+    to,
+    rel: detailText(row.rel).trim(),
+    dangling: detailFlag(row.dangling, false),
+  };
+}
+
 function versionOf(value: unknown): MemoryVersion | null {
   if (typeof value !== "object" || value === null) return null;
   const row = value as Record<string, unknown>;
@@ -127,6 +144,9 @@ export function memoryFigureOf(details: unknown): MemoryFigure | null {
       versions: detailList<unknown>(figure.versions)
         .map(versionOf)
         .filter((entry): entry is MemoryVersion => entry !== null),
+      edges: detailList<unknown>(figure.edges)
+        .map(edgeOf)
+        .filter((entry): entry is MemoryEdge => entry !== null),
       error: detailText(figure.error),
       reason: detailText(figure.reason),
     }),
@@ -136,6 +156,21 @@ export function memoryFigureOf(details: unknown): MemoryFigure | null {
 
 export function memoryRowsOf(figure: MemoryFigure | null): ToolPaintRow[] {
   if (figure === null) return [];
+
+  // A tie is its own row, and the row says which way it runs and whether it
+  // leads to a record at all.
+  if (figure.kind === "graph")
+    return figure.edges.slice(0, ANSWER_ROWS).map((edge) => ({
+      key: `${edge.from}→${edge.to}`,
+      primary: `${titleOf(edge.from)} → ${titleOf(edge.to)}`,
+      secondary: [edge.rel, edge.dangling ? "no such record" : ""]
+        .filter((part) => part !== "")
+        .join(" · "),
+      badge: edge.dangling ? "dangling" : "",
+      members: [],
+      trailing: "",
+    }));
+
   if (figure.kind === "history")
     return figure.versions.slice(0, HISTORY_ROWS).map((version) => ({
       key: `v${String(version.version)}`,
@@ -157,8 +192,9 @@ export function memoryRowsOf(figure: MemoryFigure | null): ToolPaintRow[] {
     badge: kindLabel(concept.kind),
 
     members: concept.summary === "" ? [] : [concept.summary],
-    trailing:
-      concept.version > 0
+    trailing: isBuildPage(concept)
+      ? "this build"
+      : concept.version > 0
         ? `v${String(concept.version)}`
         : concept.updatedAt > 0
           ? new Date(concept.updatedAt).toISOString().slice(0, 10)
@@ -175,6 +211,15 @@ export function memoryChipsOf(figure: MemoryFigure | null): ToolRowCell[] {
     ...(figure.kind === "catalog" ? chip("listed", figure.total) : []),
     ...(figure.kind === "history"
       ? chip("versions", figure.versions.length)
+      : []),
+    ...(figure.kind === "graph"
+      ? [
+          ...chip("ties", figure.edges.length === 0 ? figure.total : figure.edges.length),
+          ...chip(
+            "nowhere",
+            figure.edges.filter((edge) => edge.dangling).length,
+          ),
+        ]
       : []),
     ...chipWhen(
       figure.version > 0 && figure.kind !== "search",

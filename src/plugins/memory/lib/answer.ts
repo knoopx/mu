@@ -1,6 +1,7 @@
-import { TRAIL_ROWS } from "../constants";
+import { NEIGHBOURS_SHOWN, TRAIL_ROWS } from "../constants";
+import { buildOf, isBuildPage, refusalOf } from "./build";
 import { kindLabel, slugOf } from "./kinds";
-import { linkTargetsOf } from "./graph";
+import { linkTargetsOf, type MemoryNeighbour } from "./graph";
 import { counted, countedAs, partsLine } from "../../core/lib/agent/toolText";
 import type { Concept, MemoryFigure, MemoryVersion, ReadScope } from "../types";
 
@@ -22,9 +23,9 @@ export function recordTextOf(
   versions: readonly MemoryVersion[] = [],
 ): string {
   const lines = [
-    `${concept.name} v${String(concept.version)} [${concept.scope}/${
-      concept.kind
-    }]`,
+    `${concept.name} ${
+      isBuildPage(concept) ? "(this build ships it)" : `v${String(concept.version)}`
+    } [${concept.scope}/${concept.kind}]`,
     `  ${concept.summary}`,
     `  importance=${String(concept.importance)}${
       concept.tags.length === 0 ? "" : ` tags=${concept.tags.join(",")}`
@@ -97,11 +98,80 @@ export function getAnswerOf(
   concept: Concept,
   versions: readonly MemoryVersion[],
 ): string {
+  if (isBuildPage(concept))
+    return [recordTextOf(concept, versions), "", refusalOf(concept.name, buildOf(concept))].join(
+      "\n",
+    );
   return [
     recordTextOf(concept, versions),
     "",
     `Update it with \`memory-update\` naming version ${String(concept.version)}.`,
   ].join("\n");
+}
+
+const tieLineOf = (tie: MemoryNeighbour): string =>
+  `  ${tie.name}${tie.rel === "" ? "" : ` — ${tie.rel}`}${
+    tie.resolved ? "" : "  (no record of that name)"
+  }`;
+
+// One record's ties, then the names it points at that nobody holds. A page
+// read with another page is the same tie a memory record keeps, so the answer
+// says which way each one runs.
+export function tiesTextOf(
+  concept: Concept,
+  neighbours: readonly MemoryNeighbour[],
+  shown: number = NEIGHBOURS_SHOWN,
+): string {
+  const out = neighbours.filter((tie) => tie.direction === "out");
+  const into = neighbours.filter((tie) => tie.direction === "in");
+  const lines = [`${handleOf(concept)} — ${String(neighbours.length)} ${neighbours.length === 1 ? "tie" : "ties"}:`];
+
+  if (out.length === 0) lines.push("  it points at nothing");
+  else {
+    lines.push("  points at:", ...out.slice(0, shown).map(tieLineOf));
+    if (out.length > shown)
+      lines.push(`  … ${String(out.length - shown)} more`);
+  }
+
+  if (into.length > 0) {
+    lines.push("  pointed at by:", ...into.slice(0, shown).map(tieLineOf));
+    if (into.length > shown)
+      lines.push(`  … ${String(into.length - shown)} more`);
+  }
+
+  const nowhere = neighbours.filter((tie) => !tie.resolved).map((tie) => tie.name);
+  if (nowhere.length > 0)
+    lines.push(
+      "",
+      `No record holds: ${nowhere.join(", ")}. Write it, or drop the tie.`,
+    );
+
+  return lines.join("\n");
+}
+
+export function storeGraphTextOf(
+  records: readonly Concept[],
+  ties: number,
+  dangling: readonly string[],
+): string {
+  const lines = [
+    `The store holds ${String(ties)} ${ties === 1 ? "tie" : "ties"} between ${String(
+      records.length,
+    )} ${records.length === 1 ? "record" : "records"}, most tied first:`,
+    ...records.map(
+      (record) =>
+        `- ${handleOf(record)} — ${record.links.length} ${
+          record.links.length === 1 ? "tie out" : "ties out"
+        }: ${linkTargetsOf(record).join(", ") || "nothing"}`,
+    ),
+  ];
+  if (dangling.length > 0)
+    lines.push(
+      "",
+      `Names no record holds (${String(dangling.length)}): ${dangling.join(", ")}`,
+    );
+  lines.push("", "Read one with `memory-get`; ask for one record's ties by its name.");
+  return lines.join("\n");
 }
 
 export function historyAnswerOf(
@@ -165,6 +235,13 @@ export function headLineOf(figure: MemoryFigure): string {
         : partsLine(
             handleOf(concept),
             `${String(figure.versions.length)} versions`,
+          );
+    case "graph":
+      return concept === undefined
+        ? partsLine("the store", `${String(figure.total)} ties`)
+        : partsLine(
+            handleOf(concept),
+            `${String(figure.edges.length)} ${figure.edges.length === 1 ? "tie" : "ties"}`,
           );
     case "get":
       return concept === undefined

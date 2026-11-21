@@ -1,8 +1,9 @@
 import { Type } from "typebox";
 
 import { definedFields } from "../../core/lib/agent/toolParams";
-import { REASON_MAX, SUMMARY_MAX, DETAILS_MAX } from "../constants";
-import type { MemoryFigure, ReadScope } from "../types";
+import { RELATED_LIMIT, REASON_MAX, RECORD_MAX_CHARS, SUMMARY_MAX } from "../constants";
+import { MEMORY_KINDS } from "./kinds";
+import type { MemoryFigure, MemoryKind, ReadScope } from "../types";
 import type { WriteOutcome } from "./store";
 
 export const readScopeParam = (note: string) =>
@@ -49,9 +50,9 @@ export const summaryParam = Type.String({
 
 export const detailsParam = Type.String({
   minLength: 1,
-  maxLength: DETAILS_MAX,
+  maxLength: RECORD_MAX_CHARS,
   description:
-    "The whole record. Put the exact command, the evidence and the caveats here. The index does not show it, so it is read only when the record is opened.",
+    "The whole record. Put the exact command, the evidence and the caveats here. For a `skill` page this is the page: the steps, their order, the traps, and the reason it is worth keeping. The index does not show it, so it is read only when the record is opened.",
 });
 
 export const tagsParam = Type.Optional(
@@ -96,14 +97,31 @@ export const linksParam = Type.Optional(
   ),
 );
 
+const KIND_WORDS = MEMORY_KINDS.join(", ");
+
 export const kindParam = (note: string) =>
   Type.Optional(
     Type.String({
       minLength: 2,
       maxLength: 20,
-      description: `${note} One of: person, company, team, system, integration, meeting, initiative, preference, decision, procedure, fact, episode, reference.`,
+      description: `${note} One of: ${KIND_WORDS}. A page of instructions for one kind of task is \`skill\`.`,
     }),
   );
+
+export const kindsParam = Type.Optional(
+  Type.Array(Type.String({ maxLength: 20 }), {
+    maxItems: MEMORY_KINDS.length,
+    description: `Cut the answer to these kinds: ${KIND_WORDS}. ["skill"] is every page of instructions, shipped or kept.`,
+  }),
+);
+
+export const kindsOf = (given: unknown): MemoryKind[] | null => {
+  if (!Array.isArray(given)) return null;
+  const asked = given
+    .map((word) => (typeof word === "string" ? word.trim().toLowerCase() : ""))
+    .filter((word) => MEMORY_KINDS.some((kind) => kind === word));
+  return asked.length === 0 ? null : (asked as MemoryKind[]);
+};
 
 export const scopeOfRead = (
   value: unknown,
@@ -151,6 +169,7 @@ export function figureFrom(
     links: counts.links,
     version: outcome.concept?.version ?? 0,
     versions: [],
+    edges: [],
     error: outcome.error,
     reason: outcome.concept?.writeReason ?? "",
     ...extra,

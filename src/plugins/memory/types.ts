@@ -15,6 +15,7 @@ export type MemoryKind =
   | "preference"
   | "decision"
   | "procedure"
+  | "skill"
   | "fact"
   | "episode"
   | "reference";
@@ -117,6 +118,17 @@ export interface MemoryState {
   loaded: boolean;
 }
 
+// One record of a tie between two records, as the graph answers it.
+export interface MemoryEdge {
+  from: string;
+
+  rel: string;
+
+  to: string;
+
+  dangling: boolean;
+}
+
 export interface MemoryFigure {
   status:
     | "ok"
@@ -127,7 +139,15 @@ export interface MemoryFigure {
     | "rejected"
     | "failed";
 
-  kind: "catalog" | "search" | "get" | "add" | "update" | "forget" | "history";
+  kind:
+    | "catalog"
+    | "search"
+    | "get"
+    | "add"
+    | "update"
+    | "forget"
+    | "history"
+    | "graph";
 
   scope: ReadScope;
 
@@ -144,6 +164,8 @@ export interface MemoryFigure {
   version: number;
 
   versions: MemoryVersion[];
+
+  edges: MemoryEdge[];
 
   error: string;
 

@@ -12,6 +12,7 @@ import { MemoryRecordPane } from "./components/MemoryRecordPane";
 import { useMemoryPanel, type MemoryPanelApi } from "./hooks/useMemoryPanel";
 import { PANEL_PANE_ROWS } from "./constants";
 import { memoryExtension } from "./lib/memoryExtension";
+import { memoryStore } from "./lib/store";
 import {
   MEMORY_SKILL,
   MEMORY_SKILL_DESCRIPTION,
@@ -22,6 +23,7 @@ import { memoryAddTool } from "./tools/memoryAdd";
 import { memoryCatalogTool } from "./tools/memoryCatalog";
 import { memoryForgetTool } from "./tools/memoryForget";
 import { memoryGetTool } from "./tools/memoryGet";
+import { memoryGraphTool } from "./tools/memoryGraph";
 import { memoryHistoryTool } from "./tools/memoryHistory";
 import { memorySearchTool } from "./tools/memorySearch";
 import { memoryUpdateTool } from "./tools/memoryUpdate";
@@ -38,9 +40,15 @@ export const memoryPlugin = definePlugin(
       memoryUpdateTool,
       memoryForgetTool,
       memoryHistoryTool,
+      memoryGraphTool,
     );
 
-    app.skills.register({
+    // The pages a build ships live in plugin code, not in the file. The store
+    // reads them as records it refuses to change, so one index and one search
+    // reach both the pages and the records.
+    memoryStore.setSources(app.memory.sources);
+
+    app.memory.register({
       name: MEMORY_SKILL_NAME,
       description: MEMORY_SKILL_DESCRIPTION,
       body: MEMORY_SKILL,
@@ -78,7 +86,7 @@ export const memoryPlugin = definePlugin(
     app.composer.command({
       name: MEMORY_PLUGIN,
       description:
-        "Review what this project and you have remembered — records, kinds, links",
+        "Review what this project and you have remembered — records, kinds, links, skill pages",
       icon: MEMORY_ICON,
       target: "memories",
     });

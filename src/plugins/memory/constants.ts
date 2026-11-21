@@ -11,6 +11,7 @@ export const MEMORY_ADD_TOOL = "memory-add";
 export const MEMORY_UPDATE_TOOL = "memory-update";
 export const MEMORY_FORGET_TOOL = "memory-forget";
 export const MEMORY_HISTORY_TOOL = "memory-history";
+export const MEMORY_GRAPH_TOOL = "memory-graph";
 
 export const MEMORY_TOOL_NAMES: readonly string[] = [
   MEMORY_CATALOG_TOOL,
@@ -20,6 +21,7 @@ export const MEMORY_TOOL_NAMES: readonly string[] = [
   MEMORY_UPDATE_TOOL,
   MEMORY_FORGET_TOOL,
   MEMORY_HISTORY_TOOL,
+  MEMORY_GRAPH_TOOL,
 ];
 
 export const MEMORY_LABEL = "Memory";
@@ -28,7 +30,11 @@ export const MEMORY_DB_NAME = "memory.db";
 
 export const SUMMARY_MAX = 400;
 
-export const DETAILS_MAX = 16_000;
+// One cap, two jobs: the longest body a record may carry, and the longest
+// index block the session prompt may carry. Pi charges a token per four
+// characters, so 24,000 characters is 6,000 tokens, and Pi truncates one tool
+// answer at 50 KB — a whole record therefore still arrives in one answer.
+export const RECORD_MAX_CHARS = 24_000;
 
 export const REASON_MAX = 500;
 
@@ -56,7 +62,11 @@ export const FILTER_TOKEN_MIN_LENGTH = 2;
 
 export const ANSWER_ROWS = 10;
 
-export const CATALOG_MAX_CHARS = 3_900;
+export const GRAPH_EDGE_ROWS = 40;
+export const NEIGHBOURS_SHOWN = 8;
+export const UNPOINTED_ROWS = 12;
+
+export const RELATED_LIMIT = 12;
 
 export const PANEL_ROWS_CAP = 60;
 
@@ -72,5 +82,5 @@ export const CHANGE_ICON: IconName = "difference";
 export const MEMORY_TOOLSET: ToolsetRef = {
   name: "memory",
   summary:
-    "Remember what this project knows between sessions, and list, search, read, write and forget the records",
+    "Remember what this project knows between sessions, and list, search, read, write, forget and graph the records, skill pages included",
 };

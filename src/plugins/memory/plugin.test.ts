@@ -65,13 +65,13 @@ describe("the memory plugin's registration", () => {
   });
 });
 
-describe("the memory plugin's skill", () => {
+describe("the memory plugin's own manual", () => {
   const host = createPluginHost([memoryPlugin]);
 
-  test("it writes its own manual on the session's skill shelf", () => {
-    const skills = host.slots.skills;
-    expect(skills).toHaveLength(1);
-    const page = skills[0];
+  test("it writes its own manual into the memory store", () => {
+    const pages = host.slots.memory;
+    expect(pages).toHaveLength(1);
+    const page = pages[0];
 
     expect(page.name).toBe("memory");
     expect(page.description.split("\n")).toHaveLength(1);
@@ -82,6 +82,6 @@ describe("the memory plugin's skill", () => {
       "memory-update",
     ])
       expect(page.body).toContain(call);
-    expect(host.contributionsFor(MEMORY_PLUGIN).skills).toEqual(["memory"]);
+    expect(host.contributionsFor(MEMORY_PLUGIN).memory).toEqual(["memory"]);
   });
 });

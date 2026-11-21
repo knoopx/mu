@@ -14,7 +14,12 @@ import {
   MEMORY_TOOLSET,
 } from "../constants";
 import { searchAnswerOf } from "../lib/answer";
-import { readScopeParam, scopeOfRead } from "../lib/params";
+import {
+  kindsOf,
+  kindsParam,
+  readScopeParam,
+  scopeOfRead,
+} from "../lib/params";
 import { memoryStore } from "../lib/store";
 import type { MemoryFigure, ReadScope } from "../types";
 
@@ -28,6 +33,7 @@ const Parameters = Type.Object({
   scope: readScopeParam(
     "`all` (the default) is this project's memory and the user's own; `project` or `global` narrow it.",
   ),
+  kinds: kindsParam,
   limit: limitParam(
     "concepts",
     DEFAULT_RESULT_LIMIT,
@@ -42,10 +48,12 @@ export const memorySearchTool: PluginTool<typeof Parameters, MemoryFigure> = {
   icon: "search",
   label: "Search memory",
   description:
-    "Searches what this project and this user remember: people, systems, decisions, procedures and" +
-    "incidents. Every word counts on its own, so more words match more. The answer carries names" +
-    "and one-line summaries, and not the records, so read one with `memory-get` before acting" +
-    "on it. The answer says how many matched beyond the ones listed.",
+    "Searches what this project and this user remember: people, systems, decisions, procedures," +
+    " incidents, and the whole text of every instruction page of kind `skill`. Every word counts on" +
+    " its own, so more words match more; a word that sits only inside a page's body still finds it," +
+    " which is what an index of one-line summaries cannot answer. The answer carries names and" +
+    " summaries and not the records, so read one with `memory-get` before acting on it. The answer" +
+    " says how many matched beyond the ones listed.",
   promptSnippet:
     "Search the store. The answer is slugs and summaries, so read a hit before using it.",
   promptGuidelines: [
@@ -59,8 +67,9 @@ export const memorySearchTool: PluginTool<typeof Parameters, MemoryFigure> = {
     const query = queryWordsOf(params.query, 200);
     const scope: ReadScope = scopeOfRead(params.scope);
     const limit = limitOf(params.limit, DEFAULT_RESULT_LIMIT, MAX_RESULT_LIMIT);
+    const cut = kindsOf(params.kinds);
 
-    const page = memoryStore.search(query, scope, limit);
+    const page = memoryStore.search(query, scope, limit, cut);
     const counts = memoryStore.counts();
     const figure: MemoryFigure = {
       status: page.concepts.length === 0 ? "no-results" : "ok",
@@ -73,6 +82,7 @@ export const memorySearchTool: PluginTool<typeof Parameters, MemoryFigure> = {
       links: counts.links,
       version: 0,
       versions: [],
+      edges: [],
       error: memoryStore.current.error,
       reason: "",
     };

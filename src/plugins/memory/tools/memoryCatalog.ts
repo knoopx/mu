@@ -10,7 +10,12 @@ import {
   MEMORY_TOOLSET,
 } from "../constants";
 import { catalogAnswerOf } from "../lib/answer";
-import { readScopeParam, scopeOfRead } from "../lib/params";
+import {
+  kindsOf,
+  kindsParam,
+  readScopeParam,
+  scopeOfRead,
+} from "../lib/params";
 import { memoryStore } from "../lib/store";
 import type { MemoryFigure, ReadScope } from "../types";
 
@@ -18,6 +23,7 @@ const Parameters = Type.Object({
   scope: readScopeParam(
     "`all` (the default) is this project's memory and the user's own; `project` or `global` narrow it.",
   ),
+  kinds: kindsParam,
   limit: limitParam(
     "concepts",
     DEFAULT_RESULT_LIMIT,
@@ -32,11 +38,13 @@ export const memoryCatalogTool: PluginTool<typeof Parameters, MemoryFigure> = {
   icon: "list-alt",
   label: "List memories",
   description:
-    "Lists what the store holds: this project's records and the user's own, in one store that" +
-    "outlives the conversation. The order is this project's knowledge first, then importance, then" +
-    "what was reached for most recently. Each line gives the name, kind, scope" +
-    "and one-line summary. The answer states the whole count, so a short list is not the whole" +
-    "store. It carries summaries and not details, so use `memory-search` when there is a question.",
+    "Lists what the store holds: this project's records, the user's own, and the instruction pages" +
+    " of kind `skill` — shipped by this build or kept by an earlier conversation — in one store" +
+    " that outlives the conversation. The order is this project's knowledge first, then importance," +
+    " then what was reached for most recently. Each line gives the name, kind, scope and one-line" +
+    " summary. `kinds: [\"skill\"]` answers with the pages alone. The answer states the whole count," +
+    " so a short list is not the whole store. It carries summaries and not details, so use" +
+    " `memory-search` when there is a question.",
   promptSnippet:
     "List the store in reading order when the index in front of the model stopped short",
   promptGuidelines: [
@@ -48,8 +56,9 @@ export const memoryCatalogTool: PluginTool<typeof Parameters, MemoryFigure> = {
   async execute(_toolCallId, params) {
     const scope: ReadScope = scopeOfRead(params.scope);
     const limit = limitOf(params.limit, DEFAULT_RESULT_LIMIT, MAX_RESULT_LIMIT);
+    const cut = kindsOf(params.kinds);
 
-    const page = memoryStore.list(scope, limit);
+    const page = memoryStore.list(scope, limit, cut);
     const counts = memoryStore.counts();
     const figure: MemoryFigure = {
       status: page.concepts.length === 0 ? "empty" : "ok",
@@ -62,6 +71,7 @@ export const memoryCatalogTool: PluginTool<typeof Parameters, MemoryFigure> = {
       links: counts.links,
       version: 0,
       versions: [],
+      edges: [],
       error: memoryStore.current.error,
       reason: "",
     };

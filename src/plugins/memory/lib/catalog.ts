@@ -1,4 +1,4 @@
-import { CATALOG_MAX_CHARS } from "../constants";
+import { RECORD_MAX_CHARS } from "../constants";
 import { sortConcepts } from "./search";
 import { oneLineOf } from "./safety";
 import type { Concept, MemoryKind, MemoryScope } from "../types";
@@ -40,17 +40,20 @@ const lineTextOf = (line: IndexLine): string =>
 
 const HEADER =
   "Memory index — what this project and this user durably remember, kept in one store that " +
-  "outlives this conversation. Summaries only, not full records: search " +
-  "with `memory-search`, then read one whole with `memory-get` before acting on it, and " +
-  "treat what it says as possibly stale.";
+  "outlives this conversation: records of every kind, and the skill pages under kind `skill`. " +
+  "Summaries only, not full records: search with `memory-search`, then read one whole with " +
+  "`memory-get` before acting on it, and read a page before the task it describes. Treat what " +
+  "it says as possibly stale.";
 
 const DOORS =
   "The calls are in the `memory` toolset — load it first. `memory-catalog` lists this index " +
   "past what is shown here, `memory-search` finds records, `memory-get` reads one whole, " +
-  "`memory-history` reads a record's past, and `memory-add`/`memory-update`/`memory-forget` " +
-  "change the store (every write names why). Save durable learning proactively: project " +
-  "scope for repository-specific facts, global scope only for broadly applicable preferences. " +
-  "Never store secrets, transient status, guesses, or policy already in AGENTS.md.";
+  "`memory-history` reads a record's past, `memory-graph` shows which records point at which " +
+  "and which names lead nowhere, and `memory-add`/`memory-update`/`memory-forget` change the " +
+  "store (every write names why). A `kinds: [\"skill\"]` cut answers with the instruction pages " +
+  "alone. Save durable learning proactively: project scope for repository-specific facts, global " +
+  "scope only for broadly applicable preferences; a procedure that cost real work to prove is a " +
+  "`skill` page. Never store secrets, transient status, guesses, or policy already in AGENTS.md.";
 
 const tailOf = (shown: number, held: number): string =>
   shown >= held
@@ -61,7 +64,7 @@ const tailOf = (shown: number, held: number): string =>
 
 export function catalogOf(
   concepts: readonly Concept[],
-  budget: number = CATALOG_MAX_CHARS,
+  budget: number = RECORD_MAX_CHARS,
 ): Catalog {
   const lines = indexLinesOf(concepts);
   if (lines.length === 0) return { text: "", lines: [], held: 0, dropped: 0 };

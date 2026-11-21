@@ -1,8 +1,10 @@
 import type { SQLQueryBindings } from "bun:sqlite";
 
+import type { MemoryPage } from "../../core/lib/plugin/host";
+
 import {
   DEFAULT_RESULT_LIMIT,
-  DETAILS_MAX,
+  RECORD_MAX_CHARS,
   MAX_RESULT_LIMIT,
   REASON_MAX,
   SUMMARY_MAX,
@@ -14,6 +16,13 @@ import {
   type SqlRow,
   type Sqlite,
 } from "../../core/lib/utils/sql";
+import {
+  buildConceptsOf,
+  buildOf,
+  buildPageNamed,
+  isBuildPage,
+  refusalOf,
+} from "./build";
 import { kindOf } from "./kinds";
 import {
   conceptOfRow,
@@ -35,6 +44,7 @@ import {
   tagsField,
   textField,
 } from "./safety";
+import { queryTokensOf, scoreConcept } from "./search";
 import type {
   Concept,
   MemoryKind,
@@ -77,6 +87,17 @@ export interface StorePaths {
 
   projectId?: string;
 }
+
+// A kind cut, or null for every kind.
+export type KindCut = readonly MemoryKind[] | null;
+
+const kindsSql = (kinds: KindCut): { sql: string; params: SQLQueryBindings[] } =>
+  kinds === null || kinds.length === 0
+    ? { sql: "", params: [] }
+    : {
+        sql: ` AND m.kind IN (${kinds.map(() => "?").join(", ")})`,
+        params: [...kinds],
+      };
 
 export interface ConceptPage {
   concepts: Concept[];
@@ -150,6 +171,9 @@ export class MemoryStore {
   private readonly projectId: string;
   private state: MemoryState = EMPTY_STATE;
 
+  // The pages this build ships arrive from the plugin host, not from the file.
+  private sources: () => MemoryPage[] = () => [];
+
   private session = "";
 
   constructor(paths: StorePaths = {}) {
@@ -164,6 +188,11 @@ export class MemoryStore {
         : openMemoryDb(paths.db ?? memoryDbPath());
   }
 
+  setSources(sources: () => MemoryPage[]): void {
+    this.sources = sources;
+    if (this.state.loaded) this.reload();
+  }
+
   noteSession(id: string): void {
     this.session = id;
   }
@@ -172,9 +201,27 @@ export class MemoryStore {
     return this.session;
   }
 
-  counts(): { held: number; links: number } {
-    const figures = storeFiguresOf(this.ensureLoaded().concepts);
-    return { held: figures.concepts, links: figures.links };
+  counts(): { held: number; links: number; build: number; written: number } {
+    const concepts = this.ensureLoaded().concepts;
+    const figures = storeFiguresOf(concepts);
+    const build = concepts.filter((concept) => isBuildPage(concept)).length;
+    return {
+      held: figures.concepts,
+      links: figures.links,
+      build,
+      written: figures.concepts - build,
+    };
+  }
+
+  private buildPages(scope: ReadScope, kinds: KindCut): Concept[] {
+    const pages = buildConceptsOf(this.sources());
+    return pages.filter(
+      (page) =>
+        // A shipped page belongs to the build, so every folder reads it and
+        // no folder's own cut holds it.
+        scope !== "project" &&
+        (kinds === null || kinds.length === 0 || kinds.includes(page.kind)),
+    );
   }
 
   get current(): MemoryState {
@@ -220,9 +267,9 @@ export class MemoryStore {
   }
 
   reload(): MemoryState {
-    const page = this.read("all", SNAPSHOT_ROWS);
+    const page = this.read("all", SNAPSHOT_ROWS, null);
     this.state = {
-      concepts: sortConcepts(page.concepts),
+      concepts: sortConcepts([...this.buildPages("all", null), ...page.concepts]),
       loadedAt: Date.now(),
       error: this.opened.error,
       refused: page.refused,
@@ -237,20 +284,27 @@ export class MemoryStore {
     return this.state.loaded ? this.state : this.reload();
   }
 
-  private read(scope: ReadScope, limit: number): ConceptPage {
+  private read(
+    scope: ReadScope,
+    limit: number,
+    kinds: KindCut,
+  ): ConceptPage {
     if (this.opened.db === null) return EMPTY_PAGE;
     const scoped = scopeSql(scope, this.projectId);
+    const cut = kindsSql(kinds);
+    const where = `${scoped.sql}${cut.sql}`;
+    const params = [...scoped.params, ...cut.params];
     const rows = rowsOf(
       this.database(),
       `SELECT ${MEMORY_COLUMNS} FROM memories m
-       WHERE ${scoped.sql}
+       WHERE ${where}
        ${CATALOG_ORDER} LIMIT ?`,
-      [...scoped.params, limit],
+      [...params, limit],
     );
     const count = rowOf(
       this.database(),
-      `SELECT COUNT(*) AS count FROM memories m WHERE ${scoped.sql}`,
-      scoped.params,
+      `SELECT COUNT(*) AS count FROM memories m WHERE ${where}`,
+      params,
     );
     return parsed(rows, count);
   }
@@ -258,15 +312,30 @@ export class MemoryStore {
   list(
     scope: ReadScope = "all",
     limit: number = MAX_RESULT_LIMIT,
+    kinds: KindCut = null,
   ): ConceptPage {
     this.ensureLoaded();
-    return this.read(scope, limit);
+    const bounded = Math.max(1, Math.min(SNAPSHOT_ROWS, Math.round(limit)));
+    const page = this.read(scope, bounded, kinds);
+    const pages = this.buildPages(scope, kinds);
+    if (pages.length === 0) return page;
+    const merged = sortConcepts([...pages, ...page.concepts]);
+    return {
+      concepts: merged.slice(0, bounded),
+      total: page.total + pages.length,
+      refused: page.refused,
+    };
   }
 
   get(name: string, scope: ReadScope = "all", touch = true): Concept | null {
     if (this.opened.db === null) return null;
-    const asked = name.trim();
+    const asked = name.trim().toLowerCase();
     if (asked === "") return null;
+
+    const page = this.buildPages(scope, null).find(
+      (entry) => entry.name === asked,
+    );
+    if (page !== undefined) return page;
 
     const scoped = scopeSql(scope, this.projectId);
     const row = rowOf(
@@ -292,14 +361,18 @@ export class MemoryStore {
     query: string,
     scope: ReadScope = "all",
     limit: number = DEFAULT_RESULT_LIMIT,
+    kinds: KindCut = null,
   ): ConceptPage {
-    if (this.opened.db === null) return EMPTY_PAGE;
-    const expression = searchExpressionOf(query);
-    if (expression === "") return EMPTY_PAGE;
-
     const bounded = Math.max(1, Math.min(MAX_RESULT_LIMIT, Math.round(limit)));
+    const pages = this.matchedPages(query, scope, kinds);
+    if (this.opened.db === null) return pageOfConcepts(pages, pages.length);
+    const expression = searchExpressionOf(query);
+    if (expression === "") return pageOfConcepts(pages, pages.length);
+
     const scoped = scopeSql(scope, this.projectId);
-    const where = `memories_fts MATCH ? AND ${scoped.sql}`;
+    const cut = kindsSql(kinds);
+    const where = `memories_fts MATCH ? AND ${scoped.sql}${cut.sql}`;
+    const params = [...scoped.params, ...cut.params];
 
     const rows = rowsOf(
       this.database(),
@@ -309,15 +382,46 @@ export class MemoryStore {
        ORDER BY bm25(memories_fts, 0.0, 12.0, 6.0, 1.5, 5.0),
                 m.importance DESC, m.updated_at DESC
        LIMIT ?`,
-      [expression, ...scoped.params, bounded],
+      [expression, ...params, bounded],
     );
     const count = rowOf(
       this.database(),
       `SELECT COUNT(*) AS count FROM memories_fts f
        JOIN memories m ON m.name = f.memory_name WHERE ${where}`,
-      [expression, ...scoped.params],
+      [expression, ...params],
     );
-    return parsed(rows, count);
+    const stored = parsed(rows, count);
+    if (pages.length === 0) return stored;
+
+    // A shipped page is an instruction the model has to follow, so it stands
+    // before the records that merely mention the same words.
+    const held = new Set(pages.map((page) => page.name));
+    const merged = [
+      ...pages,
+      ...stored.concepts.filter((concept) => !held.has(concept.name)),
+    ].slice(0, bounded);
+    return {
+      concepts: merged,
+      total: stored.total + pages.length,
+      refused: stored.refused,
+    };
+  }
+
+  // The pages this build ships are not in the file, so they are matched over
+  // here, with the same field weights a stored record gets.
+  private matchedPages(
+    query: string,
+    scope: ReadScope,
+    kinds: KindCut,
+  ): Concept[] {
+    const tokens = queryTokensOf(query);
+    const pages = this.buildPages(scope, kinds);
+    if (tokens.length === 0 || pages.length === 0) return pages;
+    const scored = pages
+      .map((page) => ({ page, score: scoreConcept(page, tokens).score }))
+      .filter((entry) => entry.score > 0)
+      .sort((left, right) => right.score - left.score);
+    return scored.map((entry) => entry.page);
   }
 
   history(name: string, limit: number = DEFAULT_RESULT_LIMIT): MemoryVersion[] {
@@ -363,7 +467,7 @@ export class MemoryStore {
     const fields = acceptedAll({
       name: nameField(input.name),
       summary: textField("summary", input.summary, SUMMARY_MAX, true),
-      details: textField("details", input.details, DETAILS_MAX),
+      details: textField("details", input.details, RECORD_MAX_CHARS),
       reason: textField("reason", input.reason, REASON_MAX, true),
       tags: tagsField(input.tags),
       attributes: attributesField(input.attributes),
@@ -382,6 +486,16 @@ export class MemoryStore {
       links,
       importance,
     } = fields.value;
+
+    const shipped = this.buildPages("all", null).find(
+      (page) => page.name === name,
+    );
+    if (shipped !== undefined)
+      return {
+        status: "rejected",
+        concept: null,
+        error: refusalOf(name, buildOf(shipped)),
+      };
 
     const kind: MemoryKind = kindOf(input.kind);
     const unsafe = scanWrite({
@@ -470,7 +584,15 @@ export class MemoryStore {
     const blocked = this.unreachable();
     if (blocked !== null) return blocked;
 
-    const current = this.get(change.name, "all", false);
+    const asked = change.name.trim().toLowerCase();
+    if (buildPageNamed(asked, this.sources()))
+      return {
+        status: "rejected",
+        concept: this.get(asked, "all", false),
+        error: refusalOf(asked, pluginHolding(this.sources(), asked)),
+      };
+
+    const current = this.get(asked, "all", false);
     if (current === null) return notStored(change.name);
     if (
       change.expectedVersion !== undefined &&
@@ -492,7 +614,7 @@ export class MemoryStore {
         textField("summary", value, SUMMARY_MAX, true),
       ),
       details: keptOrGiven(change.details, current.details, (value) =>
-        textField("details", value, DETAILS_MAX),
+        textField("details", value, RECORD_MAX_CHARS),
       ),
       tags: keptOrGiven(change.tags, current.tags, tagsField),
       attributes: keptOrGiven(
@@ -582,7 +704,15 @@ export class MemoryStore {
     const blocked = this.unreachable();
     if (blocked !== null) return blocked;
 
-    const current = this.get(name, "all", false);
+    const asked = name.trim().toLowerCase();
+    if (buildPageNamed(asked, this.sources()))
+      return {
+        status: "rejected",
+        concept: this.get(asked, "all", false),
+        error: refusalOf(asked, pluginHolding(this.sources(), asked)),
+      };
+
+    const current = this.get(asked, "all", false);
     if (current === null) return notStored(name);
     if (expectedVersion !== undefined && expectedVersion !== current.version)
       return versionClash(current, expectedVersion);
@@ -699,6 +829,17 @@ class ConcurrentChange extends Error {
     super(`"${name}" changed concurrently`);
   }
 }
+
+const pluginHolding = (
+  sources: readonly MemoryPage[],
+  name: string,
+): string => sources.find((source) => source.name === name)?.plugin ?? "";
+
+const pageOfConcepts = (concepts: Concept[], total: number): ConceptPage => ({
+  concepts,
+  total,
+  refused: 0,
+});
 
 function parsed(rows: unknown[], count: unknown): ConceptPage {
   const concepts: Concept[] = [];

@@ -52,6 +52,7 @@ export const memoryGetTool: PluginTool<typeof Parameters, MemoryFigure> = {
         links: counts.links,
         version: 0,
         versions: [],
+        edges: [],
         error: `no concept named "${asked}" is stored in this project's or the user's records`,
         reason: "",
       };
@@ -73,6 +74,7 @@ export const memoryGetTool: PluginTool<typeof Parameters, MemoryFigure> = {
       links: counts.links,
       version: concept.version,
       versions,
+      edges: [],
       error: "",
       reason: concept.writeReason,
     };

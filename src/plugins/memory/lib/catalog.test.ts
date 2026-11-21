@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { CATALOG_MAX_CHARS } from "../constants";
+import { RECORD_MAX_CHARS } from "../constants";
 import { catalogOf, indexLinesOf, lineOf } from "./catalog";
 import type { Concept } from "../types";
 
@@ -67,19 +67,35 @@ describe("the index", () => {
     );
   });
 
-  test("the budget holds whatever the store holds, and the cut is stated", () => {
-    const many = Array.from({ length: 200 }, (_unused, at) =>
+  test("one cap covers every kind, and the cut is stated", () => {
+    const many = Array.from({ length: 400 }, (_unused, at) =>
       concept(`record-${String(at)}`, { importance: at }),
     );
-    const catalog = catalogOf(many, CATALOG_MAX_CHARS);
+    const catalog = catalogOf(many, RECORD_MAX_CHARS);
 
-    expect(catalog.text.length).toBeLessThanOrEqual(CATALOG_MAX_CHARS);
-    expect(catalog.held).toBe(200);
+    expect(catalog.text.length).toBeLessThanOrEqual(RECORD_MAX_CHARS);
+    expect(catalog.held).toBe(400);
     expect(catalog.dropped).toBeGreaterThan(0);
 
     expect(catalog.text).toContain(
-      `Showing ${String(catalog.lines.length)} of 200; run \`memory-catalog\` for the rest.`,
+      `Showing ${String(catalog.lines.length)} of 400; run \`memory-catalog\` for the rest.`,
     );
+  });
+
+  test("a skill page stands in the same index as a record, and says it is a page", () => {
+    const catalog = catalogOf([
+      concept("split-a-squashed-change", {
+        kind: "skill",
+        scope: "global",
+        summary: "split one huge squash into per-feature commits",
+      }),
+    ]);
+
+    expect(catalog.lines[0].kind).toBe("skill");
+    expect(catalog.text).toContain(
+      "- split-a-squashed-change [global/skill]:",
+    );
+    expect(catalog.text).toContain("kind `skill`");
   });
 
   test("a store that fits says nothing about being cut", () => {
