@@ -1,5 +1,10 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, userTurn, usage } from "../turn";
+import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
+import {
+  answer,
+  ran,
+  userTurn,
+  usage,
+} from "../../../../../test/fixtures/turn";
 
 const FRAME_LIST = [
   ".pi/agent/sessions/2026-11-08T09-14-02-…/frames/001.png  1 742 × 2 338  412 KB",

@@ -23,43 +23,25 @@ import {
 
 type PiPreparation = SessionBeforeCompactEvent["preparation"];
 
-/** The package's own parameter shapes, read back off its exported `compact` so
- *  mu never names the other fork's message types to cast against them. */
 type PackagePreparation = Parameters<Snapcompact["compact"]>[0];
 type PackageOptions = NonNullable<Parameters<Snapcompact["compact"]>[1]>;
 
-/** One pass, in the shape mu hands pi's `session_before_compact` handler. */
 export interface SnapcompactPlan {
   readonly summary: string;
   readonly firstKeptEntryId: string;
   readonly tokensBefore: number;
   readonly details: SnapcompactDetails;
-  /** What happened, for the row the transcript prints. */
+
   readonly pass: SnapcompactPass;
 }
 
 export interface SnapcompactPlanOptions {
   readonly model: ReaderModel;
   readonly config: SnapcompactConfig;
-  /** The archive of the previous snapcompact pass on this branch, if any. */
+
   readonly previous?: SnapcompactDetails;
 }
 
-/**
- * Archive the discarded turns as bitmap pages instead of summarising them.
- *
- * Fully local: no model call, no API key, nothing billed. The package serializes
- * the span pi is about to discard, folds it into the archive the previous pass
- * left, and renders the whole thing into an ordered history — text at the oldest
- * edge, pages of that same text printed small in the middle, text at the newest
- * edge. What comes back is a short reading guide, the file lists, and the frames.
- *
- * mu's job here is three things the package does not know: pi's `convertToLlm`
- * (so the messages are read the way pi reads them), the cumulative file lists pi
- * declines to carry across an extension's own compactions, and the previous
- * archive, which lives in a compaction entry's `details` for mu and in
- * `preserveData` for the package's own host.
- */
 export async function planSnapcompact(
   snap: Snapcompact,
   preparation: PiPreparation,

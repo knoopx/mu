@@ -1,22 +1,13 @@
-import { readFileSync } from "node:fs";
-
-import { muConfigDir } from "../../core/lib/utils/paths";
+import { muSetting } from "../../core/lib/utils/settings";
 import {
   AUTO_SHAPE,
-  CONFIG_FILE_ENV,
-  CONFIG_FILE_NAME,
   DEFAULT_MAX_FRAMES,
   MAX_MAX_FRAMES,
   MIN_MAX_FRAMES,
+  SETTING_KEY,
 } from "../constants";
 import type { SnapcompactConfig } from "../types";
 
-/** mu's switch file: `~/.config/mu/snapcompact.json`, or wherever the env says. */
-function snapcompactConfigPath(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env[CONFIG_FILE_ENV];
-  if (override !== undefined && override.trim() !== "") return override.trim();
-  return `${muConfigDir(env)}/${CONFIG_FILE_NAME}`;
-}
 const clampFrames = (value: unknown): number => {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return DEFAULT_MAX_FRAMES;
@@ -30,29 +21,23 @@ const variantOf = (value: unknown): string | null => {
   return variant === "" || variant === AUTO_SHAPE ? null : variant;
 };
 
-/**
- * Read the switch. A missing file, an unreadable one or a field of the wrong
- * shape all answer with the defaults: mu's compaction works without the file,
- * and one bad value never costs the session its archive.
- */
+/** The switch in mu's own settings.json: a bare `false` turns the archive off,
+ * and an object sets the detail beside it. */
+function settingOf(raw: unknown): Record<string, unknown> {
+  if (typeof raw === "boolean") return { enabled: raw };
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return raw as Record<string, unknown>;
+}
+
 export function readSnapcompactConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): SnapcompactConfig {
-  try {
-    const parsed = JSON.parse(
-      readFileSync(snapcompactConfigPath(env), "utf8"),
-    ) as Record<string, unknown>;
-    return {
-      enabled:
-        parsed["enabled"] === undefined ? true : parsed["enabled"] === true,
-      maxFrames: clampFrames(parsed["maxFrames"]),
-      shapeVariant: variantOf(parsed["shape"]),
-    };
-  } catch {
-    return {
-      enabled: true,
-      maxFrames: DEFAULT_MAX_FRAMES,
-      shapeVariant: null,
-    };
-  }
+  const setting = settingOf(muSetting(SETTING_KEY, env));
+
+  return {
+    enabled:
+      setting["enabled"] === undefined ? true : setting["enabled"] === true,
+    maxFrames: clampFrames(setting["maxFrames"]),
+    shapeVariant: variantOf(setting["shape"]),
+  };
 }

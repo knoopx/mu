@@ -1,15 +1,7 @@
-/**
- * A context compacted by photocopy rather than by summary.
- *
- * The note the log shows is the whole system row's headline; the frames the
- * discarded span became are drawn as the pictures they are, so the reader can see
- * what was kept instead of taking it on trust.
- */
-
 import { afterEach, describe, expect, test } from "bun:test";
-import { releaseAll } from "../harness";
-import { logScene } from "../stage/log";
-import { SNAPCOMPACT_ITEMS } from "../fixtures/scenes/snapcompact";
+import { releaseAll } from "../../../../test/harness";
+import { logScene } from "../../../../test/stage/log";
+import { SNAPCOMPACT_ITEMS } from "./fixtures/snapcompact";
 
 afterEach(releaseAll);
 
@@ -22,14 +14,13 @@ describe("a span kept as pictures", () => {
     expect(note.text).toContain("2 frames archived");
     expect(note.text).toContain("span of 249 925 characters");
     expect(note.text).toContain("summary replaced by the frame reader's guide");
-    // The note is one line: it does not unfold into a card that restates it.
+
     expect(screen.mentions("frames archived")).toBe(1);
   });
 
   test("the note points at pages the reader can go and check", async () => {
     const screen = await logScene({ items: SNAPCOMPACT_ITEMS });
-    // The log does not pretend to show the span: it says how many pages it became
-    // and where they are, and the row that lists them prints their sizes.
+
     expect(screen.says("001.png")).toBe(true);
     expect(screen.says("002.png")).toBe(true);
     expect(screen.says("1 742 × 2 338")).toBe(true);
