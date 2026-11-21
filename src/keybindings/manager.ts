@@ -1,14 +1,14 @@
 import type { KeybindingConflict, KeybindingDefinitions } from "./definitions";
 import { APP_KEYBINDINGS } from "./definitions";
-import { keyCodes, keyHint, matchesKey, type KeyEvent } from "../keys";
+import { keyCodes, matchesKey, type KeyEvent } from "../keys";
 
 export interface KeybindingsConfig {
   bindings?: Record<string, string>;
 }
 export interface Keybindings {
   get: (id: string) => string;
+  has: (id: string) => boolean;
   chord: (id: string) => string[];
-  hint: (id: string) => string;
   matches: (event: KeyEvent, id: string) => boolean;
 }
 
@@ -31,18 +31,16 @@ class KeybindingsManager implements Keybindings {
     return key;
   }
 
+  has(id: string): boolean {
+    return this.keys.has(id);
+  }
+
   matches(event: KeyEvent, id: string): boolean {
     return matchesKey(event, this.get(id));
   }
 
-  /** The binding as key caps — one code per key — which is what a hint line
-   *  prints beside its words, so a chord reads as keys and not as its own name. */
   chord(id: string): string[] {
     return keyCodes(this.get(id));
-  }
-
-  hint(id: string): string {
-    return keyHint(this.get(id));
   }
 
   conflicts(): KeybindingConflict[] {
@@ -61,6 +59,10 @@ class KeybindingsManager implements Keybindings {
     }
     return out;
   }
+}
+
+export function hasChord(id: string): boolean {
+  return getKeybindings().has(id);
 }
 
 let globalManager: KeybindingsManager | undefined;

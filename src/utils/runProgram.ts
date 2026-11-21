@@ -1,20 +1,5 @@
 import { spawn } from "node:child_process";
 
-/**
- * One short-lived program whose stdout is the answer.
- *
- * A page read, a search page and an analyser CLI all want the same four things:
- * the child is killed when the tool call is cancelled, it is killed when its wall
- * clock runs out, its output is bounded before it reaches the log, and a name that
- * is not on the road is reported instead of guessed past. `launcher.ts` is the
- * other half of the same problem — a program the user owns, detached, whose answer
- * is nobody's business — and this is the half where mu reads the answer.
- *
- * A non-zero exit is an answer, not an exception: what it means belongs to the
- * program's caller, which is the only thing that knows what the exit was for.
- */
-
-/** The program could not be started at all: its name is not on the road. */
 export class ProgramMissingError extends Error {
   constructor(command: string) {
     super(`${command} is not on PATH`);
@@ -22,7 +7,6 @@ export class ProgramMissingError extends Error {
   }
 }
 
-/** The call was cancelled, by the user or by the wall clock it was given. */
 export class ProgramCancelledError extends Error {
   constructor() {
     super("the call was cancelled");
@@ -34,13 +18,11 @@ export interface ProgramRun {
   command: string;
   args: readonly string[];
 
-  /** what the call was doing, so a timeout or a missing program names the call */
   subject: string;
 
   signal?: AbortSignal;
   timeoutMs?: number;
 
-  /** past this many bytes the child's output stops being collected */
   maxOutputBytes?: number;
 }
 
@@ -48,11 +30,9 @@ export interface ProgramOutput {
   stdout: string;
   stderr: string;
 
-  /** the child's exit code, or null when a signal ended it */
   code: number | null;
 }
 
-/** The caller's cancellation and mu's own clock, whichever lands first. */
 function runSignal(
   signal: AbortSignal | undefined,
   timeoutMs: number,

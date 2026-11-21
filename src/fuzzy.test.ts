@@ -37,7 +37,7 @@ describe("fuzzyMatch", () => {
   test("the same query with its letters and digits the other way round still reaches", () => {
     expect(fuzzyMatch("usb3", "usb 3 cable").matches).toBe(true);
     expect(fuzzyMatch("3usb", "usb3").matches).toBe(true);
-    // …but never ahead of the query as typed.
+
     const typed = found("usb3", "usb3");
     const swapped = found("usb3", "usb 3");
     expect(swapped).toBeGreaterThan(typed);

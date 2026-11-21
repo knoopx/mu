@@ -3,15 +3,6 @@ import { join } from "node:path";
 import type { IconName } from "adwaita-gpuix";
 import { fuzzyFilter } from "./fuzzy";
 
-export interface SlashCommand {
-  name: string;
-  description: string;
-
-  icon?: IconName;
-
-  args?: string;
-}
-
 export interface AutocompleteItem {
   value: string;
   label: string;
@@ -19,33 +10,11 @@ export interface AutocompleteItem {
 
   icon?: IconName;
 
-  args?: string;
-
   submit?: boolean;
 }
 
 export interface AutocompleteProvider {
   suggest(context: string): AutocompleteItem[];
-}
-
-class SlashCommandProvider implements AutocompleteProvider {
-  private readonly commands: SlashCommand[];
-
-  constructor(commands: SlashCommand[]) {
-    this.commands = commands;
-  }
-
-  suggest(context: string): AutocompleteItem[] {
-    const query = context.replace(/^\//, "");
-    return fuzzyFilter(this.commands, query, (c) => c.name).map((c) => ({
-      value: `/${c.name}`,
-      label: c.name,
-      description: c.description,
-      icon: c.icon,
-      args: c.args,
-      submit: true,
-    }));
-  }
 }
 
 const MAX_WALK_DEPTH = 12;
@@ -110,15 +79,24 @@ export class FileCompletionProvider implements AutocompleteProvider {
     return this.entries;
   }
 
-  suggest(context: string): AutocompleteItem[] {
+  paths(): string[] {
+    return this.loadEntries();
+  }
+
+  suggest(
+    context: string,
+    keep?: (path: string) => boolean,
+  ): AutocompleteItem[] {
     const prefixMatch = context.match(/^(@|~\/|\.\.\/|\.\/)/);
     const prefix = prefixMatch ? prefixMatch[0] : "";
     const query = context.slice(prefix.length);
-    return fuzzyFilter(this.loadEntries(), query, (entry) => entry).map(
-      (entry) => ({
-        value: prefix + entry,
-        label: entry,
-      }),
-    );
+    const entries =
+      keep === undefined
+        ? this.loadEntries()
+        : this.loadEntries().filter((entry) => keep(entry));
+    return fuzzyFilter(entries, query, (entry) => entry).map((entry) => ({
+      value: prefix + entry,
+      label: entry,
+    }));
   }
 }

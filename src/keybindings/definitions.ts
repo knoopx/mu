@@ -18,18 +18,41 @@ function def(
   return { id, key, description };
 }
 
+export function altBoundChords(
+  definitions: KeybindingDefinitions = APP_KEYBINDINGS,
+): string[] {
+  const bound: string[] = [];
+  for (const entries of Object.values(definitions))
+    for (const entry of entries)
+      if (parseChordNamesAlt(entry.key))
+        bound.push(`${entry.id} → ${entry.key}`);
+  return bound;
+}
+
+function parseChordNamesAlt(chord: string): boolean {
+  return chord
+    .toLowerCase()
+    .split("+")
+    .slice(0, -1)
+    .some((token) => token === "alt" || token === "meta" || token === "option");
+}
+
 export const APP_KEYBINDINGS: KeybindingDefinitions = {
   editor: [
-    def("editor.submit", "enter", "Submit the editor"),
-    def("editor.newline", "alt+enter", "Insert a new line"),
+    def(
+      "editor.submit",
+      "enter",
+      "Submit the draft; on an empty draft, resume the stopped run",
+    ),
+    def("editor.newline", "shift+enter", "Insert a new line"),
     def("editor.autocomplete", "tab", "Trigger autocomplete"),
     def("editor.deleteToLineStart", "ctrl+u", "Delete to start of line"),
     def("editor.deleteWordBackward", "ctrl+w", "Delete word backward"),
-    def("editor.deleteWordForward", "alt+d", "Delete word forward"),
+    def("editor.deleteWordForward", "ctrl+delete", "Delete word forward"),
     def("editor.lineStart", "ctrl+a", "Move to line start"),
     def("editor.lineEnd", "ctrl+e", "Move to line end"),
     def("editor.jumpForward", "ctrl+]", "Jump forward to character"),
-    def("editor.jumpBackward", "ctrl+alt+]", "Jump backward to character"),
+    def("editor.jumpBackward", "ctrl+shift+]", "Jump backward to character"),
   ],
   input: [
     def("input.submit", "enter", "Submit"),
@@ -57,30 +80,36 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "Delete the highlighted row in a composer panel that can delete one",
     ),
     def("composer.files", "ctrl+p", "Open the file composer"),
+
     def(
       "composer.openRow",
-      "o",
+      "ctrl+o",
       "Open the highlighted file in the desktop's default app in the file composer panel",
     ),
     def(
       "composer.editRow",
-      "e",
+      "ctrl+e",
       "Open the highlighted file in the editor in the file composer panel",
     ),
     def(
       "composer.userMessageHistory",
       "ctrl+r",
-      "Reverse search the user message history of this session",
+      "Reverse search the user message history of the run",
     ),
     def(
       "composer.paste",
       "ctrl+v",
-      "Paste an image from the clipboard into the composer",
+      "Paste the clipboard into the composer: an image, or its text",
     ),
     def(
       "composer.clear",
       "ctrl+c",
       "Clear the composer draft (text and attachments)",
+    ),
+    def(
+      "composer.followUp",
+      "ctrl+enter",
+      "Queue the draft as a follow-up, or resume the stopped run when the draft is empty",
     ),
     def("composer.changes", "ctrl+k", "Open the changes composer panel"),
     def(
@@ -93,7 +122,7 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "ctrl+shift+g",
       "Open the guardrails composer panel",
     ),
-    def("composer.tree", "ctrl+shift+t", "Open the session history tree"),
+    def("composer.tree", "ctrl+shift+t", "Open the run history tree"),
     def(
       "composer.plugins",
       "ctrl+shift+a",
@@ -105,14 +134,19 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "Open the projects composer panel and start a window in another folder",
     ),
     def(
-      "composer.terminal",
-      "ctrl+shift+enter",
-      "Open the terminal composer panel",
+      "composer.symbols",
+      "ctrl+shift+s",
+      "Search the project's definitions and jump to one",
     ),
     def(
-      "composer.terminalPaste",
-      "ctrl+shift+v",
-      "Paste text into the terminal composer panel",
+      "composer.skills",
+      "ctrl+shift+k",
+      "Browse the skills this build carries, and drop the ones that went stale",
+    ),
+    def(
+      "composer.shell",
+      "ctrl+shift+enter",
+      "Open the shell composer panel and run command lines into the log",
     ),
     def(
       "composer.theme",
@@ -123,6 +157,16 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "composer.accent",
       "ctrl+shift+,",
       "Open the accent composer with a live preview",
+    ),
+    def(
+      "composer.todos",
+      "ctrl+shift+o",
+      "Open the run's to-do list, held in TODO.md",
+    ),
+    def(
+      "composer.memories",
+      "ctrl+shift+u",
+      "Browse what this project and you have remembered, stand behind a record, or drop one",
     ),
   ],
   transcript: [
@@ -146,7 +190,7 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "Open a new window in the same workspace",
     ),
     def("ui.newSession", "ctrl+n", "Start a new agent session"),
-    def("ui.debug", "ctrl+shift+d", "Global debug toggle"),
+    def("ui.debug", "ctrl+shift+x", "Global debug toggle"),
     def("ui.cycleSettings", "space", "Cycle value of the selected setting"),
   ],
 };

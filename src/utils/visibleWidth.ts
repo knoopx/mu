@@ -2,10 +2,6 @@ import { stripTerminalSequences } from "./strip";
 
 const ZERO_WIDTH = new Set([0x200b, 0xfe0f, 0x200e, 0x200f]);
 
-/** The codepoints that print two cells wide, in ascending order: Hangul jamo,
- *  the CJK blocks and their compatibility forms, fullwidth forms, and the
- *  ideographs of the first astral plane. A table rather than a chain of ranges
- *  so adding a block is one row, not one more clause of a condition. */
 const FULLWIDTH_RANGES: ReadonlyArray<readonly [number, number]> = [
   [0x1100, 0x115f],
   [0x2e80, 0xa4cf],
