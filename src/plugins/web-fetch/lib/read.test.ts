@@ -1,13 +1,4 @@
-/**
- * One page read: the cache, the caps, the figures.
- *
- * The browser is taken out (`load`) so the two things this file decides can be
- * graded without a network: that a page is paid for once a day, and that a long
- * page is answered with its opening *and the size of the whole*, which is the only
- * way the model can tell it did not read the end.
- */
-
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "bun:test";
@@ -17,11 +8,15 @@ import { pageTextOf } from "./clean";
 import { MAX_PAGE_CHARS, MAX_PREVIEW_LINES } from "../constants";
 
 const HOME = process.env["XDG_CACHE_HOME"];
+const TMP = process.env["TMPDIR"];
 process.env["XDG_CACHE_HOME"] = mkdtempSync(join(tmpdir(), "mu-webfetch-"));
+process.env["TMPDIR"] = mkdtempSync(join(tmpdir(), "mu-webfetch-tmp-"));
 
 afterAll(() => {
   if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];
   else process.env["XDG_CACHE_HOME"] = HOME;
+  if (TMP === undefined) delete process.env["TMPDIR"];
+  else process.env["TMPDIR"] = TMP;
 });
 
 const counting = (page: string) => {
@@ -91,6 +86,16 @@ describe("fetchWebPage", () => {
     expect(second.cached).toBe(false);
   });
 
+  test("a page that fits answers with all of it and keeps no file", async () => {
+    const read = await fetchWebPage({
+      url: "example.com/short",
+      load: async () => "# Short\n\nnothing to cut here",
+    });
+
+    expect(read.truncated).toBe(false);
+    expect(read.fullPath).toBeUndefined();
+  });
+
   test("a long page answers with its opening and says how big it was", async () => {
     const whole = `# Title\n\n${"a line of prose in the document\n".repeat(4_000)}`;
 
@@ -103,12 +108,64 @@ describe("fetchWebPage", () => {
     expect(read.truncated).toBe(true);
     expect(read.page.length).toBeLessThanOrEqual(MAX_PAGE_CHARS);
     expect(read.chars).toBeGreaterThan(MAX_PAGE_CHARS);
-    // The count is the cleaned page's, not the dump's: a trailing newline is not
-    // a line.
+
     expect(read.lines).toBe(pageTextOf(whole).split("\n").length);
     expect(read.page.split("\n").length).toBeLessThan(read.lines);
     expect(read.excerpt.length).toBe(MAX_PREVIEW_LINES);
     expect(read.excerpt[0]).toBe("# Title");
+  });
+
+  test("a cut page is kept whole in a file the answer can point at", async () => {
+    const whole = `# Long\n\n${"a line of prose in the document\n".repeat(4_000)}`;
+
+    const read = await fetchWebPage({
+      url: "example.com/kept",
+      load: async () => whole,
+    });
+
+    const path = read.fullPath ?? "";
+    expect(path.startsWith(join(tmpdir(), "mu-webpage-"))).toBe(true);
+    expect(await Bun.file(path).text()).toBe(pageTextOf(whole));
+    expect(read.page.length).toBeLessThan((await Bun.file(path).text()).length);
+  });
+
+  test("a cut page read from the cache still gives a file to read", async () => {
+    const whole = `# Again\n\n${"a line of prose in the document\n".repeat(4_000)}`;
+
+    const first = await fetchWebPage({
+      url: "example.com/kept-again",
+      load: async () => whole,
+    });
+    const second = await fetchWebPage({
+      url: "example.com/kept-again",
+      load: async () => whole,
+    });
+
+    expect(second.cached).toBe(true);
+    expect(second.truncated).toBe(true);
+    expect(await Bun.file(second.fullPath ?? "").text()).toBe(
+      pageTextOf(whole),
+    );
+    expect(second.fullPath).not.toBe(first.fullPath);
+  });
+
+  test("a kept page that cannot be written does not lose the page", async () => {
+    const blocked = join(tmpdir(), "not-a-folder");
+    writeFileSync(blocked, "a file where a folder should be");
+    const TMP_BEFORE = process.env["TMPDIR"];
+    process.env["TMPDIR"] = join(blocked, "deeper");
+
+    const whole = `# Blocked\n\n${"a line of prose in the document\n".repeat(4_000)}`;
+    const read = await fetchWebPage({
+      url: "example.com/blocked",
+      load: async () => whole,
+    });
+
+    process.env["TMPDIR"] = TMP_BEFORE;
+
+    expect(read.status).toBe("ok");
+    expect(read.truncated).toBe(true);
+    expect(read.fullPath).toBeUndefined();
   });
 
   test("a page that could not be read is a failure, not an empty page", async () => {

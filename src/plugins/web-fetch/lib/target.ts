@@ -1,20 +1,8 @@
-/**
- * What a page read may be pointed at.
- *
- * The skill this comes from took "any http(s) URL"; a model dropping the scheme
- * off a host is common enough that a bare host is taken as https rather than
- * refused, and everything else is refused before a browser is started. A fragment
- * comes off the URL, because it selects a place on the page and the page is cached
- * whole — `#section` and the top of the page are the same read, and mu should not
- * pay for both.
- */
-
 import { hostOf } from "../../../utils/urlText";
 import type { WebFetchTarget } from "../types";
 
 const ALLOWED_PROTOCOLS = new Set(["http:", "https:"]);
 
-/** A host with a path but no scheme, which is how a model often writes one. */
 const looksLikeHost = (value: string): boolean =>
   /^(localhost|\[[\da-f:]+\]|[\w-]+\.[\w-]+(\.[\w-]+)*)([/:?#]|$)/i.test(value);
 

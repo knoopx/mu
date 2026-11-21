@@ -1,10 +1,3 @@
-/**
- * What a page read says to the model.
- *
- * The page is the answer, but the line above it is what keeps the answer honest:
- * how big the page was, how much of it is on screen, and whether mu already had it.
- */
-
 import { describe, expect, test } from "bun:test";
 
 import { pageAnswer } from "./text";
@@ -33,8 +26,7 @@ describe("pageAnswer", () => {
     expect(head).toBe(
       "https://docs.nushell.sh/book/loading_data.html · 4812 characters · 96 lines",
     );
-    // The page keeps its own blank lines, so the body is everything the head
-    // does not cover.
+
     expect(rest.join("\n\n")).toBe(read().page);
   });
 
@@ -48,6 +40,32 @@ describe("pageAnswer", () => {
     );
     expect(answer).toContain(`first ${String(MAX_PAGE_CHARS)} characters`);
     expect(answer).toContain("90000 characters");
+  });
+
+  test("a cut page names the file that holds the whole page", () => {
+    const answer = pageAnswer(
+      read({
+        page: "x".repeat(MAX_PAGE_CHARS),
+        truncated: true,
+        chars: 90_000,
+        fullPath: "/tmp/mu-webpage-1a2b3c4d.md",
+      }),
+    );
+
+    const parts = answer.split("\n\n");
+
+    expect(parts[0]).toContain(`first ${String(MAX_PAGE_CHARS)} characters`);
+    expect(parts[1]).toBe(
+      "The whole page is kept at /tmp/mu-webpage-1a2b3c4d.md — read that file for the part cut here, rather than fetching the page again.",
+    );
+    expect(parts.at(-1)).toBe("x".repeat(MAX_PAGE_CHARS));
+  });
+
+  test("a page that was not cut names no file", () => {
+    expect(pageAnswer(read())).not.toContain("kept at");
+    expect(pageAnswer(read({ truncated: true, chars: 90_000 }))).not.toContain(
+      "kept at",
+    );
   });
 
   test("a cached read says the page did not cost a fetch", () => {

@@ -1,16 +1,5 @@
-/**
- * The page as text, and the part of it an answer can carry.
- *
- * A markdown dump is nearly the page already, so the pass is small: an image
- * becomes the text it was standing in for, runs of blank lines collapse to one,
- * and the character budget is spent on the opening, which is where a page's point
- * is. What fell off is said in the answer rather than left for the reader to
- * discover.
- */
-
 import { MAX_PAGE_CHARS } from "../constants";
 
-/** `![alt](url)` and `![alt][ref]` are the alt text once there is no image. */
 const INLINE_IMAGE = /!\[([^\]]*)\]\([^)]*\)/g;
 const REFERENCE_IMAGE = /!\[([^\]]*)\]\[[^\]]*\]/g;
 
@@ -42,7 +31,7 @@ export function capPage(page: string): CappedPage {
   if (page.length <= MAX_PAGE_CHARS) return { text: page, truncated: false };
   const cut = page.slice(0, MAX_PAGE_CHARS);
   const lastBreak = cut.lastIndexOf("\n");
-  // A page is read a line at a time; a half line at the end reads as a bug.
+
   const body = lastBreak > MAX_PAGE_CHARS * 0.8 ? cut.slice(0, lastBreak) : cut;
   return { text: body, truncated: true };
 }

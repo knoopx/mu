@@ -1,11 +1,3 @@
-/**
- * The URL guard: what a page read may be pointed at.
- *
- * The cases are the ones a model actually writes — a host with no scheme, a
- * fragment on the end, a `file://` that should have been a `read`, a sentence
- * passed where a URL was asked for.
- */
-
 import { describe, expect, test } from "bun:test";
 
 import { targetOf } from "./target";

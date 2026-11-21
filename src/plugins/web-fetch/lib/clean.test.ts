@@ -1,11 +1,3 @@
-/**
- * The page as text.
- *
- * An image is only ever worth the text it was standing in for; a page of blank
- * lines is not a page of content; and a cap that lands mid-word reads as a bug,
- * so the cut goes back to a line break when one is nearby.
- */
-
 import { describe, expect, test } from "bun:test";
 
 import { capPage, pageTextOf } from "./clean";

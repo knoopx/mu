@@ -1,23 +1,13 @@
-/**
- * web-fetch — one tool over one page.
- *
- * The row is the page: its URL, its figures, and the opening lines it answered
- * with, in the same words the answer's status row uses.
- */
-
 import { definePlugin } from "../core/lib/plugin/manifest";
 import { webFetchTool } from "./tools/webFetch";
-import {
-  fetchPreviewOf,
-  FetchedPage,
-  isFetchTool,
-} from "./components/FetchedPage";
+import { FetchedPage, isFetchTool } from "./components/FetchedPage";
+import { fetchPreviewOf } from "./lib/preview";
 
 export const webFetchPlugin = definePlugin(
   "web-fetch",
   {
     title: "Web fetch",
-    summary: "Any URL read as the page itself, kept for a day.",
+    summary: "Reads a web page and returns its text.",
     icon: "public",
     category: "agent",
   },

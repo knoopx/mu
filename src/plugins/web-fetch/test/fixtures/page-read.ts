@@ -1,20 +1,15 @@
-/**
- * A page read, in the log.
- *
- * Its own conversation: the agent going to a library's own documentation because a
- * search snippet is not evidence, the same page read a second time out of mu's
- * cache, and a page that refused the read. The figures under each row — and the
- * line saying how much of the page the log left out — come from the plugin's own
- * `pageAnswer` and `capPage`, so the picture is the code's answer, not a drawing of
- * it.
- */
-
-import { FETCH_TOOL_NAME } from "../../../src/plugins/web-fetch/constants";
-import { capPage } from "../../../src/plugins/web-fetch/lib/clean";
-import { pageAnswer } from "../../../src/plugins/web-fetch/lib/text";
-import type { WebFetchDetails } from "../../../src/plugins/web-fetch/types";
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, failed, usage, userTurn } from "../turn";
+import { FETCH_TOOL_NAME } from "../../constants";
+import { capPage } from "../../lib/clean";
+import { pageAnswer } from "../../lib/text";
+import type { WebFetchDetails } from "../../types";
+import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
+import {
+  answer,
+  ran,
+  failed,
+  usage,
+  userTurn,
+} from "../../../../../test/fixtures/turn";
 
 export const ORIENTATION_URL =
   "https://docs.rs/photon/latest/photon/imageops/orientation/index.html";
@@ -69,7 +64,6 @@ const ORIENTATION_ITEM = ran(
   { details: ORIENTATION_DETAILS },
 );
 
-/** The same page, read again: the browser is not asked twice in a day. */
 const ORIENTATION_AGAIN_DETAILS: WebFetchDetails = {
   ...ORIENTATION_DETAILS,
   cached: true,
@@ -85,7 +79,6 @@ const ORIENTATION_AGAIN_ITEM = ran(
   { details: ORIENTATION_AGAIN_DETAILS },
 );
 
-/** A long page, answered with its opening and the size of the whole. */
 const API_URL = "https://docs.rs/photon/latest/photon/index.html";
 
 const API_PAGE = [
@@ -137,7 +130,6 @@ const API_ITEM = ran(
   { details: API_DETAILS },
 );
 
-/** A page that refused the read, marked as one rather than as an empty answer. */
 const DEAD_ITEM = failed(
   "call-fetch-dead",
   FETCH_TOOL_NAME,
@@ -185,8 +177,6 @@ export const PAGE_READ_ITEMS: TranscriptItem[] = [
       "a-fetch-shape",
       [
         `The index runs ${String(API_DETAILS.lines)} lines, so I was given its opening and the module list, and the answer says so rather than pretending I read the rest — which is why I am not claiming anything about the functions further down it.`,
-        "",
-        `The row says it too: ${String(API_DETAILS.lines - 6)} more lines not shown.`,
         "",
         "The last row is a timeout, not an empty page: the resize module's page never answered, so I have not said anything about `resize`'s arguments. That still needs checking, and the page may simply have been slow.",
       ].join("\n"),
