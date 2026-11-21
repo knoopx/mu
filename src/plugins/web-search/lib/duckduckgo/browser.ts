@@ -1,11 +1,3 @@
-/**
- * The browser page read is a search's page read.
- *
- * One browser, one spawn, one clock: the app's own `readPage` owns the process and
- * the failure handling, and this file only says what the DuckDuckGo engine asks of
- * it — a URL, a DOM script — and the error names the engine's callers catch.
- */
-
 import {
   pageExitWords,
   readPage,
@@ -44,7 +36,6 @@ export interface EvalPageRequest {
   timeoutMs?: number;
 }
 
-/** Render one page and answer with what the script returned from its DOM. */
 export async function evalPage({
   url,
   script,

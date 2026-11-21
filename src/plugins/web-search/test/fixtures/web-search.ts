@@ -1,12 +1,12 @@
-import { SEARCH_TOOL_NAME } from "../../../src/plugins/web-search/constants";
-import { resultsText } from "../../../src/plugins/web-search/lib/duckduckgo/text";
-import type {
-  WebSearchDetails,
-  WebSearchResult,
-} from "../../../src/plugins/web-search/types";
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, at, ran, usage, userTurn } from "../turn";
-import { toolCallFixture, type ToolFixture } from "../tool";
+import { DUCKDUCKGO_SEARCH_TOOL } from "../../constants";
+import { resultsText } from "../../lib/duckduckgo/text";
+import type { WebSearchDetails, WebSearchResult } from "../../types";
+import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
+import { answer, at, usage, userTurn } from "../../../../../test/fixtures/turn";
+import {
+  toolCallFixture,
+  type ToolFixture,
+} from "../../../../../test/fixtures/tool";
 
 const WASM_QUERY =
   "web-tree-sitter dylink.0 custom section tree-sitter-wasm grammar refused";
@@ -83,7 +83,7 @@ export const WASM_SEARCH_DETAILS: WebSearchDetails = {
 
 export const WASM_SEARCH_ITEM: ToolFixture = toolCallFixture(
   "call-search-wasm",
-  SEARCH_TOOL_NAME,
+  DUCKDUCKGO_SEARCH_TOOL,
   { query: WASM_QUERY },
   "ok",
   resultsText(WASM_QUERY, WASM_SEARCH_RESULTS),
@@ -95,7 +95,7 @@ const RUNTIME_QUERY =
 
 export const RUNTIME_SEARCH_ITEM: ToolFixture = toolCallFixture(
   "call-search-runtime",
-  SEARCH_TOOL_NAME,
+  DUCKDUCKGO_SEARCH_TOOL,
   { query: RUNTIME_QUERY, limit: 4 },
   "ok",
   resultsText(RUNTIME_QUERY, WASM_SEARCH_RESULTS.slice(4, 8)),
@@ -114,7 +114,7 @@ const NOTHING_QUERY = "gpuix react tree-sitter syntax highlight diff rows";
 
 export const EMPTY_SEARCH_ITEM: ToolFixture = toolCallFixture(
   "call-search-nothing",
-  SEARCH_TOOL_NAME,
+  DUCKDUCKGO_SEARCH_TOOL,
   { query: NOTHING_QUERY },
   "ok",
   resultsText(NOTHING_QUERY, []),
@@ -133,7 +133,7 @@ const DEAD_QUERY = "wgpu readback test-support linux gpuix";
 
 export const FAILED_SEARCH_ITEM: ToolFixture = toolCallFixture(
   "call-search-dead",
-  SEARCH_TOOL_NAME,
+  DUCKDUCKGO_SEARCH_TOOL,
   { query: DEAD_QUERY },
   "error",
   "Web search failed: page load timed out after 30s",

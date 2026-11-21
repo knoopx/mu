@@ -1,29 +1,20 @@
-# web-search — a search that returns links, not a summary
+# web-search — searches the web and finds news about a subject
 
-One tool, `search-duckduckgo`. The agent searches the web and gets ranked organic
-results — title, URL, snippet — and then reads the page it picked with `read`.
+`duckduckgo-search` searches the web and answers with ranked titles, URLs, and
+snippets. `google-news-search` searches news and answers with headlines, the outlet
+that published each, its age, and a link. Read the page you found with `web-fetch`.
 
-## What you get
+Every link goes straight to the page it points at. There are no ads and no sponsored
+results. In a news search, `when` sets how far back to look, for example `1d`, `7d`, or
+`30d`, and the answer states the window it used. News is ordered by relevance, and each
+row carries its publication age, so read the age before calling a headline recent.
 
-- Ranked results with the redirect wrappers unwrapped, so every URL is a direct
-  link to the page and can be fed straight to a page read.
-- Organic results only: no ads, no sponsored content, no knowledge-panel filler.
-- A bounded result set (`limit`, default 10, maximum 20) and a row in the log that
-  says what the query was and how many results came back.
-- A search that costs one request and no model call, so a wide query is cheap and a
-  narrow one is cheaper.
+Use short keyword queries: names, terms, the text of an error message. `limit` defaults
+to 10, with a maximum of 20 for web and 50 for news, and the answer states how many
+results were left out. Check an important fact against a primary source; rank one is not
+proof.
 
-## How it works
-
-`lib/duckduckgo/` is the engine: it builds the query, asks DuckDuckGo's HTML
-endpoint through a headless browser context, unwraps each result's redirect, and
-returns rows. `tools/webSearch.ts` registers the tool with the mark its row wears;
-`components/SearchResults.tsx` draws the hit list in the log. The answer the model
-gets is the list of links and snippets, because the snippet is a clue and the page
-is the evidence — reading the page is a separate call the agent chooses to make.
-
-## Bounds
-
-There is no API key and no rate-limit budget: the engine is a scraper, so a query is
-kept short and keyword-shaped, and the cap on results is also the cap on how much of
-someone's HTML is pulled.
+A news link is the news service's own redirect, which resolves to the article. Only the
+headline, the outlet, and the link appear here, so reading an article means a second
+call to the publisher. The news feed is English, US region. A search that finds nothing
+says so.

@@ -1,4 +1,5 @@
 import { DEFAULT_RESULT_LIMIT, MAX_RESULT_LIMIT } from "./constants";
+import { bounded } from "../../../core/lib/utils/limits";
 import { evalPage } from "./browser";
 import {
   EXTRACT_SCRIPT,
@@ -9,11 +10,8 @@ import {
 import { resultsText } from "./text";
 import type { DuckDuckGoOutcome, DuckDuckGoSearchInput } from "./types";
 
-function clampLimit(limit: number | undefined): number {
-  if (limit === undefined || !Number.isFinite(limit))
-    return DEFAULT_RESULT_LIMIT;
-  return Math.min(MAX_RESULT_LIMIT, Math.max(1, Math.floor(limit)));
-}
+const clampLimit = (limit: number | undefined): number =>
+  bounded(limit, DEFAULT_RESULT_LIMIT, MAX_RESULT_LIMIT);
 
 export async function searchDuckDuckGo({
   query,

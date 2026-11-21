@@ -1,3 +1,4 @@
+import type { Headline, NewsStatus } from "./lib/googleNews/types";
 import type {
   DuckDuckGoResult,
   DuckDuckGoStatus,
@@ -20,4 +21,31 @@ export interface WebSearchDetails {
   elapsedMs: number;
 }
 
+export interface NewsSearchParams {
+  query: string;
+  when?: string;
+  limit?: number;
+}
+
+export interface NewsSearchDetails {
+  status: NewsStatus;
+
+  query: string;
+
+  window: string;
+
+  headlines: Headline[];
+
+  count: number;
+
+  notShown: number;
+
+  error: string;
+
+  elapsedMs: number;
+
+  cached: boolean;
+}
+
 export type { DuckDuckGoResult as WebSearchResult };
+export type { Headline };

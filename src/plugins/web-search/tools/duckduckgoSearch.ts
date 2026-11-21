@@ -2,10 +2,15 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { MAX_RESULT_LIMIT } from "../lib/duckduckgo/constants";
+import { limitParam } from "../../core/lib/agent/searchParams";
+import {
+  DEFAULT_RESULT_LIMIT,
+  MAX_RESULT_LIMIT,
+} from "../lib/duckduckgo/constants";
 import { searchDuckDuckGo } from "../lib/duckduckgo/search";
-import { SEARCH_TOOL_LABEL, SEARCH_TOOL_NAME } from "../constants";
+import { DUCKDUCKGO_SEARCH_TOOL, SEARCH_TOOL_LABEL } from "../constants";
 import type { WebSearchDetails, WebSearchParams } from "../types";
+import { WEB_TOOLSET } from "../constants";
 
 const SearchParametersSchema = Type.Object({
   query: Type.String({
@@ -14,13 +19,7 @@ const SearchParametersSchema = Type.Object({
     description:
       "Search query string — plain keywords, not a question sentence and not a URL",
   }),
-  limit: Type.Optional(
-    Type.Number({
-      minimum: 1,
-      maximum: MAX_RESULT_LIMIT,
-      description: `How many ranked results to return (default 10, maximum ${MAX_RESULT_LIMIT})`,
-    }),
-  ),
+  limit: limitParam("ranked results", DEFAULT_RESULT_LIMIT, MAX_RESULT_LIMIT),
 });
 
 async function executeWebSearch(
@@ -45,22 +44,22 @@ async function executeWebSearch(
   };
 }
 
-export const webSearchTool: PluginTool<
+export const duckduckgoSearchTool: PluginTool<
   typeof SearchParametersSchema,
   WebSearchDetails
 > = {
-  name: SEARCH_TOOL_NAME,
+  name: DUCKDUCKGO_SEARCH_TOOL,
+  toolsets: [WEB_TOOLSET],
   icon: "search",
   label: SEARCH_TOOL_LABEL,
   description:
-    "Search the web and return ranked results as title, URL and snippet. " +
-    "Redirect wrappers are unwrapped, so every URL is a direct link to the target " +
-    "page — feed it to a page fetcher to read it. Results are the organic links " +
-    "only; no ads, no sponsored content.",
+    "Searches the open web on DuckDuckGo and answers with ranked results — title, URL and " +
+    "snippet — each URL a direct link to the page it points at, ready for `web-fetch` to " +
+    "read. Only the ordinary links come back: no ads, no sponsored content.",
   promptSnippet:
-    "Search the web for a query and get ranked titles, URLs and snippets",
+    "Search DuckDuckGo for a query and get ranked titles, URLs and snippets",
   promptGuidelines: [
-    "Use search-duckduckgo for general web research, current events, library APIs, error messages and anything not in the repo.",
+    "Use duckduckgo-search for general web research, current events, library APIs, error messages and anything not in the repo.",
     "Keep queries short and keyword-shaped (names, terms, error text); a sentence-style query returns weaker results.",
     "Take the URL from a result and fetch that page when the snippet is not enough — do not re-search the same topic with bigger words.",
     "Results are ranked; rank 1 is not ground truth. Cross-check facts that matter against a primary source.",

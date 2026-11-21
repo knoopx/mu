@@ -1,21 +1,15 @@
-/**
- * The web, read: a search's hit list and a page's text.
- *
- * A search row has to let the reader tell eight sources apart at a glance — the
- * rank, the title, the host the answer came from. A page row has to let them tell
- * a capped read from a failed one, because both look like silence in an answer.
- */
-
 import { afterEach, describe, expect, test } from "bun:test";
-import { releaseAll } from "../harness";
-import { ink, logScene } from "../stage/log";
+import { DUCKDUCKGO_SEARCH_TOOL } from "../constants";
+import { releaseAll } from "../../../../test/harness";
+import { ink, logScene, plates } from "../../../../test/stage/log";
 import {
   EMPTY_SEARCH_ITEM,
   FAILED_SEARCH_ITEM,
   RUNTIME_SEARCH_ITEM,
   WASM_SEARCH_ITEM,
-} from "../fixtures/scenes/web-search";
-import { PAGE_READ_ITEMS } from "../fixtures/scenes/page-read";
+} from "./fixtures/web-search";
+import { running } from "../../../../test/fixtures/turn";
+import { PAGE_READ_ITEMS } from "../../web-fetch/test/fixtures/page-read";
 
 afterEach(releaseAll);
 
@@ -37,12 +31,35 @@ describe("a search, answered", () => {
       true,
     );
     expect(screen.says("tree-sitter.github.io —")).toBe(true);
-    // The ranks are one column, so a reader can point at "03" and mean it.
+
     const ranks = ink(screen)
       .filter((entry) => /^0\d$/.test(entry.text))
       .map((entry) => entry.x);
     expect(ranks.length).toBe(8);
     for (const x of ranks) expect(x).toBe(ranks[0]);
+  });
+
+  test("a search still running holds placeholder rows and no prose", async () => {
+    const query = "tree-sitter wasm dylink";
+    const screen = await logScene({
+      items: [running("c-search-running", DUCKDUCKGO_SEARCH_TOOL, { query })],
+    });
+
+    const header = screen.ink(query);
+
+    const bars = plates(screen).filter(
+      (plate) => plate.y >= header.y + header.height && plate.height <= 16,
+    );
+    expect(bars.length).toBeGreaterThanOrEqual(3);
+    expect(
+      ink(screen)
+        .filter(
+          (entry) =>
+            entry.y >= header.y + header.height &&
+            !/[\u2800-\u28FF]/.test(entry.text),
+        )
+        .map((entry) => entry.text),
+    ).toEqual([]);
   });
 
   test("the same query asked twice says so, and a search with nothing to say says that too", async () => {
@@ -62,20 +79,26 @@ describe("a search, answered", () => {
 });
 
 describe("a page, read", () => {
-  test("the host, the size and what the log left out ride the header", async () => {
+  test("the URL and the page's own measures ride the header, and the cut stands nowhere", async () => {
     const screen = await logScene({ items: [toolRows(PAGE_READ_ITEMS)[0]!] });
-    const header = screen.ink(
-      "docs.rs · 886 characters · 23 lines · … 17 more lines not shown",
+    const header = screen.ink("886 characters");
+
+    // The header states what the call answered. How many lines the row left off
+    // is the row's budget, not the page's: a reader who wants the rest re-reads.
+    expect(header.text).toBe(
+      "docs.rs/photon/latest/photon/imageops/orientation/index.html · " +
+        "886 characters · 23 lines",
     );
-    expect(header.text).toContain("886 characters");
-    expect(header.text).toContain("17 more lines not shown");
-    // The body is the page itself, standing bare under the header.
-    expect(
-      screen.says(
-        "https://docs.rs/photon/latest/photon/imageops/orientation/index.html",
-      ),
-    ).toBe(true);
+
+    expect(screen.says("not shown")).toBe(false);
+
+    expect(screen.mentions("index.html")).toBe(1);
+
+    expect(screen.says("https://")).toBe(false);
+    expect(screen.says("Orientation in photon")).toBe(true);
+    expect(screen.says("# Orientation")).toBe(false);
     expect(screen.codeMentions("compute_transformed_image")).toBeGreaterThan(0);
+    expect(screen.says("`compute_transformed_image`")).toBe(false);
   });
 
   test("a page served out of the day-long cache says it was read from cache", async () => {
@@ -86,9 +109,14 @@ describe("a page, read", () => {
 
   test("a page that never answered is marked as one, and keeps its reason", async () => {
     const screen = await logScene({ items: [toolRows(PAGE_READ_ITEMS)[3]!] });
-    expect(screen.ink("docs.rs · failed").text).toContain("failed");
+
+    expect(
+      screen.ink(
+        "docs.rs/photon/latest/photon/imageops/resize/index.html · failed",
+      ).text,
+    ).toContain("failed");
     expect(screen.says("Network error: timed out")).toBe(true);
-    // Nothing is measured of a page that never arrived.
+
     expect(screen.says("· 886 characters")).toBe(false);
     expect(screen.says("more lines not shown")).toBe(false);
   });
