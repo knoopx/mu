@@ -259,7 +259,7 @@ export interface CommandSurface {
   act?(toast: ToastFn): void;
 }
 
-export interface SkillSurface {
+export interface MemoryPageSurface {
   name: string;
 
   description: string;

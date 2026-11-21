@@ -83,7 +83,7 @@ export const vcsPlugin = definePlugin("vcs", VCS_IDENTITY, (app) => {
     vcsHunkSplitTool,
   );
 
-  app.skills.register({
+  app.memory.register({
     name: JUJUTSU_SKILL_NAME,
     description: JUJUTSU_SKILL_DESCRIPTION,
     body: JUJUTSU_SKILL,

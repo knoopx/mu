@@ -17,7 +17,6 @@ export type ComposerTarget =
   | "shell"
   | "projects"
   | "symbols"
-  | "skills"
   | "memories"
   | "revset"
   | "bookmark"

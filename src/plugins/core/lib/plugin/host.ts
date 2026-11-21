@@ -9,7 +9,7 @@ import type {
   PanelSurface,
   PluginRegistration,
   PluginSetup,
-  SkillSurface,
+  MemoryPageSurface,
   ToolRowSurface,
   PluginTool,
 } from "./manifest";
@@ -30,7 +30,7 @@ import type { ToolBandTone } from "../ui/transcriptLayout";
 import type { JSX } from "react";
 import type { IconName } from "adwaita-gpuix";
 
-const SKILL_NAME = /^[a-z0-9][a-z0-9._-]*$/;
+const MEMORY_PAGE_NAME = /^[a-z0-9][a-z0-9._-]*$/;
 
 const LENS_ID = /^[a-z0-9][a-z0-9._-]*$/;
 
@@ -119,7 +119,7 @@ export interface PluginSlots {
 
   banners: BannerBlockSurface[];
 
-  skills: PluginSkill[];
+  memory: MemoryPage[];
 }
 
 export interface RegisteredLens {
@@ -156,7 +156,7 @@ export interface LensSources {
   rules: RegisteredRule[];
 }
 
-export interface PluginSkill {
+export interface MemoryPage {
   plugin: string;
   name: string;
   description: string;
@@ -226,10 +226,10 @@ export interface PluginApi {
     register(...block: BannerBlockSurface[]): void;
   };
 
-  skills: {
-    register(...skill: SkillSurface[]): void;
+  memory: {
+    register(...pages: MemoryPageSurface[]): void;
 
-    sources(): PluginSkill[];
+    sources(): MemoryPage[];
   };
 }
 
@@ -251,7 +251,7 @@ export interface PluginContributions {
 
   banners: string[];
 
-  skills: string[];
+  memory: string[];
 }
 
 export interface PluginHostOptions {
@@ -291,7 +291,7 @@ export function createPluginHost(
     panels: [],
     commands: [],
     banners: [],
-    skills: [],
+    memory: [],
   };
   const owners = new Map<string, string>();
   const panelTargets = new Map<string, string>();
@@ -306,7 +306,7 @@ export function createPluginHost(
   }[] = [];
   const bannerIds = new Map<string, string>();
 
-  const skillNames = new Map<string, string>();
+  const pageNames = new Map<string, string>();
   const rowKeys = new Set<string>();
   const answerKeys = new Set<string>();
   let answerViews: readonly PrintedAnswerSurface[] = [];
@@ -333,7 +333,7 @@ export function createPluginHost(
       extensions: 0,
       blocks: 0,
       banners: [],
-      skills: [],
+      memory: [],
     };
     contributions.set(plugin, fresh);
     return fresh;
@@ -728,44 +728,44 @@ export function createPluginHost(
         }
       },
     },
-    skills: {
-      register(...skills: SkillSurface[]): void {
-        for (const skill of skills) {
+    memory: {
+      register(...pages: MemoryPageSurface[]): void {
+        for (const page of pages) {
           const at = `plugin ${plugin}`;
-          const name = skill?.name?.trim().toLowerCase() ?? "";
+          const name = page?.name?.trim().toLowerCase() ?? "";
           if (name === "")
             throw new Error(
-              `${at} registered a skill with no name — the name is what the model asks for`,
+              `${at} registered a page with no name — the name is what the model asks for`,
             );
 
-          if (!SKILL_NAME.test(name))
+          if (!MEMORY_PAGE_NAME.test(name))
             throw new Error(
-              `${at}'s skill ${JSON.stringify(name)} is not a slug — a skill is named by lower-case letters, digits, dots, underscores and dashes`,
+              `${at}'s page ${JSON.stringify(name)} is not a slug — a page is named by lower-case letters, digits, dots, underscores and dashes`,
             );
-          const description = skill?.description?.trim() ?? "";
+          const description = page?.description?.trim() ?? "";
           if (description === "" || description.includes("\n"))
             throw new Error(
-              `${at}'s skill ${JSON.stringify(name)} needs one line saying what it is for — the index the model reads has room for a line, not a paragraph`,
+              `${at}'s page ${JSON.stringify(name)} needs one line saying what it is for — the index the model reads has room for a line, not a paragraph`,
             );
-          if (typeof skill?.body !== "string" || skill.body.trim() === "")
+          if (typeof page?.body !== "string" || page.body.trim() === "")
             throw new Error(
-              `${at} registered the skill ${JSON.stringify(name)} with no body — a name in an index with nothing behind it is a promise the window cannot keep`,
+              `${at} registered the page ${JSON.stringify(name)} with no body — a name in an index with nothing behind it is a promise the window cannot keep`,
             );
-          claim(skillNames, name, "skill", plugin);
-          slots.skills.push({
+          claim(pageNames, name, "page", plugin);
+          slots.memory.push({
             plugin,
             name,
             description,
-            body: skill.body,
-            related: (skill.related ?? [])
+            body: page.body,
+            related: (page.related ?? [])
               .map((given) => (typeof given === "string" ? given.trim() : ""))
               .filter((given) => given !== ""),
           });
-          contributionOf(plugin).skills.push(name);
+          contributionOf(plugin).memory.push(name);
         }
       },
-      sources(): PluginSkill[] {
-        return [...slots.skills];
+      sources(): MemoryPage[] {
+        return [...slots.memory];
       },
     },
   });

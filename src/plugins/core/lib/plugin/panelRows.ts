@@ -43,7 +43,7 @@ const CONTRIBUTIONS: readonly {
     count: (c) => c.rows.length + c.banners.length + c.blocks + c.lenses.length,
   },
 
-  { icon: "extension", count: (c) => c.extensions + c.skills.length },
+  { icon: "extension", count: (c) => c.extensions + c.memory.length },
 ];
 
 function contributionFigures(

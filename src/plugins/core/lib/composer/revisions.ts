@@ -5,7 +5,7 @@ import { relativeAge } from "../utils/time";
 import type { ListStep } from "../ui/listNav";
 import type { BandCursor, BandKeys } from "./panelCursor";
 
-// A stored thing keeps its past: a memory record, a skill page and a guardrail
+// A stored thing keeps its past: a memory record — page or fact — and a guardrail
 // rule each hold versions. The list beside the pane reads them the same way, so
 // the reading lives here once and each plugin keeps only its own words.
 

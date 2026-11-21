@@ -139,11 +139,6 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "Search the project's definitions and jump to one",
     ),
     def(
-      "composer.skills",
-      "ctrl+shift+k",
-      "Browse the skills this build carries, and drop the ones that went stale",
-    ),
-    def(
       "composer.shell",
       "ctrl+shift+enter",
       "Open the shell composer panel and run command lines into the log",

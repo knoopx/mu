@@ -84,8 +84,6 @@ const PANEL_PLACEHOLDER: Record<
 
   symbols: "Filter definitions",
 
-  skills: "Search the pages",
-
   memories: "Search what this window remembers",
 
   revset: "Revset — type your own",
@@ -114,7 +112,6 @@ const PANEL_NOUNS: Record<string, [string, string]> = {
   shell: ["command", "commands"],
   projects: ["project", "projects"],
   symbols: ["definition", "definitions"],
-  skills: ["skill", "skills"],
   memories: ["memory", "memories"],
 
   revset: ["revset", "revsets"],

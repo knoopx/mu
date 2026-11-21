@@ -6,7 +6,7 @@ import type {
   PanelSurface,
   PluginTool,
 } from "./manifest";
-import type { LensSources, PluginSkill } from "./host";
+import type { LensSources, MemoryPage } from "./host";
 import type { CallRule, Lens } from "../lenses/types";
 import type { TestProvider } from "../testing/types";
 import { checkSwitches } from "../checks/switches";
@@ -533,8 +533,8 @@ describe("the toolsets a host indexes", () => {
   });
 });
 
-describe("the skill file system", () => {
-  const skill = (over: Record<string, unknown> = {}) => ({
+describe("the pages a build ships", () => {
+  const page = (over: Record<string, unknown> = {}) => ({
     name: "memory",
     description: "keep what the project durably knows",
     body: "# Memory\n\nRead before writing.",
@@ -549,19 +549,19 @@ describe("the skill file system", () => {
       plugin,
       {
         title: "Author",
-        summary: "offers one skill, for the registration test",
+        summary: "offers one page, for the registration test",
         icon: "library",
         category: "agent",
       },
       run,
     );
 
-  test("a skill a plugin writes in code lands named by who wrote it", () => {
+  test("a page a plugin writes in code lands named by who wrote it", () => {
     const host = createPluginHost([
-      author("memory", (app) => app.skills.register(skill())),
+      author("memory", (app) => app.memory.register(page())),
     ]);
 
-    expect(host.slots.skills).toEqual([
+    expect(host.slots.memory).toEqual([
       {
         plugin: "memory",
         name: "memory",
@@ -570,33 +570,33 @@ describe("the skill file system", () => {
         related: [],
       },
     ]);
-    expect(host.contributionsFor("memory").skills).toEqual(["memory"]);
+    expect(host.contributionsFor("memory").memory).toEqual(["memory"]);
   });
 
   test("one name means one plugin, and the second is named in the refusal", () => {
     const host = () =>
       createPluginHost([
-        author("memory", (app) => app.skills.register(skill())),
-        author("notes", (app) => app.skills.register(skill())),
+        author("memory", (app) => app.memory.register(page())),
+        author("notes", (app) => app.memory.register(page())),
       ]);
-    expect(host).toThrow(/notes.*skill "memory"/);
+    expect(host).toThrow(/notes.*page "memory"/);
   });
 
-  test("a skill has to be named by a word a reader can type", () => {
+  test("a page has to be named by a word a reader can type", () => {
     expect(() =>
       createPluginHost([
         author("memory", (app) =>
-          app.skills.register(skill({ name: "how to remember" })),
+          app.memory.register(page({ name: "how to remember" })),
         ),
       ]),
     ).toThrow(/not a slug/);
   });
 
-  test("the index has room for one line, so a skill that needs a paragraph is refused", () => {
+  test("the index has room for one line, so a page that needs a paragraph is refused", () => {
     expect(() =>
       createPluginHost([
         author("memory", (app) =>
-          app.skills.register(skill({ description: "two\nlines" })),
+          app.memory.register(page({ description: "two\nlines" })),
         ),
       ]),
     ).toThrow(/one line/);
@@ -605,20 +605,20 @@ describe("the skill file system", () => {
   test("a name with nothing behind it is a promise the window cannot keep", () => {
     expect(() =>
       createPluginHost([
-        author("memory", (app) => app.skills.register(skill({ body: "   " }))),
+        author("memory", (app) => app.memory.register(page({ body: "   " }))),
       ]),
     ).toThrow(/no body/);
   });
 
-  test("the index is read when asked, so a skill offered by a later plugin is in it", () => {
-    let read: (() => PluginSkill[]) | undefined;
+  test("the index is read when asked, so a page offered by a later plugin is in it", () => {
+    let read: (() => MemoryPage[]) | undefined;
     const early = author("early", (app) => {
-      read = app.skills.sources;
+      read = app.memory.sources;
     });
 
     createPluginHost([
       early,
-      author("memory", (app) => app.skills.register(skill())),
+      author("memory", (app) => app.memory.register(page())),
     ]);
 
     expect(read?.().map((entry) => entry.name)).toEqual(["memory"]);
