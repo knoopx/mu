@@ -1,8 +1,8 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PROJECTS_STORE_ENV } from "../constants";
+import { SESSIONS_DIR_NAME } from "../constants";
 import {
   decodeSessionFolder,
   projectsFromSessions,
@@ -10,11 +10,6 @@ import {
   sessionsRoot,
 } from "./projectStore";
 
-/**
- * A fake session store: the folders pi writes, with the paths its own headers
- * name, so the walk is graded against the shape of the real one rather than a
- * mock of `fs`.
- */
 function store(): { root: string; cwd: (name: string) => string } {
   const root = mkdtempSync(join(tmpdir(), "mu-projects-"));
   return {
@@ -26,6 +21,12 @@ function store(): { root: string; cwd: (name: string) => string } {
     },
   };
 }
+
+const AGENT_DIR = mkdtempSync(join(tmpdir(), "mu-projects-agent-"));
+const SESSIONS_DIR = join(AGENT_DIR, SESSIONS_DIR_NAME);
+mock.module("@earendil-works/pi-coding-agent", () => ({
+  getAgentDir: () => AGENT_DIR,
+}));
 
 function session(
   root: string,
@@ -59,7 +60,7 @@ test("a session folder is a project, named by the cwd its newest header says", (
   expect(projects.length).toBe(1);
   expect(projects[0]?.path).toBe(one);
   expect(projects[0]?.name).toBe("one");
-  // The folder holds two sessions and was last written at the newer one's stamp.
+
   expect(projects[0]?.sessions).toBe(2);
   expect(projects[0]?.lastUsedMs).toBe(2_000_000);
 });
@@ -110,8 +111,7 @@ test("two folders spelling one path are one project with both histories", () => 
 
 test("a header with no cwd falls back to the folder's own spelling", () => {
   const { root } = store();
-  // The encoding is of a rooted path, so the answer is `/tmp/app/plain` — a path
-  // outside the store, which is why `exists` is asked rather than assumed.
+
   session(root, "--tmp-app-plain--", "a", undefined, 1_000);
 
   const projects = projectsFromSessions(root, () => true);
@@ -130,19 +130,14 @@ test("a store that is not there answers with nothing rather than a crash", () =>
   expect(projectsFromSessions(join(tmpdir(), "mu-no-such-store"))).toEqual([]);
 });
 
-test("one variable points the panel at another store, and only the panel reads it", () => {
-  const { root, cwd } = store();
-  session(root, "--work-named--", "a", cwd("named"), 1_000);
-  const env = { [PROJECTS_STORE_ENV]: root } as NodeJS.ProcessEnv;
+test("the panel walks pi's own store, at pi's own path under its agent dir", () => {
+  const { cwd } = store();
+  session(SESSIONS_DIR, "--work-named--", "a", cwd("named"), 1_000);
 
-  expect(sessionsRoot(env)).toBe(root);
-  expect(scanProjectFolders(env).map((project) => project.path)).toEqual([
+  expect(sessionsRoot()).toBe(SESSIONS_DIR);
+  expect(scanProjectFolders().map((project) => project.path)).toEqual([
     cwd("named"),
   ]);
-  // With nothing named, the store is pi's own — which is the one thing this test
-  // can say without walking a real one: the variable decides, and the folder
-  // inside it is pi's own name for it.
-  expect(sessionsRoot({})).toContain("sessions");
 });
 
 test("the folder name decodes only where it cannot lie", () => {

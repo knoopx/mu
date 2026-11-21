@@ -35,12 +35,9 @@ test("a row names the folder, says where it sits, and counts its sessions", () =
   const row = option(rowsOf([folder("/home/dev/Projects/mu", 7)])[0]);
 
   expect(row.label).toBe("mu");
-  // The count is a conversation count, so it wears the conversation's mark and
-  // not a clock: a clock beside a bare number reads as a time, and the row's
-  // real time stands at the end of it.
+
   expect(row.figures?.[0]).toEqual({ icon: "chat", text: "7" });
-  // The age is the row's other figure, and it is the row's whole argument for
-  // being at the top.
+
   expect(row.figures?.[1]).toEqual({ icon: "history", text: "3h" });
 });
 
@@ -67,11 +64,9 @@ test("a row is one line: the place stands beside the name, never under it", () =
 test("the place is the folder the project sits in, shortened to the home folder", () => {
   withHome("/home/dev", () => {
     const row = option(rowsOf([folder("/home/dev/Projects/gpuix-apps/mu")])[0]);
-    // The last segment is already the row's name, so a path repeating it spends
-    // the row's room saying nothing.
+
     expect(row.place).toBe("~/Projects/gpuix-apps");
-    // A project sitting in the home folder says so with the one mark for it,
-    // which is why the row can afford a path at all.
+
     expect(projectPlace("/home/dev/app")).toBe("~");
   });
 });
@@ -95,8 +90,7 @@ test("a query narrows by name and by path, and a stale query leaves nothing", ()
   expect(rowsOf(projects, "stru").map((row) => row.key)).toEqual([
     "/home/dev/Projects/strudel",
   ]);
-  // The whole path is still what a query is matched against, even though the row
-  // only prints the folder the name sits in.
+
   expect(rowsOf(projects, "dev/Projects").length).toBe(2);
   expect(rowsOf(projects, "nothing")).toEqual([]);
 });
@@ -112,7 +106,7 @@ test("the list stops at the cap rather than running the band off the window", ()
 test("the status line says what the store holds and what the query left", () => {
   expect(projectStatusText(26, "", 26)).toBe("26 projects on this machine");
   expect(projectStatusText(26, "gpuix", 3)).toBe("3 of 26 projects");
-  // Past the cap the panel windows a newest-first slice, and says so.
+
   expect(projectStatusText(PROJECT_ROWS_CAP + 12, "", PROJECT_ROWS_CAP)).toBe(
     `${PROJECT_ROWS_CAP + 12} projects · newest first`,
   );
