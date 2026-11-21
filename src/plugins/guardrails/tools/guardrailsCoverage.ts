@@ -8,23 +8,25 @@ import {
 } from "../constants";
 import type { PluginTool } from "../../core/lib/plugin/manifest";
 import { defaultSessionsDir, guardrailCoverage } from "../lib/coverage";
-import { reportSummary, reportTable, yesNo } from "../lib/report";
+import { reportTable, yesNo } from "../lib/report";
 import { guardrailRules } from "../lib/rules";
 import type { GuardrailsCallStatus, GuardrailsCoverageDetails } from "../types";
+import { SAFETY_TOOLSET } from "../constants";
 
 const CoverageParametersSchema = Type.Object({
   days: Type.Optional(
     Type.Number({
       minimum: 0,
       maximum: 3650,
-      description: `Day window over session files by modification time (default ${COVERAGE_DEFAULT_DAYS}; 0 scans every session)`,
+      description: `The window in days, counted by session file dates. Default ${String(COVERAGE_DEFAULT_DAYS)}. Zero scans every session.`,
     }),
   ),
   sessions: Type.Optional(
     Type.String({
       minLength: 1,
       pattern: "^\\s*\\S",
-      description: `Session directory to scan (\`~\` expands). Defaults to ${defaultSessionsDir()}`,
+      description:
+        "The session directory to scan. `~` expands. The answer names the directory it used.",
     }),
   ),
 });
@@ -76,21 +78,14 @@ function readGuardrailCoverage(
         yesNo(row.never),
       ]),
     ),
-    reportSummary([
-      ["domains", report.rows.length],
-      ["rules", guardrailRules().length],
-      ["never", never.length],
-      ["files", report.files],
-      ["window", `${report.windowDays}d`],
-    ]),
+    "",
   ]
     .filter((block) => block !== "")
     .join("\n\n");
 
   return {
     content: [{ type: "text", text }],
-    // `details` is what the log draws: the state once, the reason split from the
-    // caution, and the rows. The text above stays the model's whole report.
+
     details: {
       status,
       dir: report.dir,
@@ -110,20 +105,20 @@ export const guardrailsCoverageTool: PluginTool<
   GuardrailsCoverageDetails
 > = {
   name: GUARDRAILS_COVERAGE_TOOL,
+  toolsets: [SAFETY_TOOLSET],
   icon: "queryStats",
   label: "guardrails coverage",
   description:
-    "Reports which guardrail domains fired in recent sessions and which never did, by reading " +
-    "the block reasons saved in session transcripts. Counts are observed blocks only — tool " +
-    "results that open with the reason, not prose that quotes it — with a per-domain block count, " +
-    "the last time it fired, and a never-triggered flag. A domain that has not fired in a window " +
-    "of real work is unproven: rare, or quietly wrong.",
+    "Reports which guardrail domains blocked in recent sessions, and which never did. It counts " +
+    "blocks that happened, with a per-domain count, the last time it fired, and a flag for never " +
+    "triggering. A domain that has not fired in a window of real work is unproven. It may be " +
+    "rare, or it may be quietly wrong.",
   promptSnippet:
     "Report which guardrail domains blocked in recent sessions and which never did",
   promptGuidelines: [
-    "Run guardrails-coverage before trusting a rule set: a domain with zero blocks over a week of sessions is a rule nothing has tested against real work.",
-    "`days=0` scans every saved session; the default window keeps the report about current work.",
-    "The rows are the domains the rule set holds today: a name no rule holds is not an answer about this rule set, so it is not reported.",
+    "Run `guardrails-coverage` before trusting a rule set. A domain with no blocks over a week of sessions is a rule nothing has tested against real work.",
+    "`days: 0` scans every saved session. The default window keeps the report about current work.",
+    "The rows are the domains the rule set holds today, so a name no rule holds is not reported.",
   ],
 
   executionMode: "parallel",

@@ -1,21 +1,17 @@
-/**
- * guardrails — three tools, one extension, and the one panel the log draws onto a
- * call its own plugin never registered.
- *
- * The tools write and grade the rule suites; the extension is what stops a call;
- * and a blocked call's row carries the reason, whether the call was one of mu's
- * tools or pi's — which is why the block is registered through `app.log.block`
- * rather than as a row surface. The panel is the user's: it arms and disarms the
- * domains, and the agent has no say in either.
- */
-
 import { definePlugin, type PanelSurface } from "../core/lib/plugin/manifest";
-import { panelHints } from "../core/lib/composer/shortcuts";
+import { bandFactsOf, bandPanelView } from "../core/lib/composer/panelView";
+import { keyOf, modsOf } from "../core/lib/ui/keyEvents";
+import { GuardrailRulePane } from "./components/GuardrailRulePane";
+import { DESCEND_WORD, matchLevelKey } from "./lib/shortcuts";
+import { PANEL_PANE_ROWS } from "./constants";
 import { useGuardrailsPanel } from "./hooks/useGuardrails";
 import type { GuardrailsPanelApi } from "./types";
 import { guardrailsExtension } from "./lib/guardrailsExtension";
 import { guardrailsCoverageTool } from "./tools/guardrailsCoverage";
 import { guardrailsFixtureUpdateTool } from "./tools/guardrailsFixtureUpdate";
+import { guardrailsListTool } from "./tools/guardrailsList";
+import { guardrailsPermitTool } from "./tools/guardrailsPermit";
+import { guardrailsUpdateTool } from "./tools/guardrailsUpdate";
 import { guardrailsTestTool } from "./tools/guardrailsTest";
 import {
   GuardrailsToolRows,
@@ -32,8 +28,7 @@ export const guardrailsPlugin = definePlugin(
   "guardrails",
   {
     title: "Guardrails",
-    summary:
-      "Tree-sitter rules that stop a tool call before it runs, armed per domain from a panel.",
+    summary: "Stops a tool call before it runs, by the rules you arm.",
     icon: "shield",
     category: "safety",
   },
@@ -42,6 +37,9 @@ export const guardrailsPlugin = definePlugin(
       guardrailsTestTool,
       guardrailsFixtureUpdateTool,
       guardrailsCoverageTool,
+      guardrailsListTool,
+      guardrailsUpdateTool,
+      guardrailsPermitTool,
     );
 
     app.extensions.register(guardrailsExtension);
@@ -54,32 +52,61 @@ export const guardrailsPlugin = definePlugin(
       chips: guardrailsChipsOf,
     });
 
-    app.log.block((item) => {
-      const hit = guardrailBlockOf(item);
-      return hit === null ? null : <GuardrailBlockRows hit={hit} />;
+    app.log.block({
+      tone: "failure",
+      replacesAnswer: true,
+      draw: (item) => {
+        const hit = guardrailBlockOf(item);
+        return hit === null ? null : <GuardrailBlockRows hit={hit} />;
+      },
     });
 
-    // The panel reads the domains, arms them, and says what it has to say about an
-    // empty rule set — all of it its own state, built by its own hook. The composer
-    // holds that state by target and hands it back, and never reads it.
     const panel: PanelSurface<GuardrailsPanelApi> = {
       target: "guardrails",
       keybinding: "composer.guardrails",
       open: { type: "openPick", target: "guardrails" },
       choose: "arm",
-      use: (ctx) => useGuardrailsPanel(ctx.query, ctx.open),
-      panel: (state) => ({
-        rows: [...state.rows],
-        status: {
-          message: state.statusText,
-          hints: panelHints("guardrails"),
-        },
-        emptyText: state.emptyText,
-      }),
-      // Arming is a switch, not a choice: the panel stays open and the cursor stays
-      // put, so the row can be flipped and read again.
+
+      descend: DESCEND_WORD,
+      deletes: "remove",
+      use: (ctx) =>
+        useGuardrailsPanel({
+          query: ctx.query,
+          open: ctx.open,
+          windowWidth: ctx.windowWidth,
+          clearQuery: ctx.actions.clearQuery,
+        }),
+
+      panel: (state, data) =>
+        bandPanelView(bandFactsOf(state, "guardrails"), data, (cursor) => ({
+          placeholder: state.placeholder,
+          ...(state.level === "rules"
+            ? {
+                rowsForFit: PANEL_PANE_ROWS,
+                previewNode: (
+                  <GuardrailRulePane {...state.panePropsOf(cursor)} />
+                ),
+
+                cursor: state.cursorOf(cursor),
+              }
+            : {}),
+
+          onKey: (event) =>
+            state.runKey(
+              matchLevelKey(state.level, keyOf(event), modsOf(event)),
+            ),
+        })),
+
       pick: (row, state, actions) => {
+        if (actions.intent === "complete") {
+          state.openDomain(row.key);
+          return;
+        }
         actions.toast(state.toggle(row.key));
+      },
+
+      deleteRow: (row, state, actions) => {
+        actions.toast(state.remove(row.key));
       },
     };
     app.composer.panel(panel);

@@ -2,17 +2,16 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { GUARDRAILS_TEST_TOOL, MAX_TEST_FIXTURES } from "../constants";
-import { reloadGuardrails } from "../lib/guardrailsExtension";
 import {
-  fixtureSuites,
-  fixturesDirFor,
-  fixturesDirLabel,
-  runFixture,
-} from "../lib/fixtures";
-import { rulesDirDisplay } from "../lib/rulesFile";
-import { reportSummary, reportTable, yesNo } from "../lib/report";
+  GUARDRAILS_TEST_TOOL,
+  MAX_TEST_FIXTURES,
+  SAFETY_TOOLSET,
+} from "../constants";
+import { runFixture } from "../lib/fixtures";
 import { warmGuardrails } from "../lib/engine";
+import { reloadGuardrails } from "../lib/guardrailsExtension";
+import { suitesOf } from "../lib/read";
+import { reportTable, yesNo } from "../lib/report";
 import { engineLabel } from "../lib/panelRows";
 import { guardrailsStore } from "../lib/store";
 import type {
@@ -27,7 +26,7 @@ const TestParametersSchema = Type.Object({
       minLength: 1,
       pattern: "^\\s*\\S",
       description:
-        "Suite to run, named by its domain (e.g. `package-manager`). Empty runs every suite in the directory.",
+        "The suite to run, named by its domain, for example `packages`. Leave it out to run every suite.",
     }),
   ),
   fixture: Type.Optional(
@@ -35,13 +34,27 @@ const TestParametersSchema = Type.Object({
       minLength: 1,
       pattern: "^\\s*\\S",
       description:
-        "Fixture id to restrict the run to one case (e.g. `block-npm-i`). Requires `domain`.",
+        "A case id to run on its own, for example `block-npm-i`. It needs `domain`.",
     }),
   ),
 });
 
 const engineNow = (): GuardrailEngineState =>
   guardrailsStore.getSnapshot().engine;
+
+const storeName = (): string => guardrailsStore.getSnapshot().store;
+
+function suitesNow(): GuardrailFixtureSuite[] {
+  const snapshot = guardrailsStore.getSnapshot();
+  return [...suitesOf(guardrailsStore.cases()).entries()].map(
+    ([domain, fixtures]) => ({
+      domain,
+      store: snapshot.store,
+      fixtures,
+      ...(snapshot.error === "" ? {} : { error: snapshot.error }),
+    }),
+  );
+}
 
 const suiteNote = (suites: readonly GuardrailFixtureSuite[]): string => {
   const broken = suites.filter((suite) => suite.error !== undefined);
@@ -51,29 +64,22 @@ const suiteNote = (suites: readonly GuardrailFixtureSuite[]): string => {
     .join("\n")}`;
 };
 
-const missingSuitesNote = (): string =>
-  `no suite directory at ${fixturesDirLabel()} — write <domain>.json there, or point MU_GUARDRAILS_FIXTURES at one`;
-
-/**
- * Domains of this run that the panel has disarmed. A suite grades the rule, so
- * these rows pass or fail on their query; the note keeps the run from reading as
- * "this domain is armed and blocking" when the app would release the same hit.
- */
 const disarmedNote = (suites: readonly GuardrailFixtureSuite[]): string => {
   const off = guardrailsStore
     .getSnapshot()
-    .disarmed.filter((domain) =>
-      suites.some((suite) => suite.domain === domain),
-    );
+    .domains.filter(
+      (domain) =>
+        !domain.armed && suites.some((suite) => suite.domain === domain.name),
+    )
+    .map((domain) => domain.name);
   if (off.length === 0) return "";
   return `disarmed in this run: ${off.join(", ")} — the suite proves the rule, not the arming; the app would release these hits`;
 };
 
 type TestRow = GuardrailsTestDetails["rows"][number];
 
-/** The details of a run that never started: nothing ran, one note says why. */
 function emptyDetails(input: {
-  dir: string | null;
+  store: string;
   domain: string | null;
   fixture: string | null;
   suites: readonly string[];
@@ -81,7 +87,7 @@ function emptyDetails(input: {
 }): GuardrailsTestDetails {
   return {
     status: "failed",
-    dir: input.dir,
+    store: input.store,
     domain: input.domain,
     fixture: input.fixture,
     suites: [...input.suites],
@@ -94,7 +100,6 @@ function emptyDetails(input: {
   };
 }
 
-/** A run refused before it read a fixture: the reason for the model, the shape for the log. */
 function rejected(
   text: string,
   details: GuardrailsTestDetails,
@@ -102,7 +107,6 @@ function rejected(
   return { content: [{ type: "text", text }], details };
 }
 
-/** The suites asked for, by the domain they are named by. */
 function suitesHere(
   all: readonly GuardrailFixtureSuite[],
   domain?: string,
@@ -115,50 +119,39 @@ const domainNames = (suites: readonly GuardrailFixtureSuite[]): string[] =>
   suites.map((suite) => suite.domain);
 
 function noSuiteResult(
-  dir: string,
+  store: string,
   domain: string,
   fixture: string | undefined,
   all: readonly GuardrailFixtureSuite[],
 ): AgentToolResult<GuardrailsTestDetails> {
   const here = domainNames(all);
-  const note = `no suite named ${domain} in ${dir}`;
+  const note = `no suite named ${domain} in ${store}`;
   return rejected(
     `guardrails-test: ${note}\nsuites here: ${here.length === 0 ? "none" : here.join(", ")}`,
-    emptyDetails({ dir, domain, fixture: fixture ?? null, suites: here, note }),
-  );
-}
-
-function needsDomainResult(
-  dir: string,
-  fixture: string,
-  all: readonly GuardrailFixtureSuite[],
-): AgentToolResult<GuardrailsTestDetails> {
-  const note =
-    "`fixture` needs `domain` — ids are unique inside a suite, not across the tree";
-  return rejected(
-    `guardrails-test: ${note}.`,
     emptyDetails({
-      dir,
-      domain: null,
-      fixture,
-      suites: domainNames(all),
+      store,
+      domain,
+      fixture: fixture ?? null,
+      suites: here,
       note,
     }),
   );
 }
 
-function noDirResult(
-  domain: string | undefined,
-  fixture: string | undefined,
+function needsDomainResult(
+  store: string,
+  fixture: string,
+  all: readonly GuardrailFixtureSuite[],
 ): AgentToolResult<GuardrailsTestDetails> {
-  const note = missingSuitesNote();
+  const note =
+    "`fixture` needs `domain` — a case's key is its domain plus its id, and ids repeat across domains";
   return rejected(
-    `guardrails-test: ${note}.\nRules are read from ${rulesDirDisplay()}, and their suites from the fixtures directory beside them.`,
+    `guardrails-test: ${note}.`,
     emptyDetails({
-      dir: null,
-      domain: domain ?? null,
-      fixture: fixture ?? null,
-      suites: [],
+      store,
+      domain: null,
+      fixture,
+      suites: domainNames(all),
       note,
     }),
   );
@@ -171,7 +164,6 @@ interface FixtureRun {
   ran: number;
 }
 
-/** Every fixture of every suite asked for, capped so one run stays one page. */
 async function runSuites(
   suites: readonly GuardrailFixtureSuite[],
   fixture?: string,
@@ -203,28 +195,13 @@ async function runSuites(
   return { rows, pass, fail, ran };
 }
 
-/**
- * The suite grades the rules **as written**, so a rule edited on disk since the
- * app booted is re-read before a single fixture runs: otherwise a green run
- * proves the rules the app happened to load at start, not the file that was
- * just changed. A file that no longer parses is named here, because its rules
- * are absent from the run rather than silently unchanged.
- */
 function rulesNote(): string {
-  let loaded: ReturnType<typeof reloadGuardrails>;
-  try {
-    loaded = reloadGuardrails();
-  } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    return `rule files could not be re-read: ${why} — this run graded the rules the app booted with`;
-  }
-  if (loaded.errors.length === 0) return "";
-  return `rule files with errors, their rules not in this run:\n${loaded.errors
-    .map((line) => `  ${line}`)
-    .join("\n")}`;
+  const error = reloadGuardrails();
+  return error === ""
+    ? ""
+    : `the store refuses: ${error} — this run graded the rules the app last read`;
 }
 
-/** What a run that proved nothing owes the model: why it proved nothing. */
 function runNote(
   run: FixtureRun,
   suites: readonly GuardrailFixtureSuite[],
@@ -235,20 +212,19 @@ function runNote(
   const total = run.pass + run.fail;
   const missing =
     fixture !== undefined && total === 0
-      ? `no fixture named ${fixture} in ${domain ?? "any suite"}`
+      ? `no case named ${fixture} in ${domain ?? "any suite"}`
       : "";
   const empty =
     total === 0 && missing === ""
       ? suites.length === 0
-        ? "no suites in the directory — a domain's suite is `fixtures/<domain>.json`"
-        : "the suites hold no fixtures — every rule needs a block-* case and an ok-* case"
+        ? `no suite in ${storeName()} — a domain's cases are rows of guardrail_fixtures`
+        : "the suites hold no cases — every rule needs a block-* case and an ok-* case"
       : "";
   return [rules, missing, empty, suiteNote(suites), disarmedNote(suites)]
     .filter((line) => line !== "")
     .join("\n");
 }
 
-/** The run as aligned columns: one row per fixture, then the tally. */
 function runReport(
   suites: readonly string[],
   engine: string,
@@ -277,25 +253,38 @@ function runReport(
         row.detail,
       ]),
     ),
-    reportSummary(tally),
+    "",
   ]
     .filter((block) => block !== "")
     .join("\n\n");
 }
 
 async function runGuardrailTests(
-  dir: string | null,
   domain?: string,
   fixture?: string,
 ): Promise<AgentToolResult<GuardrailsTestDetails>> {
-  if (dir === null) return noDirResult(domain, fixture);
+  const store = storeName();
+  const snapshot = guardrailsStore.getSnapshot();
+  if (snapshot.error !== "") {
+    const note = `the store refuses: ${snapshot.error}`;
+    return rejected(
+      `guardrails-test: ${note}.`,
+      emptyDetails({
+        store,
+        domain: domain ?? null,
+        fixture: fixture ?? null,
+        suites: [],
+        note,
+      }),
+    );
+  }
 
-  const all = fixtureSuites(dir);
+  const all = suitesNow();
   const wanted = suitesHere(all, domain);
   if (domain !== undefined && wanted.length === 0)
-    return noSuiteResult(dir, domain, fixture, all);
+    return noSuiteResult(store, domain, fixture, all);
   if (fixture !== undefined && domain === undefined)
-    return needsDomainResult(dir, fixture, all);
+    return needsDomainResult(store, fixture, all);
 
   const rules = rulesNote();
   await warmGuardrails();
@@ -311,10 +300,8 @@ async function runGuardrailTests(
       },
     ],
     details: {
-      // The run's own state, said once: a suite that graded failures is still a
-      // call that worked, and only a call that never found fixtures is `empty`.
       status: run.pass + run.fail === 0 ? "empty" : "ok",
-      dir,
+      store,
       domain: domain ?? null,
       fixture: fixture ?? null,
       suites,
@@ -333,32 +320,32 @@ export const guardrailsTestTool: PluginTool<
   GuardrailsTestDetails
 > = {
   name: GUARDRAILS_TEST_TOOL,
+  toolsets: [SAFETY_TOOLSET],
   icon: "rule",
   label: "guardrails test",
   description:
-    "Runs the guardrails fixture suites against the live tree-sitter engine and reports " +
-    "PASS/FAIL per fixture with a pass/fail/total summary, in a `field` column that names what " +
-    "the engine read: `command` for a shell tool, `newText`/`content`/`oldText` for a file tool. " +
-    "Each fixture is one tool call and the verdict it deserves: `block-*` cases must be stopped, " +
-    "`ok-*` cases must be released, and a `reason_contains` must appear in the reason the model " +
-    "is handed. The rule files are re-read before the fixtures run, so a rule edited on disk is " +
-    "graded as written. Use it after changing a rule, a query, a filter or a grammar to prove the " +
-    "suite still passes.",
+    "Runs the guardrails suites and reports PASS or FAIL for each case, with a pass, fail and " +
+    "total summary. A case is one tool call and the verdict it deserves: a `block-*` case must be " +
+    "stopped, an `ok-*` case must be released, and `reason_contains` must appear in the reason " +
+    "written to the model. The `field` column says what was read: `command` for a shell call, and " +
+    "`newText`, `content` or `oldText` for a file call. The rules and cases are read from the " +
+    "store again before the run, so a rule armed, added or removed since the app booted is graded " +
+    "as it stands. Run it after changing a rule.",
   promptSnippet:
-    "Run the guardrails fixture suites and report PASS/FAIL per fixture",
+    "Run the guardrails suites and report PASS or FAIL for each case",
   promptGuidelines: [
-    "Run guardrails-test after changing a guardrails rule, query or filter; a suite that was green is the proof a rule is safe to ship.",
-    "The run re-reads the rule files first, so it grades a rule you edited with a file tool; a domain whose file no longer parses is named in the note and its rules are missing from the run.",
-    "Every rule needs one block-* fixture and one ok-* fixture: the first proves the rule fires, the second proves it does not fire on a command that only looks alike.",
-    "A suite is a `<domain>.json` file in mu's own guardrails directory under the user's config, next to the rules it proves; run one suite with `domain`, one case with `domain` and `fixture`.",
-    "A file-domain fixture is a `write`/`edit` call: its `path` names the grammar the text is parsed in, so a `.py` fixture is checked against python rules and a `.json` path is released unread.",
-    'A suite grades the rule, never the arming: a disarmed domain still passes its block-* case, and the run names those domains so a green suite is not read as "this domain is blocking".',
+    "Run `guardrails-test` after changing a rule. A suite that passes is the proof a rule is safe to keep.",
+    "The run reads the store again first, so it grades the rules as they stand, and a store that refuses to answer is named in the note instead of a run that graded stale rules.",
+    "Every rule needs one `block-*` case and one `ok-*` case. The first shows the rule fires, and the second shows it does not fire on a command that only looks alike.",
+    "Pass `domain` to run one suite, and `domain` with `fixture` to run one case. A case's key is its domain plus its id.",
+    "A file case is a `write` or `edit` call. Its `path` chooses the language the text is read in, so a `.py` case is checked against python rules.",
+    "A suite grades the rule, and not whether the domain is armed. A disarmed domain still passes its `block-*` case, and the run names those domains.",
   ],
 
   executionMode: "sequential",
   parameters: TestParametersSchema,
 
-  async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
-    return runGuardrailTests(fixturesDirFor(), params.domain, params.fixture);
+  async execute(_toolCallId, params) {
+    return runGuardrailTests(params.domain, params.fixture);
   },
 };

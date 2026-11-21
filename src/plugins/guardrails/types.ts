@@ -1,22 +1,12 @@
+import type { Shortcut } from "adwaita-gpuix/shortcuts";
 import type { ComposerPanelRow } from "../core/components/composer/Composer";
+import type { SourceLanguage } from "../core/lib/languages/languages";
+import type { LanguageRuntimeState } from "../core/lib/languages/runtime";
+import type { BandCursor } from "../core/lib/composer/panelCursor";
+import type { GuardrailRulePaneProps } from "./components/GuardrailRulePane";
+import type { GuardrailsHalf, GuardrailsLevel } from "./lib/shortcuts";
 
-export type GuardrailLanguage =
-  | "bash"
-  | "cpp"
-  | "csharp"
-  | "css"
-  | "go"
-  | "ini"
-  | "java"
-  | "javascript"
-  | "php"
-  | "powershell"
-  | "python"
-  | "regex"
-  | "ruby"
-  | "rust"
-  | "tsx"
-  | "typescript";
+export type GuardrailLanguage = SourceLanguage;
 
 export interface GuardrailRule {
   id: string;
@@ -37,12 +27,73 @@ export interface GuardrailRule {
   filters?: GuardrailFilter[];
 }
 
+export interface StoredGuardrailRule extends GuardrailRule {
+  ordinal: number;
+  armed: boolean;
+  version: number;
+  writeReason: string;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+}
+
+export interface StoredGuardrailFixture extends GuardrailFixture {
+  ordinal: number;
+  version: number;
+  writeReason: string;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt: number | null;
+}
+
+export interface GuardrailDomain {
+  name: string;
+  armed: boolean;
+}
+
+export interface GuardrailRuleRevision {
+  ruleId: string;
+  version: number;
+  action: "import" | "create" | "update" | "arm" | "disarm" | "remove";
+  writeReason: string;
+  sessionId: string;
+  createdAt: number;
+
+  message?: string;
+}
+
 export interface GuardrailFilter {
   capture?: string;
   regex: string;
   flags?: string;
 
   not?: boolean;
+}
+
+export type PermitKind = "rule" | "domain";
+
+export type PermitScope = "once" | "session" | "permanently";
+
+/** A release a person granted with an answer: it holds no store row, and it
+ *  says how much longer the guardrail stands down. `left` is -1 for a session
+ *  switch, which lasts the session, and a call count for a one-time permit. */
+export interface GuardrailRelaxation {
+  kind: PermitKind;
+  name: string;
+  scope: "once" | "session";
+  left: number;
+}
+
+/** What one `guardrails-permit` call names: a rule, or a domain whole. */
+export interface PermitTarget {
+  kind: PermitKind;
+  name: string;
+  domain: string;
+  message: string;
+  armed: boolean;
+  /** A permit the person already granted and no call has spent yet. */
+  held: boolean;
+  rules: number;
 }
 
 export interface GuardrailHit {
@@ -67,23 +118,12 @@ export interface GuardrailHit {
 
   blocked: boolean;
   at: number;
+
+  /** Set when a person's one-time permit let a matching call through. */
+  released?: "once";
 }
 
-export type GuardrailEnginePhase =
-  | "idle"
-  | "loading"
-  | "ready"
-  | "failed"
-  | "unavailable";
-
-export interface GuardrailEngineState {
-  phase: GuardrailEnginePhase;
-  error?: string;
-
-  bootMs: number;
-
-  grammars: string[];
-}
+export type GuardrailEngineState = LanguageRuntimeState;
 
 export type GuardrailSkipReason =
   | "off"
@@ -107,20 +147,20 @@ export interface GuardrailEvaluation {
 }
 
 export interface GuardrailsSnapshot {
-  armed: boolean;
+  store: string;
 
-  disarmed: readonly string[];
+  error: string;
+  domains: readonly GuardrailDomain[];
+
+  rules: readonly StoredGuardrailRule[];
+
+  refused: number;
   hits: readonly GuardrailHit[];
   engine: GuardrailEngineState;
-  domainCount: number;
 
-  rulesDir: string | null;
-
-  ruleFiles: number;
-  ruleErrors: readonly string[];
+  /** Releases a person granted by answering, holding no store row. */
+  relaxed: readonly GuardrailRelaxation[];
 }
-
-export type GuardrailsListener = () => void;
 
 export interface GuardrailFixtureExpected {
   block: boolean;
@@ -148,8 +188,10 @@ export interface GuardrailFixture {
 
 export interface GuardrailFixtureSuite {
   domain: string;
-  path: string;
+
+  store: string;
   fixtures: GuardrailFixture[];
+
   error?: string;
 }
 
@@ -169,19 +211,12 @@ export interface GuardrailCoverageRow {
   never: boolean;
 }
 
-/**
- * How a guardrails tool's own call ended, in the log's status vocabulary.
- *
- * `failed` is a call that refused (no suite directory, no suite of that name),
- * `empty` is a call that read everything and had nothing to grade, and neither
- * is a rule being wrong: a suite that grades two failures is still an `ok` run.
- * The header says this once, so the fold never has to infer it from a zero.
- */
 export type GuardrailsCallStatus = "ok" | "empty" | "failed";
 
 export interface GuardrailsTestDetails {
   status: GuardrailsCallStatus;
-  dir: string | null;
+
+  store: string;
   domain: string | null;
   fixture: string | null;
   suites: string[];
@@ -205,10 +240,10 @@ export interface GuardrailsTestDetails {
 
 export interface GuardrailsFixtureUpdateDetails {
   status: GuardrailsCallStatus;
-  dir: string | null;
+
+  store: string;
   domain: string;
-  path: string;
-  /** Why a write could not happen at all — the suite directory is not there. */
+
   note: string;
 
   before: number;
@@ -218,10 +253,104 @@ export interface GuardrailsFixtureUpdateDetails {
   failed: number;
 }
 
+export interface GuardrailsListDetails {
+  status: GuardrailsCallStatus;
+
+  store: string;
+
+  domain: string;
+  rule: string;
+  query: string;
+
+  domains: { name: string; armed: boolean; rules: number; cases: number }[];
+
+  rules: {
+    id: string;
+    domain: string;
+    armed: boolean;
+    version: number;
+    ordinal: number;
+    language: string;
+    message: string;
+
+    capture: string;
+    query: string;
+    filters: number;
+
+    cases: number;
+    graded: boolean;
+  }[];
+
+  revisions: {
+    version: number;
+    action: string;
+    writeReason: string;
+    at: string;
+    message: string;
+  }[];
+
+  shown: number;
+  omitted: number;
+
+  note: string;
+}
+
+export interface GuardrailsUpdateDetails {
+  status: GuardrailsCallStatus;
+
+  store: string;
+
+  rules: {
+    id: string;
+    domain: string;
+
+    outcome: string;
+    version: number;
+
+    ordinal: number;
+
+    cases: number;
+    graded: boolean;
+
+    refusal: string;
+  }[];
+
+  written: number;
+
+  createdDomains: string[];
+
+  ungraded: number;
+
+  note: string;
+}
+
+export interface GuardrailsPermitDetails {
+  status: GuardrailsCallStatus;
+
+  store: string;
+
+  target: string;
+  kind: PermitKind;
+  domain: string;
+  message: string;
+
+  /** The scope the person chose, in their words, or "" when they refused. */
+  scope: string;
+  asked: string;
+
+  rules: number;
+  written: number;
+
+  /** The person's own words, when they typed instead of choosing. */
+  words: string;
+
+  note: string;
+}
+
 export interface GuardrailsCoverageDetails {
   status: GuardrailsCallStatus;
   dir: string;
-  /** Why a scan read nothing at all — a session store that is not there. */
+
   error: string;
   files: number;
   windowDays: number;
@@ -233,9 +362,34 @@ export interface GuardrailsCoverageDetails {
 
 export interface GuardrailsPanelApi {
   snapshot: GuardrailsSnapshot;
+  level: GuardrailsLevel;
+
+  domain: string;
   rows: readonly ComposerPanelRow[];
+
+  band: number | undefined;
+
+  total: number;
   statusText: string;
   emptyText: string;
 
+  half: GuardrailsHalf;
+
+  keys: readonly Shortcut[];
+
+  cursorOf(key: string): BandCursor;
+
+  panePropsOf(key: string): GuardrailRulePaneProps;
+
+  placeholder: string;
+
+  openDomain(key: string): boolean;
+
+  back(): void;
+
   toggle(key: string): string;
+
+  remove(key: string): string;
+
+  runKey(id: string): boolean;
 }

@@ -1,34 +1,25 @@
-/**
- * The guardrails tools' own answers, as their `details` write them.
- *
- * A coverage scan, a suite run and a fixture write are three different answers,
- * but the log reads all three the same way: the header states what the call was
- * pointed at and what it counted, the chips carry the figures it ran with, and
- * the card holds only its rows. These fixtures are the evidence those claims
- * are checked against — 32 domains is a wall, so a scan's subset is seven, with
- * a never-fired row, a fired one and a legacy name among them.
- */
-
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 import {
   GUARDRAILS_COVERAGE_TOOL,
   GUARDRAILS_FIXTURE_TOOL,
+  GUARDRAILS_PERMIT_TOOL,
   GUARDRAILS_TEST_TOOL,
-} from "../../src/plugins/guardrails/constants";
+} from "../constants";
 import type {
   GuardrailsCoverageDetails,
   GuardrailsFixtureUpdateDetails,
+  GuardrailsPermitDetails,
   GuardrailsTestDetails,
-} from "../../src/plugins/guardrails/types";
-import { toolCallFixture, type ToolFixture } from "./tool";
+} from "../types";
+import {
+  toolCallFixture,
+  type ToolFixture,
+} from "../../../../test/fixtures/tool";
 
-/** The session store as the tool found it, spelled from the real home folder so
- *  the header can answer with `~` the way the app does. */
 export const SESSIONS_STORE = join(homedir(), ".pi", "agent", "sessions");
 
-/** In the order the scan answers: hits first, the quiet tail named. */
 const COVERAGE_ROWS = [
   { domain: "uv", blocks: 91, last: "10m", never: false },
   { domain: "trash-deletion", blocks: 83, last: "28m", never: false },
@@ -131,7 +122,7 @@ const TEST_ROWS: GuardrailsTestDetails["rows"] = [
 
 const TEST_DETAILS: GuardrailsTestDetails = {
   status: "ok",
-  dir: "~/.config/mu/guardrails",
+  store: "~/.local/state/mu/guardrails.db",
   domain: null,
   fixture: null,
   suites: ["package-manager", "python"],
@@ -158,15 +149,8 @@ export const GUARDRAILS_TEST_ITEM: ToolFixture = toolCallFixture(
 
 const FIXTURE_WRITE_DETAILS: GuardrailsFixtureUpdateDetails = {
   status: "ok",
-  dir: "~/.config/mu/guardrails",
+  store: "~/.local/state/mu/guardrails.db",
   domain: "package-manager",
-  path: join(
-    homedir(),
-    ".config",
-    "mu",
-    "guardrails",
-    "package-manager.fixtures.json",
-  ),
   note: "",
   before: 3,
   ops: [
@@ -178,6 +162,57 @@ const FIXTURE_WRITE_DETAILS: GuardrailsFixtureUpdateDetails = {
   deleted: 1,
   failed: 0,
 };
+
+const PERMIT_BASE: GuardrailsPermitDetails = {
+  status: "ok",
+  store: "~/.local/state/mu/guardrails.db",
+  target: "pkg-npm",
+  kind: "rule",
+  domain: "package-manager",
+  message: "Use Bun equivalents: `bun add`, `bun run`, `bun install`",
+  scope: "this session",
+  asked: "this session",
+  rules: 1,
+  written: 0,
+  words: "",
+  note: "Run the call again. Nothing was written to the store: the guardrails panel shows the row unarmed, and Enter there brings the guardrail back before the session ends.",
+};
+
+export const GUARDRAILS_PERMIT_ITEM: ToolFixture = toolCallFixture(
+  "call-guardrails-permit",
+  GUARDRAILS_PERMIT_TOOL,
+  {
+    target: "pkg-npm",
+    reason: "the release script only runs under npm",
+    scope: "this session",
+  },
+  "ok",
+  ["guardrails-permit · pkg-npm · this session", PERMIT_BASE.note].join("\n\n"),
+  { details: PERMIT_BASE },
+);
+
+export const GUARDRAILS_PERMIT_REFUSED_ITEM: ToolFixture = toolCallFixture(
+  "call-guardrails-permit-refused",
+  GUARDRAILS_PERMIT_TOOL,
+  { target: "rm-trash", reason: "the trash folder is not on this machine" },
+  "ok",
+  [
+    "guardrails-permit · rm-trash",
+    "The person closed the question without choosing, so the rule stays armed. Do not ask again for the same call: write what the guardrail stopped and what you would do instead, and let the person answer in the reply.",
+  ].join("\n\n"),
+  {
+    details: {
+      ...PERMIT_BASE,
+      target: "rm-trash",
+      domain: "trash-deletion",
+      message: "Move files to the trash instead of deleting them with `rm`",
+      status: "empty",
+      scope: "",
+      asked: "",
+      note: "The person closed the question without choosing, so the rule stays armed. Do not ask again for the same call: write what the guardrail stopped and what you would do instead, and let the person answer in the reply.",
+    },
+  },
+);
 
 export const GUARDRAILS_FIXTURE_ITEM: ToolFixture = toolCallFixture(
   "call-guardrails-fixture-write",

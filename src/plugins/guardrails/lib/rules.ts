@@ -1,5 +1,5 @@
 import { COMMAND_INPUT_KEYS } from "../../core/lib/agent/toolInput";
-import { GRAMMAR_ASSETS } from "./treeSitter/grammar";
+import { GRAMMAR_ASSETS } from "../../core/lib/languages/grammar";
 import { invalidateQueries } from "./treeSitter/queries";
 import type { GuardedSource } from "./treeSitter/source";
 import type {
@@ -13,7 +13,6 @@ let version = 0;
 
 const noId = (): Error => new Error("guardrail rule id is empty");
 
-/** The id is the key every later message is written with, so it is checked first. */
 function assertIdentity(rule: GuardrailRule, seen: Set<string>): void {
   if (rule.id.trim() === "") throw noId();
   if (seen.has(rule.id))
@@ -36,7 +35,6 @@ function assertGrammarIsShipped(rule: GuardrailRule): void {
     );
 }
 
-/** A present-but-empty `tools`/`fields` means the author meant to restrict and named nothing. */
 function assertScopeIsNotEmpty(rule: GuardrailRule): void {
   if (rule.tools !== undefined && rule.tools.length === 0)
     throw new Error(`guardrail rule ${rule.id} names no tool in \`tools\``);
@@ -104,16 +102,4 @@ export function languagesInUse(): GuardrailLanguage[] {
     if (!seen.includes(rule.language)) seen.push(rule.language);
   }
   return seen;
-}
-
-export function guardrailDomains(): readonly string[] {
-  const seen: string[] = [];
-  for (const rule of rules) {
-    if (!seen.includes(rule.domain)) seen.push(rule.domain);
-  }
-  return seen;
-}
-
-export function rulesVersion(): number {
-  return version;
 }

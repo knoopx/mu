@@ -2,18 +2,17 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { PluginTool } from "../../core/lib/plugin/manifest";
-import { GUARDRAILS_FIXTURE_TOOL, MAX_FIXTURES_PER_WRITE } from "../constants";
 import {
-  deleteFixtures,
-  fixtureSuiteFor,
-  fixturesDirLabel,
-  suiteFileIn,
-  upsertFixtures,
-} from "../lib/fixtures";
-import { ensureFixturesDir } from "../lib/rulesFile";
-import { reportSummary, reportTable } from "../lib/report";
+  GUARDRAILS_FIXTURE_TOOL,
+  MAX_FIXTURES_PER_WRITE,
+  SAFETY_TOOLSET,
+} from "../constants";
+import { reportTable } from "../lib/report";
+import { guardrailsStore } from "../lib/store";
+import { deleteFixtures, upsertFixtures } from "../lib/write";
 import type {
   GuardrailFixture,
+  GuardrailFixtureOp,
   GuardrailsFixtureUpdateDetails,
 } from "../types";
 
@@ -76,7 +75,7 @@ const FixtureSchema = Type.Object(
     domain: Type.Optional(
       Type.String({
         description:
-          "Domain label written into the record (`bash` when omitted)",
+          "Domain the case belongs to — the suite named by `domain` is used when omitted",
       }),
     ),
   },
@@ -85,23 +84,24 @@ const FixtureSchema = Type.Object(
 
 const FixtureUpdateParametersSchema = Type.Object({
   domain: nonEmptyString(
-    "Suite to write, named by its domain (e.g. `package-manager`); the file is `<domain>.fixtures.json`, beside the `<domain>.json` rules it proves",
+    "The suite to write, named by its domain, for example `packages`.",
   ),
   fixtures: Type.Optional(
     Type.Array(FixtureSchema, {
       maxItems: MAX_FIXTURES_PER_WRITE,
       description:
-        "Fixture records to upsert: an existing id is replaced in place, a new id is appended",
+        "The records to add or replace. An existing id is replaced in place, and a new id is added.",
     }),
   ),
   delete: Type.Optional(
-    Type.Array(nonEmptyString("Fixture id to remove"), {
+    Type.Array(nonEmptyString("The id to remove from the suite"), {
       description: 'Ids to delete from the suite (e.g. `["ok-stale-shape"]`)',
     }),
   ),
 });
 
-/** The record as it lands on disk: the pi fixture shape, defaults written out. */
+const REASON = "written by guardrails-fixture-update";
+
 const normalize = (
   fixture: GuardrailFixture,
   domain: string,
@@ -111,68 +111,79 @@ const normalize = (
   event: { ...fixture.event, type: fixture.event.type ?? "tool_call" },
 });
 
+const op = (
+  kind: GuardrailFixtureOp["op"],
+  id: string,
+  status: GuardrailFixtureOp["status"],
+  detail = "",
+): GuardrailFixtureOp => ({ op: kind, id, status, detail });
+
 function updateGuardrailFixtures(
-  dir: string | null,
   domain: string,
   fixtures: readonly GuardrailFixture[] = [],
   ids: readonly string[] = [],
 ): AgentToolResult<GuardrailsFixtureUpdateDetails> {
-  if (dir === null)
-    return {
-      content: [
-        {
-          type: "text",
-          text:
-            `guardrails-fixture-update: no suite directory at ${fixturesDirLabel()}.\n` +
-            "Suites are `<domain>.fixtures.json` beside the `<domain>.json` rules they prove, in mu's\n" +
-            "own guardrails directory under the user's config; MU_GUARDRAILS_FIXTURES points it elsewhere.",
-        },
-      ],
-      details: {
-        status: "failed",
-        dir: null,
-        domain,
-        path: "",
-        note: `no suite directory at ${fixturesDirLabel()}`,
-        before: -1,
-        ops: [],
-        written: 0,
-        deleted: 0,
-        failed: fixtures.length + ids.length,
-      },
-    };
+  const snapshot = guardrailsStore.getSnapshot();
+  const store = snapshot.store;
+  const refused =
+    snapshot.error === ""
+      ? ""
+      : `the store refuses: ${snapshot.error} — nothing was written`;
+  const existing = guardrailsStore
+    .cases()
+    .filter((entry) => entry.domain === domain);
+  const known = new Set(existing.map((entry) => entry.id));
+  const normalized = fixtures.map((fixture) => normalize(fixture, domain));
 
-  // The suite is `<domain>.fixtures.json`, beside the `<domain>.json` rules it
-  // proves, and the log names the file a write actually landed in.
-  const path = suiteFileIn(dir, domain);
-  const existing = fixtureSuiteFor(dir, domain);
-  const writes = upsertFixtures(
-    dir,
-    domain,
-    fixtures.map((fixture) => normalize(fixture, domain)),
-  );
-  const deletes = ids.length === 0 ? [] : deleteFixtures(dir, domain, ids);
-  const ops = [...writes, ...deletes];
-  const written = writes.filter((entry) => entry.status === "ok").length;
-  const deleted = deletes.filter((entry) => entry.status === "ok").length;
+  const wrote =
+    normalized.length === 0 || refused !== ""
+      ? { changed: 0, error: refused }
+      : upsertFixtures(normalized, REASON);
+  const removed =
+    ids.length === 0 || refused !== ""
+      ? { changed: 0, error: refused }
+      : deleteFixtures(domain, ids, REASON);
+
+  const ops: GuardrailFixtureOp[] = [
+    ...normalized.map((fixture) =>
+      wrote.error !== ""
+        ? op("write", fixture.id, "fail", wrote.error)
+        : op(
+            "write",
+            fixture.id,
+            "ok",
+            known.has(fixture.id) ? "updated" : "added",
+          ),
+    ),
+    ...ids.map((id) =>
+      removed.error !== ""
+        ? op("delete", id, "fail", removed.error)
+        : known.has(id)
+          ? op("delete", id, "ok")
+          : op("delete", id, "fail", `no case ${id} in ${domain}`),
+    ),
+  ];
+  const written = ops.filter(
+    (entry) => entry.op === "write" && entry.status === "ok",
+  ).length;
+  const deleted = ops.filter(
+    (entry) => entry.op === "delete" && entry.status === "ok",
+  ).length;
   const failed = ops.filter((entry) => entry.status === "fail").length;
+
+  if (written + deleted > 0) guardrailsStore.refresh();
 
   const text = [
     `guardrails-fixture-update · ${domain} · ${
-      existing === null
+      existing.length === 0
         ? "new suite"
-        : `${existing.fixtures.length} fixtures before`
+        : `${String(existing.length)} cases before`
     }`,
     reportTable(
       ["op", "id", "status", "detail"],
       ops.map((entry) => [entry.op, entry.id, entry.status, entry.detail]),
     ),
-    reportSummary([
-      ["written", written],
-      ["deleted", deleted],
-      ["failed", failed],
-      ["file", path],
-    ]),
+    "",
   ]
     .filter((block) => block !== "")
     .join("\n\n");
@@ -180,14 +191,13 @@ function updateGuardrailFixtures(
   return {
     content: [{ type: "text", text }],
     details: {
-      status: ops.length === 0 ? "empty" : "ok",
-      dir,
+      status:
+        ops.length === 0 ? "empty" : written + deleted === 0 ? "failed" : "ok",
+      store,
       domain,
-      path,
-      // A write that happened has nothing to apologise for; the summary table is
-      // the answer, and a note beside it would be the same line twice.
-      note: "",
-      before: existing === null ? -1 : existing.fixtures.length,
+
+      note: written + deleted === 0 ? refused : "",
+      before: existing.length === 0 ? -1 : existing.length,
       ops,
       written,
       deleted,
@@ -201,28 +211,29 @@ export const guardrailsFixtureUpdateTool: PluginTool<
   GuardrailsFixtureUpdateDetails
 > = {
   name: GUARDRAILS_FIXTURE_TOOL,
+  toolsets: [SAFETY_TOOLSET],
   icon: "ruleSettings",
   label: "guardrails fixture update",
   description:
-    "Creates, updates and deletes guardrails fixtures in a suite (`<domain>.fixtures.json`, beside the rules). " +
-    "Each record is a tool call and the verdict it deserves: `id` (kebab-case, `block-*` for a true " +
-    "positive, `ok-*` for a false positive), `event` (the tool_call under test) and `expected` " +
-    "(`block`, optional `reason_contains`, optional `note`). Upsert by id and delete in one pass. " +
-    "Use it when a rule changes and the suite must grow with it, or when a case no longer reflects the rule.",
-  promptSnippet:
-    "Add, update or delete guardrails fixtures in a domain's suite",
+    "Adds, changes and deletes cases in a guardrails suite. Each record is a tool call and the " +
+    "verdict it deserves: an `id`, the `event` under test, and the `expected` verdict, which is " +
+    "`block` with an optional `reason_contains` and `note`. Records are upserted by id, and ids " +
+    "are deleted, in one pass, and every write is a revision of the case that names this tool. " +
+    "Use it when a rule changes and the suite must grow with it, or when a case no longer reflects " +
+    "the rule.",
+  promptSnippet: "Add, update or delete guardrails cases in a domain's suite",
   promptGuidelines: [
-    "Write one block-* and one ok-* fixture for every guardrails rule you add or change, then run guardrails-test on that domain.",
-    "Keep ids stable — a fixture id is what a suite run and a git diff name, so update in place rather than deleting and re-adding.",
-    "`reason_contains` pins the reason text the model reads; pin it when the correction wording is the point of the rule.",
+    "Write one `block-*` and one `ok-*` case for every rule you add or change, then run `guardrails-test` for that domain.",
+    "Keep ids stable. A suite run and a case's history name the id, so update in place rather than deleting and re-adding.",
+    "`reason_contains` pins the wording of the reason. Pin it when the wording is the point of the rule.",
+    "A case belongs to the rule it tests, so pass the same `domain` the rule lives in: a case in a domain with no rule guards nothing.",
   ],
 
   executionMode: "sequential",
   parameters: FixtureUpdateParametersSchema,
 
-  async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+  async execute(_toolCallId, params) {
     return updateGuardrailFixtures(
-      ensureFixturesDir(),
       params.domain,
       params.fixtures ?? [],
       params.delete ?? [],

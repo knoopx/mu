@@ -1,17 +1,7 @@
-/**
- * A guardrails block: the reason a call has no answer.
- *
- * A blocked call is the one row in the log where the reason is the answer. It
- * lands over the row of the call it stopped, names the rule and the domain that
- * stopped it, and is drawn last — so a reader who only looks at the row still
- * learns what the rule was. The agent never arms a rule: the panel does, and the
- * scene stages the arming the same way the panel would.
- */
-
 import { afterEach, describe, expect, test } from "bun:test";
-import { releaseAll } from "../harness";
-import { logScene } from "../stage/log";
-import { guardrailsScene } from "../fixtures/guardrails";
+import { releaseAll } from "../../../../test/harness";
+import { logScene, platesAround } from "../../../../test/stage/log";
+import { guardrailsScene } from "../../../../test/fixtures/guardrails";
 
 afterEach(releaseAll);
 
@@ -22,9 +12,11 @@ describe("a stopped call", () => {
     expect(
       screen.says("Use Bun equivalents: `bun add`, `bun run`, `bun install`"),
     ).toBe(true);
-    // The reason states itself once: not in a card, not in a caption too.
+
     expect(screen.mentions("Use Bun equivalents")).toBe(1);
-    // And the call it stopped is still named, so the reason has a subject.
+
+    expect(screen.mentions("blocked(guardrails")).toBe(0);
+
     expect(screen.mentions("npm i zod")).toBe(1);
   });
 
@@ -36,8 +28,7 @@ describe("a stopped call", () => {
         "Install packages locally in the project with `bun add <package>`, not globally",
       ),
     ).toBe(true);
-    // The count of blocks is exactly the number of stopped calls: a call that went
-    // through wears none.
+
     expect(screen.countOf("Guardrail pkg-npm · package-manager")).toBe(1);
     expect(screen.countOf("Guardrail pkg-global · package-manager")).toBe(1);
     expect(screen.says("installed zod@4.6.7")).toBe(true);
@@ -49,8 +40,30 @@ describe("a stopped call", () => {
     const command = screen.ink("npm i zod");
     const reason = screen.ink("Guardrail pkg-npm · package-manager");
     expect(reason.y).toBeGreaterThan(command.y);
-    // …and before the next call's header, so the block belongs to one row.
+
     const next = screen.ink("bun add -g eslint");
     expect(reason.y).toBeLessThan(next.y);
+  });
+
+  test("the reason wears the stopped call's tinted plate, and stands on one of them", async () => {
+    const screen = await logScene({ items: guardrailsScene() });
+
+    const stopped = platesAround(screen, "Use Bun equivalents");
+    expect(stopped).toHaveLength(1);
+
+    const answered = platesAround(screen, "installed zod@4.6.7");
+    expect(answered).toHaveLength(1);
+    expect(stopped[0]!.element.style.backgroundColor).not.toEqual(
+      answered[0]!.element.style.backgroundColor,
+    );
+
+    const other = platesAround(
+      screen,
+      "Install packages locally in the project",
+    );
+    expect(other).toHaveLength(1);
+    expect(other[0]!.element.style.backgroundColor).toEqual(
+      stopped[0]!.element.style.backgroundColor,
+    );
   });
 });

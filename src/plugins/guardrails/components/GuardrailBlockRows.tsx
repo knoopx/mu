@@ -12,12 +12,6 @@ import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
 import { guardrailsStore } from "../lib/store";
 import type { GuardrailHit } from "../types";
 
-/**
- * The guardrail that stopped this tool call, when one did.
- *
- * The hit is keyed by tool call id, which the transcript item carries, so the
- * row needs nothing from the block reason the model was handed.
- */
 export function guardrailBlockOf(
   item: ToolTranscriptItem,
 ): GuardrailHit | null {
@@ -26,11 +20,6 @@ export function guardrailBlockOf(
   return hit !== undefined && hit.blocked ? hit : null;
 }
 
-/**
- * A line hanging under the one that names the rule. The mark of that first
- * line hangs into the page inset rather than taking a column of its own, so
- * every line of the block already starts at the log's text column.
- */
 function Detail({ text, color }: { text: string; color: string }): JSX.Element {
   const t = useAdwaita();
   return (

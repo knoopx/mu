@@ -7,9 +7,11 @@ import type {
   GuardrailEngineState,
   GuardrailLanguage,
   GuardrailsSnapshot,
+  StoredGuardrailRule,
 } from "../types";
-import { guardrailDomains, guardrailRules } from "./rules";
+import { armedOf, domainArmedOf } from "./permit";
 import { guardrailsStore } from "./store";
+import type { GuardrailsLevel } from "./shortcuts";
 
 export function engineLabel(engine: GuardrailEngineState): string {
   switch (engine.phase) {
@@ -25,40 +27,16 @@ export function engineLabel(engine: GuardrailEngineState): string {
       }`;
     case "failed":
       return `parser failed: ${engine.error ?? "unknown"}`;
-    case "unavailable":
-      return "parser unavailable";
   }
 }
 
-/**
- * The engine as the panel says it: one state word.
- *
- * The full label names every grammar the parser booted, which is what a suite
- * run's answer wants and what a status line one row high cannot hold: the chain
- * of figures ran past the panel's width and was cut mid-word. A cut that is not
- * marked is worse than a figure left out.
- */
-function enginePanelLabel(engine: GuardrailEngineState): string {
-  switch (engine.phase) {
-    case "ready":
-      return engine.grammars.length === 0
-        ? "parser, no grammar"
-        : "parser ready";
-    default:
-      return engineLabel(engine);
-  }
-}
-
-const domainArmed = (snapshot: GuardrailsSnapshot, domain: string): boolean =>
-  snapshot.armed && !snapshot.disarmed.includes(domain);
-
-function armedDomainCount(snapshot: GuardrailsSnapshot): number {
-  return guardrailDomains().filter((domain) => domainArmed(snapshot, domain))
-    .length;
+function engineFault(engine: GuardrailEngineState): string {
+  if (engine.phase === "ready" || engine.phase === "idle") return "";
+  return engineLabel(engine);
 }
 
 const ruleCountText = (count: number): string =>
-  `${count} ${count === 1 ? "rule" : "rules"}`;
+  `${String(count)} ${count === 1 ? "rule" : "rules"}`;
 
 const GRAMMAR_FILE: Partial<Record<GuardrailLanguage, string>> = {
   bash: "rule.sh",
@@ -92,62 +70,132 @@ function grammarFigure(language: GuardrailLanguage): ComposerRowFigure {
   return { icon, ...(color === null ? {} : { color }), text: "" };
 }
 
-interface DomainRow {
+const filtered = <T>(
+  rows: readonly T[],
+  query: string,
+  text: (row: T) => string,
+): T[] => {
+  const needle = query.trim().toLowerCase();
+  return needle === ""
+    ? [...rows]
+    : rows.filter((row) => text(row).toLowerCase().includes(needle));
+};
+
+function domainRows(snapshot: GuardrailsSnapshot): Array<{
   domain: string;
   count: number;
   languages: GuardrailLanguage[];
-}
-
-function domainRows(): DomainRow[] {
-  const rules = guardrailRules();
-  return guardrailDomains().map((domain) => {
-    const inDomain = rules.filter((rule) => rule.domain === domain);
+}> {
+  return snapshot.domains.map((entry) => {
+    const inDomain = snapshot.rules.filter(
+      (rule) => rule.domain === entry.name,
+    );
     return {
-      domain,
+      domain: entry.name,
       count: inDomain.length,
       languages: [...new Set(inDomain.map((rule) => rule.language))],
     };
   });
 }
 
-const searchable = (row: DomainRow): string =>
+export const rulesInDomain = (
+  snapshot: GuardrailsSnapshot,
+  domain: string,
+): StoredGuardrailRule[] =>
+  snapshot.rules.filter((rule) => rule.domain === domain);
+
+const searchable = (row: {
+  domain: string;
+  count: number;
+  languages: GuardrailLanguage[];
+}): string =>
   `${row.domain} ${ruleCountText(row.count)} ${row.languages.join(" ")}`;
+
+const ruleSearchable = (rule: StoredGuardrailRule): string =>
+  `${rule.id} ${rule.language} ${rule.message} ${rule.query}`;
+
+export function guardrailDomainRows(
+  snapshot: GuardrailsSnapshot,
+  query = "",
+): ComposerPanelRow[] {
+  return filtered(domainRows(snapshot), query, searchable).map((entry) => ({
+    kind: "option",
+    key: `domain:${entry.domain}`,
+    label: entry.domain,
+    figures: [
+      { text: ruleCountText(entry.count) },
+      ...entry.languages.map((language) => grammarFigure(language)),
+    ],
+    picked: domainArmedOf(snapshot, entry.domain),
+    icon: "folder",
+  }));
+}
+
+export function guardrailRuleRows(
+  snapshot: GuardrailsSnapshot,
+  domain: string,
+  query = "",
+): ComposerPanelRow[] {
+  return filtered(rulesInDomain(snapshot, domain), query, ruleSearchable).map(
+    (rule) => ({
+      kind: "option",
+      key: `rule:${rule.id}`,
+      label: rule.id,
+
+      description: rule.message,
+      figures: [grammarFigure(rule.language)],
+      picked: armedOf(snapshot, rule),
+      icon: "shield",
+    }),
+  );
+}
 
 export function guardrailPanelRows(
   snapshot: GuardrailsSnapshot,
   query = "",
+  level: GuardrailsLevel = "domains",
+  domain = "",
 ): ComposerPanelRow[] {
-  const rows = domainRows();
-  const needle = query.trim().toLowerCase();
-  const visible =
-    needle === ""
-      ? rows
-      : rows.filter((row) => searchable(row).toLowerCase().includes(needle));
-  return visible.map((entry) => {
-    const figures: ComposerRowFigure[] = [
-      { text: ruleCountText(entry.count) },
-      ...entry.languages.map((language) => grammarFigure(language)),
-    ];
-    return {
-      kind: "option",
-      key: `domain:${entry.domain}`,
-      label: entry.domain,
-      figures,
-      picked: domainArmed(snapshot, entry.domain),
-      icon: "folder",
-    };
-  });
+  return level === "rules" && domain !== ""
+    ? guardrailRuleRows(snapshot, domain, query)
+    : guardrailDomainRows(snapshot, query);
 }
 
 export function toggleGuardrail(key: string): string {
   if (key.startsWith("domain:"))
     return guardrailsStore.toggleDomain(key.slice("domain:".length));
+  if (key.startsWith("rule:"))
+    return guardrailsStore.toggleRule(key.slice("rule:".length));
   return "Nothing to arm here";
 }
 
-export function guardrailsEmptyText(snapshot: GuardrailsSnapshot): string {
-  return snapshot.ruleFiles === 0
-    ? `No rules — write <domain>.json in ${snapshot.rulesDir ?? "mu's guardrails directory"}`
+export function removeGuardrail(key: string): {
+  message: string;
+  domainGone: boolean;
+} {
+  if (!key.startsWith("rule:"))
+    return {
+      message: key.startsWith("domain:")
+        ? "A domain is a policy intent — remove its rules one by one"
+        : "Nothing to remove here",
+      domainGone: false,
+    };
+  return guardrailsStore.removeRuleById(key.slice("rule:".length));
+}
+
+export function guardrailsEmptyText(
+  snapshot: GuardrailsSnapshot,
+  level: GuardrailsLevel = "domains",
+  domain = "",
+  query = "",
+): string {
+  if (snapshot.error !== "") return `The store refuses: ${snapshot.error}`;
+  if (level === "rules" && domain !== "")
+    return query.trim() === ""
+      ? `${domain} holds no rules`
+      : `no rule in ${domain} matches ${JSON.stringify(query)}`;
+  return snapshot.domains.length === 0
+    ? `No domains in ${snapshot.store} — run the guardrails port, or write rules with the tools`
     : "No guardrail domain matches";
 }
 
@@ -155,29 +203,58 @@ export function guardrailStatusText(
   snapshot: GuardrailsSnapshot,
   query: string,
   visible: number,
+  level: GuardrailsLevel = "domains",
+  domain = "",
 ): string {
   const blocked = snapshot.hits.filter((hit) => hit.blocked).length;
-  const on = armedDomainCount(snapshot);
-  const total = snapshot.domainCount;
-  const domains = `${snapshot.domainCount} ${
-    snapshot.domainCount === 1 ? "domain" : "domains"
-  }`;
+  const sessionOff = snapshot.relaxed.filter(
+    (entry) => entry.scope === "session",
+  );
+  const held = snapshot.relaxed.filter((entry) => entry.scope === "once");
+  const rulesLevel = level === "rules" && domain !== "";
+  const inDomain = rulesLevel ? rulesInDomain(snapshot, domain) : [];
+  const total = rulesLevel ? inDomain.length : snapshot.domains.length;
+  const noun = rulesLevel ? "rule" : "domain";
+  const cut =
+    query.trim() === "" || visible === total
+      ? ""
+      : `${String(visible)} of ${String(total)} ${
+          total === 1 ? noun : `${noun}s`
+        } match`;
+  const switchLine =
+    level === "rules" && domain !== ""
+      ? `${domain} · ${String(inDomain.filter((rule) => armedOf(snapshot, rule)).length)} of ${ruleCountText(inDomain.length)} armed`
+      : `guardrails · ${String(
+          snapshot.domains.filter((entry) =>
+            domainArmedOf(snapshot, entry.name),
+          ).length,
+        )} of ${String(snapshot.domains.length)} ${
+          snapshot.domains.length === 1 ? "domain" : "domains"
+        } armed`;
   return [
-    `guardrails · ${on} of ${domains} armed`,
-    query.trim() === "" ? `${visible} rows` : `${visible} of ${total} rows`,
+    switchLine,
+    cut,
     blocked === 0
-      ? "no calls stopped yet"
-      : `${blocked} ${blocked === 1 ? "call" : "calls"} stopped`,
-    // A rule file that parsed is not news, so the chain only carries the files
-    // when one of them refuses; the engine says its state and nothing else.
-    snapshot.ruleFiles === 0
-      ? `no rules in ${snapshot.rulesDir ?? "mu's guardrails directory"}`
-      : snapshot.ruleErrors.length === 0
-        ? ""
-        : `${snapshot.ruleErrors.length} of ${snapshot.ruleFiles} rule ${
-            snapshot.ruleErrors.length === 1 ? "file refuses" : "files refuse"
-          }`,
-    enginePanelLabel(snapshot.engine),
+      ? ""
+      : `${String(blocked)} ${blocked === 1 ? "call" : "calls"} stopped`,
+
+    sessionOff.length === 0
+      ? ""
+      : `${String(sessionOff.length)} ${
+          sessionOff.length === 1 ? "row" : "rows"
+        } stood down for the session`,
+    held.length === 0
+      ? ""
+      : `${String(held.length)} one-call ${
+          held.length === 1 ? "permit" : "permits"
+        } held`,
+    snapshot.error !== "" ? snapshot.error : "",
+    snapshot.refused === 0
+      ? ""
+      : `${String(snapshot.refused)} ${
+          snapshot.refused === 1 ? "row" : "rows"
+        } the store refuses`,
+    engineFault(snapshot.engine),
   ]
     .filter((part) => part !== "")
     .join(" · ");

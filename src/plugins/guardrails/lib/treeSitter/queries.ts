@@ -1,15 +1,7 @@
 import { Language, Node, Query, Tree } from "web-tree-sitter";
 
 import type { GuardrailRule } from "../../types";
-import { grammarEpoch } from "./runtime";
-
-/**
- * Compiled queries and the matching step.
- *
- * A `Query` is native memory bound to one `Language` instance, and a grammar
- * reload mints a new instance — so the cache is keyed by the runtime's grammar
- * epoch as well as the rule id, and stale queries are deleted, not reused.
- */
+import { grammarEpoch } from "../../../core/lib/languages/runtime";
 
 interface Compiled {
   query: Query | null;
@@ -38,8 +30,6 @@ function compileFilters(rule: GuardrailRule): CompiledFilter[] {
         not: filter.not === true,
       });
     } catch {
-      // A filter that is not a valid expression fails the rule closed: a rule
-      // that cannot be read blocks nothing, and the panel names it.
       filters.push({
         regex: /(?!)/,
         capture: filter.capture ?? null,
@@ -50,7 +40,6 @@ function compileFilters(rule: GuardrailRule): CompiledFilter[] {
   return filters;
 }
 
-/** The rule's query, compiled once per grammar epoch. */
 export function compiledQuery(
   rule: GuardrailRule,
   language: Language,
@@ -75,7 +64,7 @@ export function compiledQuery(
     return compiled;
   }
 }
-/** Frees every compiled query. The registry calls this when rules change. */
+
 export function invalidateQueries(): void {
   for (const compiled of cache.values()) compiled.query?.delete();
   cache.clear();
@@ -87,7 +76,6 @@ export interface RuleMatch {
   text: string;
 }
 
-/** A filter's `capture` may name the whole guarded text instead of a node. */
 const WHOLE_SOURCE_CAPTURE = "$";
 
 function filterText(
@@ -98,8 +86,7 @@ function filterText(
 ): string | null {
   if (filter.capture === null) return marked.text;
   if (filter.capture === WHOLE_SOURCE_CAPTURE) return source;
-  // A filter naming a capture the query does not produce cannot be evaluated,
-  // so it yields no text and the rule does not fire.
+
   return captures.get(filter.capture)?.text ?? null;
 }
 
@@ -118,14 +105,6 @@ function filtersPass(
   return true;
 }
 
-/**
- * The earliest node the rule marks, with its filters applied.
- *
- * `matches()` groups captures per match, which is what a filter needs: every
- * filter is tested against the captures of the same match, never against a
- * capture some other match contributed. Matches arrive in the order the query
- * found them, so the earliest by offset is chosen explicitly.
- */
 export function matchRule(
   rule: GuardrailRule,
   compiled: Compiled,

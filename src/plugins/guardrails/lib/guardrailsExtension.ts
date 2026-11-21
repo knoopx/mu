@@ -4,38 +4,27 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 
 import { blockReasonOf, evaluateToolCall, warmGuardrails } from "./engine";
-import { registerRulesFromDisk, rulesDirDisplay } from "./rulesFile";
 import { guardrailsStore } from "./store";
-import { subscribeEngine } from "./treeSitter/runtime";
+import { subscribeRuntime } from "../../core/lib/languages/runtime";
 
 let started = false;
 
-export function reloadGuardrails(): {
-  dir: string;
-  files: number;
-  errors: string[];
-} {
-  const loaded = registerRulesFromDisk();
-  const rules = {
-    dir: rulesDirDisplay(),
-    files: loaded.files.length,
-    errors: loaded.errors,
-  };
-  guardrailsStore.setRules(rules);
-  return rules;
+export function reloadGuardrails(): string {
+  return guardrailsStore.refresh();
 }
 
 function startGuardrails(): void {
   if (started) return;
   started = true;
-  subscribeEngine((state) => guardrailsStore.setEngine(state));
+  subscribeRuntime((state) => guardrailsStore.setEngine(state));
   reloadGuardrails();
 }
 
 export const guardrailsExtension: ExtensionFactory = (pi: ExtensionAPI) => {
   startGuardrails();
 
-  pi.on("session_start", () => {
+  pi.on("session_start", (_event, ctx) => {
+    guardrailsStore.noteSession(ctx.sessionManager.getSessionId());
     void warmGuardrails();
   });
 

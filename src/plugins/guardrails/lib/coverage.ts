@@ -12,16 +12,6 @@ import {
 import type { GuardrailCoverageRow } from "../types";
 import { guardrailRules } from "./rules";
 
-/**
- * Coverage: which guardrail domains fire in real sessions, and which never do.
- *
- * A rule that has not blocked anything in a week of work is a rule nobody has
- * tested against reality — it is either right and rare, or wrong and quiet. The
- * scan reads saved session transcripts and counts only *observed* blocks: tool
- * results whose text opens with the block reason. Prose that quotes the reason
- * is not a block, so the line is parsed as JSON and the role is checked.
- */
-
 export interface GuardrailCoverage {
   dir: string;
   dirExists: boolean;
@@ -29,7 +19,7 @@ export interface GuardrailCoverage {
   scanned: number;
   windowDays: number;
   rows: GuardrailCoverageRow[];
-  /** True when the file cap cut the scan short, so the counts are a floor. */
+
   truncated: boolean;
   error: string | null;
 }
@@ -82,24 +72,13 @@ interface Observed {
   lastMs: number;
 }
 
-/** A reason names its domain in one token, closed by `):` — nothing else. */
 const DOMAIN_AT_HEAD = /^([a-z0-9][a-z0-9-]*)\):/;
 
-/**
- * The domain a block reason names.
- *
- * A reason is written `blocked(guardrails/<domain>): …`, so the domain is the one
- * token standing between the mark and its `):`. Reading up to the first `):` *anywhere*
- * in the text let a tool result that merely quotes reasons — a grep over transcripts,
- * a message about a rule — invent a domain out of two quoted marks and a newline. So
- * the token is checked at the head, never harvested from the middle.
- */
 const domainOf = (text: string): string | null =>
   text.indexOf(BLOCK_MARK) === 0
     ? (DOMAIN_AT_HEAD.exec(text.slice(BLOCK_MARK.length))?.[1] ?? null)
     : null;
 
-/** A transcript line that is a tool result, with its text blocks and its stamp. */
 interface ToolResultLine {
   blocks: readonly ContentBlock[];
   when: number;
@@ -123,11 +102,6 @@ const stampOf = (record: unknown): number => {
   return (stamp === undefined ? 0 : Date.parse(stamp)) || 0;
 };
 
-/**
- * The text blocks of a tool result, or null when the line is not one. Only a
- * tool result carries a block result text, so prose that quotes a reason in the
- * user's own message never counts.
- */
 const toolResultOf = (line: string): ToolResultLine | null => {
   let record: unknown;
   try {
@@ -186,11 +160,6 @@ const ago = (ms: number, now: number): string => {
   return `${Math.round(hours / 24)}d`;
 };
 
-/**
- * The coverage report. Its universe is the rule registry: a row is a domain a rule
- * holds today, and an observed name that belongs to no current rule is not an answer
- * about this rule set, so it is not reported.
- */
 export function guardrailCoverage(
   sessionsDir: string | undefined,
   windowDays: number,
@@ -217,10 +186,7 @@ export function guardrailCoverage(
       never: seen === undefined || seen.blocks === 0,
     };
   });
-  // Busiest first, in the scan itself so the text answer and the card in the log
-  // lead with the same thing: a reader opened the call to see what stops work, and
-  // a domain that has never fired belongs at the end of that list, not in its
-  // middle. The name breaks a tie, so an equal count never swaps between runs.
+
   rows.sort(
     (left, right) =>
       right.blocks - left.blocks || left.domain.localeCompare(right.domain),

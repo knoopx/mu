@@ -1,16 +1,15 @@
-import { extname } from "node:path";
-
 import { GUARDED_FILE_TOOLS, MAX_GUARDED_BYTES } from "../../constants";
 import {
   COMMAND_INPUT_KEYS,
   FILE_TEXT_INPUT_KEYS,
   PATH_INPUT_KEYS,
 } from "../../../core/lib/agent/toolInput";
-import type { GuardrailLanguage } from "../../types";
+import type { SourceLanguage } from "../../../core/lib/languages/languages";
+import { languageOfPath } from "../../../core/lib/languages/source";
 
 export interface GuardedSource {
   tool: string;
-  language: GuardrailLanguage;
+  language: SourceLanguage;
 
   field: string;
 
@@ -19,7 +18,7 @@ export interface GuardedSource {
   path?: string;
 }
 
-const COMMAND_LANGUAGES: Record<string, GuardrailLanguage> = {
+const COMMAND_LANGUAGES: Record<string, SourceLanguage> = {
   bash: "bash",
   shell: "bash",
   terminal: "bash",
@@ -27,48 +26,8 @@ const COMMAND_LANGUAGES: Record<string, GuardrailLanguage> = {
   run: "bash",
 };
 
-const EXTENSION_LANGUAGES: Record<string, GuardrailLanguage> = {
-  ".sh": "bash",
-  ".bash": "bash",
-  ".zsh": "bash",
-  ".py": "python",
-  ".pyi": "python",
-  ".js": "javascript",
-  ".jsx": "javascript",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".ts": "typescript",
-  ".mts": "typescript",
-  ".cts": "typescript",
-  ".tsx": "tsx",
-  ".rs": "rust",
-  ".go": "go",
-  ".rb": "ruby",
-  ".java": "java",
-  ".php": "php",
-  ".css": "css",
-  ".regex": "regex",
-  ".ini": "ini",
-  ".cfg": "ini",
-  ".conf": "ini",
-  ".ps1": "powershell",
-  ".psm1": "powershell",
-  ".c": "cpp",
-  ".h": "cpp",
-  ".cc": "cpp",
-  ".cpp": "cpp",
-  ".cxx": "cpp",
-  ".hpp": "cpp",
-  ".cs": "csharp",
-};
-
 const normalizedTool = (toolName: string): string =>
   toolName.trim().toLowerCase();
-
-export function languageOfPath(path: string): GuardrailLanguage | null {
-  const extension = extname(path.trim()).toLowerCase();
-  return EXTENSION_LANGUAGES[extension] ?? null;
-}
 
 const stringKey = (
   input: Record<string, unknown>,
@@ -83,7 +42,6 @@ const stringKey = (
 
 const usable = (text: string): boolean => text.length <= MAX_GUARDED_BYTES;
 
-/** The text one call carries under each of the keys that carries text at all. */
 function textFieldsOf(
   input: Record<string, unknown>,
   keys: readonly string[],
@@ -97,10 +55,9 @@ function textFieldsOf(
   return fields;
 }
 
-/** A command tool's sources: the command it was given, in bash. */
 function commandSources(
   tool: string,
-  language: GuardrailLanguage,
+  language: SourceLanguage,
   input: Record<string, unknown>,
 ): GuardedSource[] {
   return textFieldsOf(input, COMMAND_INPUT_KEYS).map((entry) => ({
@@ -111,7 +68,6 @@ function commandSources(
   }));
 }
 
-/** A file tool's sources: the text it writes, in the grammar its path names. */
 function fileSources(
   tool: string,
   input: Record<string, unknown>,

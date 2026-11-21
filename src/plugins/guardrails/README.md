@@ -1,171 +1,72 @@
-# Guardrails
+# guardrails — stops a tool call before it runs, by the rules you arm
 
-Rules are the user's files, never the project's and never pi's. mu ships a registry,
-a validator and an engine; it authors no rule.
+A rule says what to look for in a call, and a matching call does not run. The app applies this to its
+own tools and to pi's, `bash` included. When the app cannot read a rule in time, it lets the call
+through and does not block on a guess.
 
-| Where                                                   | What                                                                               |
-| ------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `$XDG_CONFIG_HOME/mu/guardrails/<domain>.json`          | the rules — the filename **is** the domain, so a rule and its file cannot disagree |
-| `$XDG_CONFIG_HOME/mu/guardrails/<domain>.fixtures.json` | the suite that proves that domain                                                  |
-| `$XDG_STATE_HOME/mu/guardrails.json`                    | the arming the app remembers: `{ "armed": true, "disarmed": ["<domain>"] }`        |
+Rules, their test cases, your switches and the whole history of both live in **one store**:
+`$XDG_STATE_HOME/mu/guardrails.db`, default `~/.local/state/mu/guardrails.db`. That one path is the
+whole answer: the plugin reads no variable of its own to find its store, and a caller that wants another file
+hands its own path to the opener. Nothing about them lives in a project's tree, and the plugin keeps
+no other file.
 
-`lib/rulesFile.ts` is the one that knows those paths, with `MU_GUARDRAILS_RULES` and
-`MU_GUARDRAILS_FIXTURES` as overrides. `startGuardrails()` reads the rule files into
-the registry at boot and `reloadGuardrails()` reads them again. One unreadable file
-loses only its own rules; the panel names the trouble.
+A domain is a policy intent: `packages`, `permissions`, `processes`, `filesystem`,
+`version-control`, `built-in-tools`, `environment`, `search-flags`, and one domain per language whose
+rules read source. A rule belongs to a domain, and its test cases belong to the same one.
 
-## What you get
+`ctrl+shift+g` opens the panel, and the `guardrails` command opens it from the command list. **Enter** arms or disarms
+the row the cursor stands on. **Tab** steps down a level and lists the rules of the domain: each rule
+is armed on its own, and **Delete** takes one rule out. Backspace goes back.
 
-- A rule that stops a tool call before it runs, written as a tree-sitter query plus
-  JS regex filters, in a grammar named by the file the call points at — an `edit` of a
-  `.py` file is checked against python rules and a `write` of a `.json` file is
-  released unread.
-- Three agent tools: `guardrails-test` grades a domain's fixture suite against the live
-  engine, `guardrails-fixture-update` writes the suites, `guardrails-coverage` reports
-  which domains have actually blocked in real sessions and which never have.
-- A panel (`/guardrails`, `ctrl+shift+g`) that arms and disarms each domain. That is the
-  user's switch and the agent has no part in it: there is no manage tool.
-- The reason a call was refused, drawn under that call's row whether the call was one of
-  mu's tools or one of pi's.
-- Every grammar `@vscode/tree-sitter-wasm` ships, embedded in the compiled binary, and a
-  parse that is budgeted and always fails open.
+At the rules level the band holds two lists. The rules stand on the left; the rule the cursor stands on, and
+that rule's revisions, stand beside it, newest first, each revision naming the write — added, changed, removed
+— the person or model that spent it, and the reason given for it. **Tab** moves the keyboard between the rules
+and the revisions, and the arrows, PageUp, PageDown, Home and End walk whichever list holds it. The rule beside
+the revisions is the rule as that revision wrote it — its query, its capture, its filters, its message — and
+the line above the rule says whether the rule on screen is the rule as it stands, and what the version under it
+would cost to put back. The line under the band prints the word for the list Tab reaches: `revisions` under the
+rules, `rules` under the revisions. Every rule has at least one revision, because the store writes one per
+change, so the second list is always there to walk. No switch moves by itself: only a keystroke at the
+window arms, disarms or removes a row. An agent a rule stopped may **ask** for it to stand down, and the
+ask is a question, never a write.
 
-## A rule
+`guardrails-permit` is how the agent asks. It names the rule a block reason printed, or a whole intent, and
+says why the stopped call has to run. The composer holds the question the way it holds an ask-user
+question: the rule, its own correction, the agent's reason, and three ways to stand it down. **The person
+chooses how long**, and the choice is what the agent reads back.
 
-An array of objects. `id`, `domain`, `message` and `query` must be non-empty, `id`
-must be unique across **every** domain, `language` must name a shipped grammar, and
-every `filters[].regex` must compile — `assertUsableRule` rejects the rule otherwise,
-and a rule with a filter that cannot compile blocks nothing.
+- **This time** — the next call that matches the rule goes through, and the permit is spent. Every call after
+  it is stopped again, and nothing is written.
+- **This session** — the rule stands down until the session ends, and a new session brings it back. Nothing is
+  written; the panel shows the row unarmed, counts it in its status line, and **Enter** puts it back.
+- **Permanently** — the switch goes off in the store, the same row the panel's **Enter** writes, and the reason
+  the person accepted lands in the rule's history as a disarm.
 
-```jsonc
-{
-  "id": "py-subprocess-call", // unique across all domains
-  "domain": "python", // ignored: the filename is the domain
-  "language": "python", // the grammar the source is parsed in
-  "message": "Use `subprocess.run([...], check=True)` — `subprocess.call` drops the exit status",
-  "query": "((call function: (attribute object: (identifier) @mod attribute: (identifier) @fn)) (#eq? @mod \"subprocess\") (#eq? @fn \"call\"))",
-  "capture": "mod", // which capture marks the match; the first when unset
-  "tools": ["edit", "write"], // every guarded tool when unset
-  "fields": ["newText", "content"], // the command keys when unset
-  "filters": [
-    // each must pass; `not` inverts one
-    {
-      "capture": "$",
-      "regex": "^\\s*(?:sudo\\s+)?pnpm\\b",
-      "flags": "m",
-      "not": true,
-    },
-  ],
-}
-```
+Closing the question, or answering it in words instead of choosing, stands nothing down: the rule stays
+armed, and the agent is told to write the stopped call in its reply instead of asking twice. A rule that
+already stands down, or one whose permit no call has spent yet, is answered without bothering anyone. A
+permit the person granted for one call is not a switch: the panel row stays armed until a call spends it.
 
-Matching runs `query` → `capture` → `filters`. A filter's `capture` names a capture
-of the **same** match, or `"$"` for the whole guarded text; a filter naming a capture
-the query never produces yields no text, so the rule does not fire. Every rule of the
-source runs, armed or not: a disarmed match is recorded with `blocked: false` so the
-transcript row shows what arming it would have stopped. Only an armed match blocks, and the block
-reason carries **one** message — the earliest match, ties to registry order.
+A switch lands at once: the panel, the engine and the next call read the same row. A disarmed domain keeps
+its matches in the log, so the panel shows what would have blocked, and a removed rule stays in the history
+with the reason it went.
 
-A `#match?` written on a bare `(program) @root` is ignored by the query engine, which
-is why whole-command tests belong in `filters` with `capture: "$"`, where they are
-checked. JS has look-around, so a command-head anchor is `(?:^|(?<=[;&|(`]))[ \t]*`with`"flags": "m"`.
+A refused call keeps its row, and the block under it names the reason, the rule, its domain and the
+rule's own message. The model reads the correction, and the app never acts on it.
 
-## What the engine reads
+The policy tools read and write the rules. `guardrails-list` lists it, grouped by domain: every domain and its
+size, one domain's rules in the order the block messages are chosen, or one rule whole with its query, its
+capture, its filters, its version, and the cases that pin it. `guardrails-rule-update` writes one rule.
+It needs a `reason`, which becomes the revision row's reason, and an `expected_version` read from
+`guardrails-list`, so an edit to a rule that changed since it was read is refused instead of
+overwritten; a new rule may say where in its domain it sits, because a blocked call carries the
+earliest match. It refuses a rule that could never fire: no message, a filter that is not a regular
+expression, a grammar with no parser, a `capture` the query never captures. A rule write lands in the
+engine the same moment it lands in the store.
 
-A tool call is a list of **sources**, and each source is parsed in the grammar its own
-key names. Rules with no `fields` read only command text, which is what every rule
-written before file sources did.
-
-| Tool                                                    | Keys read                                                               | Grammar      |
-| ------------------------------------------------------- | ----------------------------------------------------------------------- | ------------ |
-| `bash`, `shell`, `terminal`, `exec`, `run`              | `command`, `cmd`                                                        | `bash`       |
-| `write`, `edit`, `create`, `multiedit`, `notebook-edit` | `content`, `newText`, `oldText`, `text` — the grammar comes from `path` | by extension |
-
-The keys themselves live in `core/lib/agent/toolInput.ts` — `COMMAND_INPUT_KEYS`,
-`PATH_INPUT_KEYS`, `FILE_TEXT_INPUT_KEYS` — because the log reads the same keys to
-say what a call was pointed at, and spelling them twice is how the two drift
-apart. A path is taken under any spelling a provider uses: `path`, `file_path`,
-`filePath`, `file`, `notebook_path`.
-
-`lib/treeSitter/source.ts` owns the extension map: `sh`, `py`, `js`, `jsx`, `mjs`,
-`cjs`, `ts`, `mts`, `cts`, `tsx`, `rs`, `go`, `rb`, `java`, `php`, `css`, `regex`,
-`ini`, `cfg`, `conf`, `ps1`, `psm1`, `c`, `h`, `cc`, `cpp`, `cxx`, `hpp`, `cs`. A path
-with no entry carries text nothing can parse, so the call is released unread — a
-`write` of a `.json` file is not guarded.
-
-Sixteen grammars ship in `@vscode/tree-sitter-wasm` and every one is registered:
-`bash, cpp, csharp, css, go, ini, java, javascript, php, powershell, python, regex,
-ruby, rust, tsx, typescript`. `lib/treeSitter/grammar.ts` imports each wasm by name,
-because `bun build --compile` embeds only files an import names. Boot loads only the
-languages the registry names — 22 MB of wasm that no rule reads is 22 MB the app
-never uses — and a language first used later is loaded on that call.
-
-Everything is fail-open, on purpose: gpuix renders on a Rust UI thread that owns no
-worker pool and Bun cannot start an embedded worker in a `--compile` binary, so a
-parse is budgeted (`PARSE_BUDGET_MS`, 25 ms), text over `MAX_GUARDED_BYTES` (64 KiB)
-is dropped, and a source whose grammar is missing, timed out or broken is released.
-An extension handler that throws is a blocked call in pi, and a guardrail must never
-become the thing that stops work.
-
-## A fixture
-
-An array, one case per object, in `<domain>.fixtures.json` beside the rules it proves.
-Every rule needs a `block-*` case and an `ok-*` case: the first proves the rule fires,
-the second proves it does not fire on a call that only looks alike. An `ok-*` case that
-is a near-miss of the rule is worth two that are merely unrelated.
-
-```jsonc
-{
-  "id": "block-css-important",
-  "domain": "css",
-  "event": {
-    "type": "tool_call",
-    "toolName": "edit",
-    "toolCallId": "c1",
-    "input": {
-      "path": "panel.css",
-      "oldText": "",
-      "newText": "a { color: red !important; }\n",
-    },
-  },
-  "expected": {
-    "block": true,
-    "reason_contains": "specificity",
-    "note": "why this case exists",
-  },
-}
-```
-
-A command fixture is a `bash` call with `input.command`; a file fixture is a `write`
-with `input.content` or an `edit` with `input.newText`, plus `input.path`, which is
-what names the grammar. `guardrails-test` prints a `field` column naming the key it
-read. `guardrails-fixture-update` writes suites and `guardrails-coverage` reads saved
-session transcripts for the blocks each domain has really stopped — a domain that has
-never fired is a domain nobody has proved.
-
-A fixture is graded on its rule, never on the arming: an unarmed match still counts as
-a match, so a domain the panel disarms keeps passing its own `block-*` case instead of
-failing it, and its `ok-*` case cannot pass just because the switch is off. The run
-names the disarmed domains and its rows say so — a green suite proves the query fires,
-not that this app is stopping that call today.
-
-## Checking
-
-There is no CLI entry: the three tools are agent tools, and they run inside a
-running mu session, where `startGuardrails()` has already loaded the rule files from
-disk. Ask the agent to run `guardrails-test` (every suite, or one `domain`, or one
-`domain` and `fixture`) and `guardrails-coverage` (the blocks each domain has really
-stopped since a window of sessions); the report is the same table either way, and a
-failing fixture is a failing row.
-
-**`guardrails-test` re-reads the rule files before it grades a single fixture.**
-The suite is the proof a rule is safe to ship, and a rule edited with a file tool
-mid-session would otherwise be graded as the app last loaded it at boot — so the
-run calls `reloadGuardrails()` first, and the same registry the `tool_call` hook
-evaluates against is refreshed with it: an edited rule is graded by the suite and
-enforced by the app from that run on, not at the next start. A rule file that no
-longer parses is named in the run's note and its rules are simply absent from the
-run (one unreadable file loses only its own rules); a reload that throws leaves
-the running registry alone and says so. The agent never arms, disarms, clears the
-log or dry-runs: arming is the panel's, driven by `/guardrails` and the composer
-keybinding.
+The other three work on the cases and the evidence. `guardrails-test` runs cases and reports PASS or FAIL for each one.
+`guardrails-fixture-update` adds, changes and deletes cases, and every write is a revision naming this
+tool. `guardrails-coverage` answers which domains blocked in recent sessions and which never did, and
+a domain that never fired is unproven. A case is one call and the verdict it deserves, and every rule
+has one case that must be stopped and one that must be released. A run reads the store again first, so
+it grades the rules as they stand.

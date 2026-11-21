@@ -1,6 +1,6 @@
-import { Language, Parser, Tree } from "web-tree-sitter";
+import { Language, Tree } from "web-tree-sitter";
 
-import { BLOCK_REASON_PREFIX } from "../constants";
+import { BLOCK_REASON_PREFIX, GUARDRAILS_PERMIT_TOOL } from "../constants";
 import type {
   GuardrailEvaluation,
   GuardrailHit,
@@ -8,15 +8,15 @@ import type {
   GuardrailRule,
   GuardrailSkipReason,
 } from "../types";
+import {
+  parseWithinBudget,
+  parserFor,
+  residentGrammar,
+  warmRuntime,
+} from "../../core/lib/languages/runtime";
 import { languagesInUse, rulesForSource } from "./rules";
 import { guardrailsStore } from "./store";
 import { compiledQuery, matchRule } from "./treeSitter/queries";
-import {
-  loadGrammar,
-  parseWithinBudget,
-  residentGrammar,
-  warmRuntime,
-} from "./treeSitter/runtime";
 import { guardedSourcesOf, type GuardedSource } from "./treeSitter/source";
 
 export interface ToolCallLike {
@@ -76,7 +76,8 @@ function hitsOf(
       end: match.end,
       matchText: match.text,
       engineMs: context.engineMs,
-      blocked: guardrailsStore.isArmed(rule.domain),
+
+      blocked: guardrailsStore.isRuleArmed(rule.domain, rule.id),
       at: Date.now(),
     });
   }
@@ -95,29 +96,25 @@ async function evaluateSource(
   const rules = rulesForSource(source);
   if (rules.length === 0) return { hits: [], skip: "no-rules" };
 
-  const grammar =
-    residentGrammar(source.language) ?? (await loadGrammar(source.language));
-  if (grammar === null) return { hits: [], skip: "no-grammar" };
+  const parser = await parserFor(source.language);
+  const grammar = residentGrammar(source.language);
 
-  const parser = new Parser();
-  parser.setLanguage(grammar);
-  try {
-    const { tree, timedOut } = parseWithinBudget(parser, source.text);
-    if (tree === null)
-      return { hits: [], skip: timedOut ? "timeout" : "engine-failed" };
-    const hits = hitsOf(rules, grammar, tree, {
-      tool: source.tool,
-      toolCallId,
-      language: source.language,
-      field: source.field,
-      text: source.text,
-      engineMs: 0,
-    });
-    tree.delete();
-    return { hits, skip: hits.length === 0 ? "no-match" : null };
-  } finally {
-    parser.delete();
-  }
+  if (parser === null || grammar === null)
+    return { hits: [], skip: "no-grammar" };
+
+  const { tree, timedOut } = parseWithinBudget(parser, source.text);
+  if (tree === null)
+    return { hits: [], skip: timedOut ? "timeout" : "engine-failed" };
+  const hits = hitsOf(rules, grammar, tree, {
+    tool: source.tool,
+    toolCallId,
+    language: source.language,
+    field: source.field,
+    text: source.text,
+    engineMs: 0,
+  });
+  tree.delete();
+  return { hits, skip: hits.length === 0 ? "no-match" : null };
 }
 
 export async function evaluateToolCall(
@@ -156,8 +153,20 @@ export async function evaluateToolCall(
       sources: sources.length,
     };
 
+  const permitted = hits.filter(
+    (hit) => hit.blocked && guardrailsStore.granted(hit.domain, hit.ruleId),
+  );
+  for (const hit of permitted) {
+    hit.blocked = false;
+    hit.released = "once";
+  }
+
+  const primary = hits.find((hit) => hit.blocked) ?? null;
+  if (primary === null && permitted.length > 0)
+    guardrailsStore.spendPermits(permitted);
+
   return {
-    primary: hits.find((hit) => hit.blocked) ?? null,
+    primary,
     hits,
     skip: null,
     engineMs,
@@ -178,7 +187,8 @@ function skippedEngine(
 export function blockReasonOf(hit: GuardrailHit): string {
   const match = hit.matchText.trim();
   const short = match.length > 120 ? `${match.slice(0, 120)}…` : match;
-  return `${BLOCK_REASON_PREFIX}/${hit.domain}): ${hit.message} [${hit.ruleId} on ${hit.field}, matched "${short}"]`;
+  const ask = `to go through anyway, ask the person: call \`${GUARDRAILS_PERMIT_TOOL}\` with target "${hit.ruleId}" and why`;
+  return `${BLOCK_REASON_PREFIX}/${hit.domain}): ${hit.message} [${hit.ruleId} on ${hit.field}, matched "${short}"] — ${ask}`;
 }
 
 export async function warmGuardrails(): Promise<void> {
