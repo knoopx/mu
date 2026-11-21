@@ -1,10 +1,3 @@
-/**
- * interaction — the question the agent asks in the composer.
- *
- * One tool, one log body: the panel a person answers in is the composer's, so the
- * log's row only has to say what was asked and what came back.
- */
-
 import { definePlugin } from "../core/lib/plugin/manifest";
 import { askUserTool } from "./tools/askUser";
 import { AskResultRows, isAskTool } from "./components/AskResultRows";
@@ -14,8 +7,7 @@ export const interactionPlugin = definePlugin(
   "interaction",
   {
     title: "Questions",
-    summary:
-      "The agent asks a multiple-choice question and you send the answer yourself.",
+    summary: "Asks you a question with choices, and waits for your answer.",
     icon: "forum",
     category: "agent",
   },

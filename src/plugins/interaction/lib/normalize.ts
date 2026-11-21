@@ -93,6 +93,19 @@ export function createFreeformResponse(
   return trimmed ? { kind: "freeform", text: trimmed } : null;
 }
 
+export function createAdvanceResponse(
+  selections: string[],
+  comment?: string | null,
+): AskResponse {
+  const cleaned = selections
+    .map((selection) => selection.trim())
+    .filter(Boolean);
+  const note = normalizeOptionalComment(comment);
+  return note
+    ? { kind: "selection", selections: cleaned, comment: note }
+    : { kind: "selection", selections: cleaned };
+}
+
 export function createSelectionResponse(
   selections: string[],
   comment?: string | null,

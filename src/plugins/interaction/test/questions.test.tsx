@@ -1,19 +1,13 @@
-/**
- * The fork that needs a person: the question in the log and the question in the
- * composer.
- *
- * A question is a choice the model cannot make alone. The log says a question is
- * open and how many there are; the composer holds the question itself — what is
- * asked, why it is asked, what each option would do, and the keys that answer it.
- * One fact, stated once: the choice is never in both places at once.
- */
-
 import { afterEach, describe, expect, test } from "bun:test";
-import { releaseAll, stage } from "../harness";
-import { logScene } from "../stage/log";
-import { AskComposer } from "../../src/plugins/interaction/components/AskComposer";
-import type { AskResponse } from "../../src/plugins/interaction/types";
-import { ASK_FORK_ITEMS, ASK_FORK_REQUESTS } from "../fixtures/scenes/ask-fork";
+import { releaseAll, stage } from "../../../../test/harness";
+import { logScene } from "../../../../test/stage/log";
+import { AskComposer } from "../components/AskComposer";
+import type { AskResponse } from "../types";
+import {
+  ASK_FORK_ITEMS,
+  ASK_FORK_REQUESTS,
+  ASK_MULTI_REQUEST,
+} from "./fixtures/ask-fork";
 
 afterEach(releaseAll);
 
@@ -31,20 +25,32 @@ const askStage = async (
     { width: 1280, height: 800 },
   );
 
+const multiStage = async (answers: AskResponse[], cancelled: number[]) =>
+  stage(
+    <AskComposer
+      request={ASK_MULTI_REQUEST}
+      onAnswer={(response) => answers.push(response)}
+      onCancel={() => cancelled.push(1)}
+    />,
+    { width: 1280, height: 800 },
+  );
+
 describe("the question in the log", () => {
   test("a running ask row counts its questions and says where they are answered", async () => {
     const screen = await logScene({ items: ASK_FORK_ITEMS });
     expect(screen.says("ask-user")).toBe(true);
     expect(screen.says("2 questions")).toBe(true);
     expect(screen.says("Waiting for the answer in the composer")).toBe(true);
-    // The row is marked as running with the same spinner the window uses.
-    expect(screen.inkOf("\u2839").length).toBe(1);
+
+    const cells = new Set(
+      (screen.joined().match(/[\u2800-\u28FF]/g) ?? []).map(String),
+    );
+    expect(cells.size).toBe(1);
   });
 
   test("the log does not hold the choice itself", async () => {
     const screen = await logScene({ items: ASK_FORK_ITEMS });
-    // The options belong to the composer, where they can be answered; a second
-    // copy in the log would be a choice a reader could read but not take.
+
     expect(screen.says("Delete the file (Recommended)")).toBe(false);
     expect(screen.says("Rewrite the two rules to read file sources")).toBe(
       false,
@@ -60,7 +66,7 @@ describe("the question in the composer", () => {
         "`legacy-python.json` has not blocked anything in nine weeks. Retire it, or keep it?",
       ),
     ).toBe(true);
-    // A person cannot choose without the figures the choice is made of.
+
     expect(screen.says("Coverage says:")).toBe(true);
     expect(screen.says("legacy-python 0")).toBe(true);
   });
@@ -75,7 +81,7 @@ describe("the question in the composer", () => {
     expect(
       screen.says("its two cases are already covered by the file-domain rules"),
     ).toBe(true);
-    // The recommended option stands first, and the cursor starts on it.
+
     const recommended = screen.inkOf("(Recommended)")[0]!;
     const rewrite = screen.inkOf(
       "Rewrite the two rules to read file sources",
@@ -116,11 +122,80 @@ describe("the question in the composer", () => {
     const answers: AskResponse[] = [];
     const cancelled: number[] = [];
     const screen = await askStage(0, answers, cancelled);
-    // The panel prints a Cancel key, so the escape route out of a question is a
-    // stated act rather than a closed window, and the app is told either way.
+
     expect(screen.inkOf("").map((entry) => entry.text)).toContain("Cancel");
     await screen.press("escape");
     expect(answers.length).toBe(0);
     expect(cancelled.length).toBe(1);
+  });
+
+  test("Space answers nothing on a single-choice question", async () => {
+    const answers: AskResponse[] = [];
+    const screen = await askStage(0, answers, []);
+    await screen.press("space");
+    expect(answers.length).toBe(0);
+    expect(screen.says("Selected")).toBe(false);
+  });
+});
+
+describe("a multi-choice question in the composer", () => {
+  test("Space checks the option under the cursor, and answers nothing yet", async () => {
+    const answers: AskResponse[] = [];
+    const screen = await multiStage(answers, []);
+
+    expect(screen.inkOf("").map((entry) => entry.text)).toContain("Check");
+    expect(screen.inkOf("").map((entry) => entry.text)).toContain("Next");
+
+    await screen.press("space");
+    expect(answers.length).toBe(0);
+    expect(screen.says("Selected")).toBe(true);
+  });
+
+  test("Space again takes the check off", async () => {
+    const answers: AskResponse[] = [];
+    const screen = await multiStage(answers, []);
+    await screen.press("space");
+    await screen.press("space");
+    expect(answers.length).toBe(0);
+    expect(screen.says("Selected")).toBe(false);
+  });
+
+  test("Enter moves on with the checks it carries", async () => {
+    const answers: AskResponse[] = [];
+    const screen = await multiStage(answers, []);
+    await screen.press("space");
+    await screen.press("down");
+    await screen.press("space");
+    await screen.press("enter");
+
+    expect(answers.length).toBe(1);
+    const answer = answers[0]!;
+    expect(
+      answer.kind === "selection" && answer.selections.sort().join(" | "),
+    ).toBe("Publish the notes | Sign the archive (Recommended)");
+  });
+
+  test("Enter with nothing checked moves on and selects nothing", async () => {
+    const answers: AskResponse[] = [];
+    const screen = await multiStage(answers, []);
+    await screen.press("enter");
+
+    expect(answers.length).toBe(1);
+    const answer = answers[0]!;
+    expect(answer.kind === "selection" && answer.selections.length).toBe(0);
+  });
+
+  test("the cursor is where Space checks", async () => {
+    const answers: AskResponse[] = [];
+    const screen = await multiStage(answers, []);
+    await screen.press("down");
+    await screen.press("down");
+    await screen.press("space");
+    await screen.press("enter");
+
+    const answer = answers[0]!;
+    expect(answer.kind === "selection" && answer.selections.join("")).toBe(
+      "Warm the download cache",
+    );
   });
 });

@@ -1,3 +1,4 @@
+import { Listeners } from "../../core/lib/utils/observer";
 import { progressText, toAnswer } from "./normalize";
 import type {
   AskResponse,
@@ -7,8 +8,6 @@ import type {
   AskUserDetails,
   AskQuestion,
 } from "../types";
-
-export type AskListener = () => void;
 
 export type AskProgress = (text: string, details: AskUserDetails) => void;
 
@@ -28,7 +27,7 @@ let runSeq = 0;
 
 class AskStore {
   private runs: AskRun[] = [];
-  private listeners = new Set<AskListener>();
+  private listeners = new Listeners();
   private snapshot: AskSnapshot = EMPTY_SNAPSHOT;
   private uiMounts = 0;
 
@@ -46,12 +45,7 @@ class AskStore {
     };
   }
 
-  subscribe = (listener: AskListener): (() => void) => {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  };
+  subscribe = this.listeners.subscribe;
 
   getSnapshot = (): AskSnapshot => this.snapshot;
 
@@ -145,7 +139,7 @@ class AskStore {
         previous.request.question.id === next.request.question.id);
     if (same) return;
     this.snapshot = next;
-    for (const listener of this.listeners) listener();
+    this.listeners.notify();
   }
 }
 

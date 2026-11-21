@@ -1,22 +1,7 @@
-/**
- * The answering state of one question.
- *
- * The question panel is a cursor over a filtered list, a set of boxes ticked for
- * a multiple-choice question, and three modes — picking, answering in your own
- * words, and adding a note to a pick. All of that is state rather than drawing,
- * so it lives here and `AskComposer` only paints what it returns: a change to
- * how an answer is staged moves this file, and a change to how a question looks
- * moves the component.
- *
- * The two rules the panel is built on are here too: a question's own state ends
- * with the question (a new `question.id` resets every draft and every tick), and
- * an answer is only ever handed to `onAnswer` once it says something — an empty
- * draft or a send with nothing picked does nothing at all.
- */
 import { useEffect, useState } from "react";
 import { windowRows } from "../../core/lib/composer/mode";
-import { fuzzyFilter } from "../../../fuzzy";
 import {
+  createAdvanceResponse,
   createFreeformResponse,
   createSelectionResponse,
 } from "../lib/normalize";
@@ -31,48 +16,35 @@ export interface AskAnswerOptions {
 
   onCancel: () => void;
 
-  /** How many rows the band the panel stands in can show at once. */
   maxVisibleRows: number;
 }
 
 export interface AskAnswer {
-  /** Picking, answering in one's own words, or adding a note to a pick. */
   mode: AskMode;
 
   freeformOnly: boolean;
   allowMultiple: boolean;
 
-  /** The words filtering the list. */
-  query: string;
-
-  /** The options the filter leaves, in the list's own numbering. */
   rows: AskRow[];
 
-  /** The slice of the list the band shows, and where it starts. */
   window: { visible: AskRow[]; start: number; end: number };
 
   activeIndex: number;
   activeRow: AskRow | undefined;
 
-  /** Which option the cursor stands on, in the question's own numbering; -1 for none. */
   activeOptionIndex: number;
 
   checked: Set<number>;
   checkedCount: number;
 
-  /** The labels a note is being added to — the answer the comment pane rides on. */
   selections: string[];
 
-  /** The labels an answer would carry: the ticked ones, or the row under the cursor. */
   titles: string[];
 
-  /** The list is drawn unless the answer is being typed instead. */
   showList: boolean;
 
-  /** The draft of whichever pane the mode shows. */
   draft: string;
 
-  setQuery(text: string): void;
   setDraft(text: string): void;
   setCursor(at: number): void;
   setMode(mode: AskMode): void;
@@ -81,11 +53,10 @@ export interface AskAnswer {
   activate(): void;
   acceptAt(at: number): void;
   toggleActive(): boolean;
-  submitChecked(): void;
+  advance(): void;
   submitText(): void;
   toggleComment(): void;
 
-  /** Escape drops the filter first, and only then the question. */
   escape(): void;
 }
 
@@ -96,7 +67,6 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
   const freeformOnly = question.options.length === 0;
 
   const [cursor, setCursor] = useState(0);
-  const [query, setQuery] = useState("");
   const [checked, setChecked] = useState<Set<number>>(() => new Set());
   const [mode, setMode] = useState<AskMode>(
     () => initialMode ?? (freeformOnly ? "freeform" : "select"),
@@ -105,10 +75,8 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
   const [commentDraft, setCommentDraft] = useState("");
   const [selections, setSelections] = useState<string[]>([]);
 
-  // A new question is a new answer: nothing carries over from the one before it.
   useEffect(() => {
     setCursor(0);
-    setQuery("");
     setChecked(new Set());
     setFreeformDraft("");
     setCommentDraft("");
@@ -116,20 +84,11 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
     setMode(initialMode ?? (freeformOnly ? "freeform" : "select"));
   }, [question.id, initialMode, freeformOnly]);
 
-  const filtered =
-    query.trim().length === 0
-      ? question.options
-      : fuzzyFilter(
-          question.options,
-          query.trim(),
-          (option) => `${option.label} ${option.description ?? ""}`,
-        );
-
-  const rows: AskRow[] = filtered.map(
-    (option): AskRow => ({
+  const rows: AskRow[] = question.options.map(
+    (option, optionIndex): AskRow => ({
       kind: "option",
       option,
-      optionIndex: question.options.indexOf(option),
+      optionIndex,
     }),
   );
 
@@ -186,7 +145,7 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
   const acceptAt = (at: number): void => {
     const row = rows[at];
     if (row === undefined || row.kind !== "option") return;
-    // A multiple-choice question never answers on a click: it ticks the box.
+
     if (allowMultiple) {
       toggleOption(row.optionIndex);
       return;
@@ -194,8 +153,6 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
     submitTitles([row.option.label]);
   };
 
-  // An answer carries what was ticked; with nothing ticked it carries the row
-  // the cursor stands on.
   const checkedTitles = titlesOf(checked);
   const titles =
     checkedTitles.length > 0
@@ -204,15 +161,17 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
         ? titlesOf([activeOptionIndex])
         : [];
 
+  const advance = (): void => {
+    onAnswer(createAdvanceResponse(checkedTitles));
+  };
+
   const activate = (): void => {
     if (allowMultiple) {
-      submitTitles(titles);
+      advance();
       return;
     }
     acceptAt(activeIndex);
   };
-
-  const submitChecked = (): void => submitTitles(checkedTitles);
 
   const submitText = (): void => {
     const response =
@@ -227,25 +186,18 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
       setMode("select");
       return;
     }
-    // A note rides an answer, so there has to be one to ride on.
+
     if (titles.length === 0) return;
     setSelections(titles);
     setMode("comment");
   };
 
-  const escape = (): void => {
-    if (query.length > 0) {
-      setQuery("");
-      return;
-    }
-    onCancel();
-  };
+  const escape = (): void => onCancel();
 
   return {
     mode,
     freeformOnly,
     allowMultiple,
-    query,
     rows,
     window: windowRows(rows, activeIndex, maxVisibleRows),
     activeIndex,
@@ -257,7 +209,6 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
     titles,
     showList: mode === "select" && !freeformOnly,
     draft: mode === "freeform" ? freeformDraft : commentDraft,
-    setQuery,
     setDraft: (text: string): void =>
       mode === "freeform" ? setFreeformDraft(text) : setCommentDraft(text),
     setCursor,
@@ -267,7 +218,7 @@ export function useAskAnswer(options: AskAnswerOptions): AskAnswer {
     activate,
     acceptAt,
     toggleActive,
-    submitChecked,
+    advance,
     submitText,
     toggleComment,
     escape,

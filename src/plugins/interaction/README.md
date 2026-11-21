@@ -1,28 +1,24 @@
-# interaction — the agent asks, you answer
+# interaction — asks you a question with choices, and waits for your answer
 
-One tool, `ask-user`, and the panel it opens. The agent puts a multiple-choice
-question in the composer; the answer comes back as your own message, sent by you.
+`ask-user` asks the person at the window one or more multiple-choice questions, and waits for the
+answer. The question box covers the composer while it is open.
 
-## What you get
+Each question shows its own words, the context that makes it answerable, and its options in two
+columns: the left column names them, and the right pane says what the one under the cursor would do.
+`allowMultiple` decides whether several options may be picked.
 
-- A question panel over the composer: the question, its context, and its options as
-  rows with their descriptions.
-- Several questions in one call, answered in order, each with a stable `id` so the
-  answer can be mapped back to what it chose.
-- A single-select or a multi-select, and a free-form answer: Tab types an answer of
-  your own, Ctrl+G attaches extra context.
-- The turn's abort and the panel's Cancel control close it rather than leaving the
-  agent waiting on a question nobody will answer.
+The list holds the keystrokes. Arrows move the cursor. On a single-choice question, Enter picks the
+option under the cursor and answers. On a multi-choice question, Space checks the option under the
+cursor and Enter moves to the next question with the checks it carries, so nothing is picked by a key
+that only moves you along. Tab types an answer of your own, and `ctrl+g` attaches a note to the
+choices. Escape cancels. The recommended option is listed first, and says so.
 
-## How it works
+The reply repeats every option as a numbered list, with its line beside it. The box is transient, so
+the reply is the record you can answer from later, after a cancel, after a close, or on a day when
+you read the log from the top.
 
-`tools/askUser.ts` is the tool; `components/AskComposer.tsx` draws the panel and
-owns its keys and its wording; `hooks/` wires the panel's state. The tool's answer
-is a plain string the harness hands back — the panel never sends anything on your
-behalf, which is the whole point: a choice the agent attributes to you has to have
-been made by you, in the composer, beside what you were already typing.
+A cancelled question is not an answer. The agent is told it was cancelled and gets no selection, and
+the numbered options stay in the log for you to answer from.
 
-## Bounds
-
-The tool's name is what a user's guardrail rule points at, so `ask-user` is never
-renamed or aliased.
+Questions come from the agent, and only the agent asks them. The app never asks one on its own, and a
+question never answers itself.

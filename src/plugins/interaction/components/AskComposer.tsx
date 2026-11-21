@@ -19,19 +19,15 @@ import {
 } from "@gpuix/react";
 
 import {
+  bandRuleInk,
   buildNativeTheme,
   tintedBorder,
   tintedChipText,
-  tintedDivider,
   tintedFill,
   tintedMuted,
   type ComposerTone,
 } from "../../core/lib/ui/theme";
-import {
-  composerFieldBox,
-  composerFieldLineStyle,
-  composerFieldRow,
-} from "../../core/lib/composer/field";
+import { composerFieldBox } from "../../core/lib/composer/field";
 import {
   paneInk,
   panelBox,
@@ -49,7 +45,7 @@ import {
 } from "../../core/lib/composer/panelHeight";
 import { ComposerOptionRow } from "../../core/components/composer/rows";
 import { addInputListener } from "../../../window/window";
-import { viewerHoldsKeys } from "../../core/lib/ui/imageViewer";
+import { viewerHoldsKeystroke } from "../../core/lib/ui/imageViewer";
 import { Markdown } from "../../core/components/Markdown";
 import { emphasisWeight, lineBox } from "../../core/lib/ui/tokens";
 import { digitOf, keyOf, modsOf } from "../../core/lib/ui/keyEvents";
@@ -60,7 +56,13 @@ import {
   runAskShortcut,
   type ShortcutSource,
 } from "../lib/askShortcuts";
-import type { AskMode, AskRequest, AskResponse, AskRow } from "../types";
+import type {
+  AskFocus,
+  AskMode,
+  AskRequest,
+  AskResponse,
+  AskRow,
+} from "../types";
 
 export interface AskComposerProps {
   request: AskRequest;
@@ -74,27 +76,13 @@ export interface AskComposerProps {
   style?: Partial<StyleDesc>;
 }
 
-/**
- * The panel's field and the window listener each get their own copy of one key
- * press, so exactly one of them may act on it. The renderer's focused element is
- * the only answer both paths can agree on: a focus listener of our own misses the
- * focus `autoFocus` takes, so the press gets claimed twice — a cursor that jumps
- * two rows for one arrow key.
- */
 type FieldCapture = (node: PublicInstance | null) => void;
 
-/** How the question's two panes share the width: the options first, the detail wider. */
 const PANE_GROW = { list: 4, detail: 6 } as const;
 
-/** How tall the free-form field may stand, in rows — taller when it is the only thing asked. */
 const FREEFORM_FIELD = { min: 4, max: 8 } as const;
 const OPTION_FIELD = { min: 2, max: 6 } as const;
 
-/**
- * The question panel is framed by the composer's chrome — the same box, the same
- * ink column, the same rules — and adds only what is its own: two panes that
- * share the width, the options first and the detail beside them wider.
- */
 const splitRow = (t: AdwaitaTheme): StyleDesc => panelChrome(t).splitRow;
 
 const listPane = (t: AdwaitaTheme): StyleDesc =>
@@ -107,12 +95,11 @@ const detailPane = (t: AdwaitaTheme): StyleDesc => ({
   paddingTop: panelGap(t),
 });
 
-/** The question panel's rules carry its tone, which is the one thing chrome cannot know. */
 const paneRule = (t: AdwaitaTheme, tone: ComposerTone): StyleDesc =>
-  ruleV(t, tintedDivider(t, tone));
+  ruleV(t, bandRuleInk(t, tone));
 
 const hintRule = (t: AdwaitaTheme, tone: ComposerTone): StyleDesc =>
-  ruleH(t, tintedDivider(t, tone));
+  ruleH(t, bandRuleInk(t, tone));
 
 const stacked = (t: AdwaitaTheme): StyleDesc => ({
   ...panelChrome(t).column,
@@ -121,7 +108,6 @@ const stacked = (t: AdwaitaTheme): StyleDesc => ({
   minWidth: 0,
 });
 
-/** A pane's worth of prose, standing in the same ink column as the rows beside it. */
 const inkStack = (t: AdwaitaTheme): StyleDesc => ({
   ...stacked(t),
   ...paneInk(t),
@@ -141,37 +127,17 @@ function AskDetailPane({
   tone,
   row,
   checked,
-  emptyText,
 }: {
   t: AdwaitaTheme;
   tone: ComposerTone;
   row: AskRow | undefined;
   checked: boolean;
-  emptyText: string;
 }): JSX.Element {
   const option = row?.kind === "option" ? row : undefined;
-  // The list one pane to the left already prints the highlighted option's label,
-  // so a pane titled with that same label says it twice, side by side. Its job is
-  // the half the list has no room for: what the choice costs. A title only stands
-  // when there is no option under the cursor at all.
-  const title = option !== undefined ? "" : "No matching option";
-  const body =
-    option !== undefined
-      ? (option.option.description ?? "")
-      : `${emptyText} — keep typing to filter the options.`;
+  const body = option !== undefined ? (option.option.description ?? "") : "";
 
   return (
     <div style={detailPane(t)}>
-      {title === "" ? null : (
-        <T
-          size="caption"
-          weight={emphasisWeight(t)}
-          color={t.color.accent.base}
-          style={{ flexShrink: 0, lineHeight: lineBox(t, "caption") }}
-        >
-          {title}
-        </T>
-      )}
       <T
         size="micro"
         color={t.color.text.primary}
@@ -217,7 +183,6 @@ function AskContextPane({
 function AskOptionsPane({
   t,
   tone,
-  query,
   visible,
   start,
   activeIndex,
@@ -226,11 +191,11 @@ function AskOptionsPane({
   checked,
   allowMultiple,
   onPick,
-  onHover,
+  onListKey,
+  captureList,
 }: {
   t: AdwaitaTheme;
   tone: ComposerTone;
-  query: string;
   visible: AskRow[];
   start: number;
   activeIndex: number;
@@ -239,39 +204,33 @@ function AskOptionsPane({
   checked: ReadonlySet<number>;
   allowMultiple: boolean;
   onPick: (at: number) => void;
-  onHover: (at: number) => void;
+  onListKey: (event: EventPayload) => void;
+  captureList: FieldCapture;
 }): JSX.Element {
-  const emptyText = `No option matches “${query}”`;
   return (
     <div style={splitRow(t)}>
-      <div style={listPane(t)}>
-        {visible.length === 0 ? (
-          <T
-            size="caption"
-            color={t.color.functional.warning}
-            style={{ paddingLeft: panelInset(t) }}
-          >
-            {emptyText}
-          </T>
-        ) : (
-          visible.map((row, offset) => {
-            const at = start + offset;
-            const optionIndex = row.kind === "option" ? row.optionIndex : -1;
-            return (
-              <ComposerOptionRow
-                key={`o-${optionIndex}`}
-                label={row.kind === "option" ? row.option.label : ""}
-                picked={optionIndex >= 0 && checked.has(optionIndex)}
-                checkColumn={allowMultiple}
-                active={at === activeIndex}
-                onClick={() => {
-                  onPick(at);
-                }}
-                onHover={() => onHover(at)}
-              />
-            );
-          })
-        )}
+      <div
+        style={listPane(t)}
+        autoFocus
+        ref={captureList}
+        onKeyDown={(event) => void onListKey(event)}
+      >
+        {visible.map((row, offset) => {
+          const at = start + offset;
+          const optionIndex = row.kind === "option" ? row.optionIndex : -1;
+          return (
+            <ComposerOptionRow
+              key={`o-${optionIndex}`}
+              label={row.kind === "option" ? row.option.label : ""}
+              picked={optionIndex >= 0 && checked.has(optionIndex)}
+              checkColumn={allowMultiple}
+              active={at === activeIndex}
+              onClick={() => {
+                onPick(at);
+              }}
+            />
+          );
+        })}
       </div>
       <div style={paneRule(t, tone)} />
       <AskDetailPane
@@ -279,7 +238,6 @@ function AskOptionsPane({
         tone={tone}
         row={activeRow}
         checked={activeChecked}
-        emptyText={emptyText}
       />
     </div>
   );
@@ -400,28 +358,34 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
 
   const renderer = useGpuixRequired();
   const fieldNode = useRef<number | null>(null);
+  const listNode = useRef<number | null>(null);
 
   const captureField: FieldCapture = (node) => {
     fieldNode.current = node?.id ?? null;
   };
 
-  const fieldOwnsFocus = (): boolean => ownsFocus(fieldNode.current, renderer);
+  const captureList: FieldCapture = (node) => {
+    listNode.current = node?.id ?? null;
+  };
+
+  const keystrokeHolder = (): AskFocus =>
+    ownsFocus(listNode.current, renderer)
+      ? "list"
+      : ownsFocus(fieldNode.current, renderer)
+        ? "text"
+        : null;
 
   const windowSize = useWindowSize();
   const panelBand = composerPanelHeight(windowSize?.height);
-  /** The question charges the field it stands the list under and the hint bar that closes it. */
+
   const maxVisibleRows = composerPanelRowsForHeight(t, panelBand, {
     statusBar: true,
   });
 
-  // The cursor, the ticks, the filter and the drafts are an answer being built,
-  // not a drawing: they live in the hook, and this component paints what they
-  // add up to and routes the keys that move them.
   const {
     mode,
     allowMultiple,
     freeformOnly,
-    query,
     rows,
     window: win,
     activeIndex,
@@ -432,7 +396,6 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
     selections,
     showList,
     draft,
-    setQuery,
     setDraft,
     setCursor,
     setMode,
@@ -441,7 +404,7 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
     activate,
     acceptAt,
     toggleActive,
-    submitChecked,
+    advance,
     submitText,
     toggleComment,
     escape,
@@ -457,10 +420,7 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
     event: EventPayload,
     source: ShortcutSource,
   ): boolean => {
-    // A full-screen picture is the window's one modal: while one is up its keys
-    // belong to the picture, and Escape here would answer the question the reader
-    // has not finished looking at.
-    if (viewerHoldsKeys()) return false;
+    if (viewerHoldsKeystroke()) return false;
     if (event.isHeld === true) return false;
     const mods = modsOf(event);
     const match = matchShortcut(
@@ -469,7 +429,7 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
       mods,
     );
     if (match === null) return false;
-    if (!claimShortcut(source, match.id, fieldOwnsFocus())) return false;
+    if (!claimShortcut(source, match.id, keystrokeHolder())) return false;
     return runAskShortcut({
       id: match.id,
       source,
@@ -480,7 +440,7 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
       jumpTo,
       activate,
       toggleActive,
-      submitChecked,
+      advance,
       setMode,
       toggleComment,
       escape,
@@ -492,31 +452,26 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
   keyRef.current = runShortcut;
 
   useEffect(
-    () =>
-      addInputListener((event) => {
-        keyRef.current(event, "window");
-      }),
+    () => addInputListener((event) => keyRef.current(event, "window")),
     [],
   );
 
   const onFieldKey = (event: EventPayload): void => {
     const digit = digitOf(event);
     if (digit !== null) return;
-    keyRef.current(event, "field");
+    keyRef.current(event, "element");
+  };
+
+  const onListKey = (event: EventPayload): void => {
+    keyRef.current(event, "element");
   };
 
   const fieldTheme = buildNativeTheme(t, tone);
-  const contextTheme: GpuixTheme = {
-    ...fieldTheme,
-    text: muted,
-    metrics: {
-      ...fieldTheme.metrics,
-      mdTextSize: t.type.micro,
-      mdLineHeight: lineBox(t, "micro"),
-    },
-  };
-  const fieldStyle: StyleDesc = composerFieldLineStyle(t);
 
+  const contextTheme: GpuixTheme = {
+    ...buildNativeTheme(t, tone, "band"),
+    text: muted,
+  };
   const root: StyleDesc = {
     ...panelBox(t, tone),
     flexGrow: 0,
@@ -541,26 +496,9 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
       )}
 
       {showList && (
-        <div style={composerFieldRow(t)}>
-          <input
-            autoFocus
-            value={query}
-            placeholder="Filter options"
-            theme={fieldTheme}
-            onChange={(event) => setQuery(event.value ?? "")}
-            onSubmit={() => activate()}
-            onKeyDown={onFieldKey}
-            ref={captureField}
-            style={fieldStyle}
-          />
-        </div>
-      )}
-
-      {showList && (
         <AskOptionsPane
           t={t}
           tone={tone}
-          query={query}
           visible={win.visible}
           start={win.start}
           activeIndex={activeIndex}
@@ -574,7 +512,8 @@ export function AskComposer(props: AskComposerProps): JSX.Element {
             setCursor(at);
             acceptAt(at);
           }}
-          onHover={(at) => setCursor(at)}
+          onListKey={onListKey}
+          captureList={captureList}
         />
       )}
 

@@ -26,11 +26,14 @@ function nonEmptyString(description: string) {
 
 const AskOptionSchema = Type.Object({
   label: nonEmptyString(
-    "Short label for this option, returned verbatim as the selected value. " +
-      "List the recommended option first and suffix its label with ' (Recommended)'.",
+    "A few plain words naming this choice, returned verbatim as the selected value. A narrow " +
+      "left column draws it and cuts it off, so keep it short, and never write an id, a hash or " +
+      "a letter. List the recommended option first and suffix its label with ' (Recommended)'.",
   ),
   description: nonEmptyString(
-    "Longer description explaining this option (required, non-empty)",
+    "The full sentence for this choice: what it does and what it costs. The wide right pane " +
+      "shows it for the highlighted option, so it carries the detail the label cannot. No code " +
+      "names, paths or identifiers.",
   ),
 });
 
@@ -38,10 +41,10 @@ const AskQuestionSchema = Type.Object({
   id: nonEmptyString(
     "Stable id for this question, echoed verbatim in the answer so the model can map the selection back.",
   ),
-  question: nonEmptyString("The question to ask the user"),
+  question: nonEmptyString("One short sentence asking what to do"),
   context: nonEmptyString(
-    "What task or decision this question is about — the context the user needs to make an informed choice " +
-      "(task description, file being edited, command being run, etc.) (required, non-empty)",
+    "The one or two sentences the person needs in order to choose. No file lists, no patch text, " +
+      "no background dump.",
   ),
   options: Type.Array(AskOptionSchema, {
     minItems: 1,
@@ -111,25 +114,39 @@ export const askUserTool: PluginTool<
   icon: "help",
   label: "Ask User",
   description:
-    "Ask the user one or more multiple-choice questions and receive their selections. " +
-    "Every field is required (no optional fields): each question carries a stable `id` (echoed in the answer), " +
-    "a `question` text, a `context`, `options` (at least one; each with a `label` and a `description`), " +
-    "and a boolean `allowMultiple`. A call missing any field, a question with no options, or an option missing " +
-    "its label/description is rejected with an error. " +
-    "Questions are answered in order; each answer returns the selected option labels in `selected` " +
-    "and optional freeform text in `custom` (omitted when unused). " +
-    "The tool blocks until the user answers in the app's composer panel; cancellation rides the turn's abort " +
-    "signal or the composer's Cancel control. Use when the user's intent is ambiguous or a decision requires " +
-    "explicit user input.",
+    "Asks the person at the window one or more multiple-choice questions, and returns the " +
+    "chosen options. Every field is required. Each question has an `id`, which the answer " +
+    "repeats, the `question` text, the `context` a person needs to answer, and `options`, each " +
+    "with a `label` and a `description`. `allowMultiple` is true only when several answers make " +
+    "sense. Questions are answered in order. Each answer gives the chosen labels in `selected` " +
+    "and any words the person typed in `custom`. A call with a missing field, a question with no " +
+    "options, or an option with no label is refused. The call waits for the answer. If the person " +
+    "cancels, the answer says `cancelled: true` and holds no selection. Put the recommended " +
+    "option first, and write ' (Recommended)' at the end of its label.",
   promptSnippet:
     "Ask the user one or more multiple-choice questions (answered in order) in the app's composer and receive their selections",
   promptGuidelines: [
-    "Use ask-user when the user's intent is ambiguous, when a decision requires explicit user input, or when multiple valid options exist.",
-    "Batch related questions into one call when they concern the same decision; they are answered in order.",
-    "Fill every required field — `id`, `question`, `context`, `options` (each option has a non-empty `label` and `description`), and `allowMultiple`; no field is optional and a missing field fails the call.",
-    "Give each question a stable `id` and list the recommended option first with its label suffixed ' (Recommended)'.",
-    "The result's `answers` array echoes each question's `id` with selected option labels in `selected` and optional freeform text in `custom`.",
-    "The panel replaces the message composer while the answer is pending; the user can pick an option, type an answer of their own (Tab), or attach extra context (Ctrl+G).",
+    "Use ask-user when the request is ambiguous, when a decision belongs to the person at the " +
+      "window, or when several options are all valid.",
+    "Ask the questions of one decision in a single call. They are answered in order.",
+    "Fill every field. `id`, `question`, `context`, `options` with a `label` and a `description` " +
+      "each, and `allowMultiple`. A missing field fails the call.",
+    "Give each question an `id` the answer can be read against, and put the recommended option " +
+      "first with ' (Recommended)' at the end of its label.",
+    "The answer's `answers` array repeats each `id`, with the chosen labels in `selected` and " +
+      "words the person typed in `custom`.",
+    "Write every option in the reply as a numbered list, `1. label - description`. The question " +
+      "box covers the composer and closes, so the reply is the record a person answers from later.",
+    "Ask about the next move with options. A ranked list of concrete moves, each saying what it " +
+      "produces, is the question. A question that asks for direction with no options is not.",
+    "Split each choice between the two columns: the label names it in a few plain words that fit " +
+      "the narrow left column, and the description states what it does and what it costs in the " +
+      "wide right pane. An identifier in the label — a change id, a commit hash, a letter, a " +
+      "variable name — names nothing to the person, and the question failed.",
+    "Keep `context` to the one or two sentences the choice turns on. A diff, a file list or a " +
+      "listing of revisions does not help anyone choose.",
+    "A cancelled call is not an answer. `cancelled: true` with no selections means write the " +
+      "numbered options in the reply and stop. Do not choose one yourself.",
   ],
 
   executionMode: "sequential",

@@ -148,7 +148,6 @@ export function AskResultRows({
   );
 }
 
-/** An answer's lines: the chosen options, then anything the reader typed. */
 const answerColumn = (t: AdwaitaTheme): StyleDesc => ({
   display: "flex",
   flexDirection: "column",

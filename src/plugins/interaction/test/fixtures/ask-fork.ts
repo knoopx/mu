@@ -1,13 +1,13 @@
-import { normalizeQuestions } from "../../../src/plugins/interaction/lib/normalize";
+import { normalizeQuestions } from "../../lib/normalize";
 import type {
   AskQuestion,
   AskRequest,
   AskUserDetails,
   AskUserParams,
-} from "../../../src/plugins/interaction/types";
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import { answer, ran, usage, userTurn } from "../turn";
-import { toolCallFixture } from "../tool";
+} from "../../types";
+import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
+import { ran, userTurn } from "../../../../../test/fixtures/turn";
+import { toolCallFixture } from "../../../../../test/fixtures/tool";
 
 const RULES_DIR = "~/.config/mu/guardrails";
 
@@ -78,6 +78,42 @@ export const ASK_FORK_QUESTIONS: AskQuestion[] = normalizeQuestions({
   questions: MIGRATION_QUESTIONS,
 } satisfies AskUserParams);
 
+const RELEASE_STEPS: AskQuestion = {
+  id: "steps",
+  question: "Which of these steps should the release run?",
+  context: [
+    "The release job takes one answer for all three steps.",
+    "Sign stands alone: it needs the signing key on the runner.",
+  ].join("\n"),
+  options: [
+    {
+      label: "Sign the archive (Recommended)",
+      description:
+        "the runner holds the signing key, so the artefact leaves signed",
+    },
+    {
+      label: "Publish the notes",
+      description: "the changelog page updates on its own schedule anyway",
+    },
+    {
+      label: "Warm the download cache",
+      description: "saves the first visitor a cold fetch, and costs a minute",
+    },
+  ],
+  allowMultiple: true,
+};
+
+export const ASK_MULTI_QUESTION: AskQuestion = normalizeQuestions({
+  questions: [RELEASE_STEPS],
+} satisfies AskUserParams)[0]!;
+
+export const ASK_MULTI_REQUEST: AskRequest = {
+  runId: "ask-release-steps",
+  question: ASK_MULTI_QUESTION,
+  index: 1,
+  total: 1,
+};
+
 export const ASK_FORK_ARGS = { questions: MIGRATION_QUESTIONS };
 
 export const ASK_FORK_REQUESTS: AskRequest[] = ASK_FORK_QUESTIONS.map(
@@ -132,16 +168,3 @@ export const ASK_FORK_ITEMS: TranscriptItem[] = [
   ),
   ASK_FORK_TOOL_ITEM,
 ];
-
-/** The turn that closes the fork, for a scene that shows the answer landed. */
-export const ASK_FORK_ANSWER: TranscriptItem = {
-  ...answer(
-    "a-retire-rule",
-    "Deleted, with both of its cases moved to `python.fixtures.json` first — so the surviving rule now has the false-positive case that the old file was the only place testing. Suite is green: 6 cases, 0 failures.",
-    {
-      reasoning:
-        "A rule that cannot fire is not protection, it is a file someone has to read.",
-    },
-  ),
-  usage: usage(12_400, 1_320, 0, 3, 5),
-};

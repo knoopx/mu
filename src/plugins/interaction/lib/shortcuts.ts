@@ -16,14 +16,13 @@ const ASK_SINGLE_SHORTCUTS: Shortcut[] = [
   { id: "accept", kbds: ["enter"], desc: "select" },
   { id: "freeform", kbds: ["tab"], desc: "answer" },
   { id: "extra", kbds: [COMMENT_TOGGLE_KEY], desc: "note" },
-  { id: "type", kbds: ["type"], desc: "filter", hidden: true },
   { id: "cancel", kbds: ["escape"], desc: "cancel" },
 ];
 
 const ASK_MULTI_SHORTCUTS: Shortcut[] = [
   ...ASK_NAV_SHORTCUTS,
   { id: "toggle", kbds: ["space"], desc: "check" },
-  { id: "accept", kbds: ["enter"], desc: "submit" },
+  { id: "accept", kbds: ["enter"], desc: "next" },
   { id: "submit", kbds: CONFIRM, desc: "submit", hidden: true },
   { id: "freeform", kbds: ["tab"], desc: "answer" },
   { id: "extra", kbds: [COMMENT_TOGGLE_KEY], desc: "note" },

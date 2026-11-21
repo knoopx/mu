@@ -41,6 +41,8 @@ export type AskResponse =
 
 export type AskMode = "select" | "freeform" | "comment";
 
+export type AskFocus = "list" | "text" | null;
+
 export type AskRow = {
   kind: "option";
   option: AskOption;

@@ -1,10 +1,3 @@
-/**
- * The header line of an ask call: how many questions it asked, and how many were
- * answered. It belongs to the plugin, not to the log's row, because the words
- * come from what an ask call carries — the same reason every other plugin writes
- * its own preview.
- */
-
 import type { AskQuestion } from "../types";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";
 import { headerSnippet } from "../../core/lib/agent/toolPreview";
