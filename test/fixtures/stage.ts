@@ -1,7 +1,10 @@
 import type { ProjectSource } from "../../src/plugins/core/components/ProjectSource";
-import { PROJECT_ACTIVE } from "./project";
 
-const PROJECT_PATH = "~/Projects/gpuix-apps/mu";
+// The window tests read these two back, so the page they draw and the page they
+// read cannot name two different folders.
+export const STAGE_PROJECT_PATH = "~/work/mu";
+
+export const STAGE_BOOKMARK = "main";
 
 const FILES: Record<string, string> = {
   "src/plugins/core/components/media.ts": [
@@ -29,8 +32,11 @@ const FILES: Record<string, string> = {
 };
 
 export const STAGE_SOURCE: ProjectSource = {
-  workspace: () => ({ projectPath: PROJECT_PATH, bookmark: "main" }),
-  projectSummary: () => Promise.resolve(PROJECT_ACTIVE),
+  workspace: () => ({
+    projectPath: STAGE_PROJECT_PATH,
+    bookmark: STAGE_BOOKMARK,
+  }),
+  projectMeta: () => ({ language: "TypeScript", license: null }),
   readFile: (path) => {
     const direct = FILES[path];
     if (direct !== undefined) return direct;

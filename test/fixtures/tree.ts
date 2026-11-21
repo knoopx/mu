@@ -314,3 +314,49 @@ export const SESSION_TREE_FIXTURE: SessionTreeNode[] = [
 ];
 
 export const SESSION_TREE_LEAF_ID = "p20";
+
+// A session with no branches at all, and more points than the panel has room
+// for: forty prompts, one after another, the last one the session stands on.
+const DEEP_LENGTH = 40;
+
+const prompt = (
+  id: string,
+  parentId: string | null,
+  minutes: number,
+  value: string,
+  children: SessionTreeNode[],
+): SessionTreeNode =>
+  node(
+    {
+      id,
+      parentId,
+      type: "message",
+      timestamp: at(minutes),
+      message: { role: "user", content: text(value) },
+    },
+    children,
+  );
+
+const deepChain = (): SessionTreeNode[] => {
+  let point = prompt(
+    `d${String(DEEP_LENGTH)}`,
+    `d${String(DEEP_LENGTH - 1)}`,
+    DEEP_LENGTH,
+    "the point the session stands on",
+    [],
+  );
+  for (let i = DEEP_LENGTH - 1; i >= 1; i--) {
+    point = prompt(
+      `d${String(i)}`,
+      i === 1 ? null : `d${String(i - 1)}`,
+      i,
+      `prompt ${String(i)} of the long session`,
+      [point],
+    );
+  }
+  return [point];
+};
+
+export const DEEP_TREE_FIXTURE: SessionTreeNode[] = deepChain();
+
+export const DEEP_TREE_LEAF_ID = `d${String(DEEP_LENGTH)}`;

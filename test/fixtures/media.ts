@@ -63,13 +63,6 @@ export function photoOf(key: PhotoKey): Photo {
   return PHOTOS[key];
 }
 
-/**
- * The picture itself, as bytes in memory.
- *
- * Nothing is read: the scene says what the photo shows and the stage paints
- * that, from a fixed seed, so a capture pass opens no image file and a picture
- * never depends on a file that was edited or deleted after the scene was written.
- */
 const imageOf = (key: PhotoKey): Buffer => {
   const photo = PHOTOS[key];
   return stageImage(key as StageImageKey, photo.width, photo.height).png;
@@ -90,17 +83,4 @@ export function photoFile(key: PhotoKey): {
 
 export function photoBuffer(key: PhotoKey): Buffer {
   return imageOf(key);
-}
-
-export function photoLabel(key: PhotoKey): string {
-  const photo = PHOTOS[key];
-  return `${photo.name} · ${photo.width}×${photo.height} · ${kb(photo.bytes)}`;
-}
-
-export function kb(bytes: number): string {
-  return `${Math.round(bytes / 1024)} KB`;
-}
-
-export function totalBytes(keys: PhotoKey[]): number {
-  return keys.reduce((sum, key) => sum + PHOTOS[key].bytes, 0);
 }

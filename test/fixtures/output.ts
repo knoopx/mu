@@ -3,7 +3,7 @@ export const GREP_OBJECT_FIT = [
   'src/plugins/core/components/composer/attachments.tsx:175: objectFit="cover"',
   'src/plugins/core/components/composer/attachments.tsx:214: objectFit="cover"',
   'src/plugins/core/components/composer/Composer.tsx:779: objectFit="contain"',
-  'src/plugins/core/components/ReadPreview.tsx:208: objectFit="contain"',
+  'src/plugins/core/components/ImageViewer.tsx:156: objectFit="contain"',
 ].join("\n");
 
 export const READ_THUMB_STYLES = [
@@ -61,11 +61,11 @@ export const READ_THUMB_STRIP = [
 
 export const LS_PICTURES = [
   "total 148",
-  "-rw-r--r-- 1 knoopx users 36688 oct  18 19:41 chicago-river.jpg",
-  "-rw-r--r-- 1 knoopx users 40638 oct  22 08:05 sf-bay-portrait.jpg",
-  "-rw-r--r-- 1 knoopx users 18335 oct  25 23:12 star-trails.jpg",
-  "-rw-r--r-- 1 knoopx users 27322 oct  26 07:58 sunlit-meadow.jpg",
-  "-rw-r--r-- 1 knoopx users 18784 nov   2 12:33 underwater-swimmer.jpg",
+  "-rw-r--r-- 1 dana users 36688 oct  18 19:41 chicago-river.jpg",
+  "-rw-r--r-- 1 dana users 40638 oct  22 08:05 sf-bay-portrait.jpg",
+  "-rw-r--r-- 1 dana users 18335 oct  25 23:12 star-trails.jpg",
+  "-rw-r--r-- 1 dana users 27322 oct  26 07:58 sunlit-meadow.jpg",
+  "-rw-r--r-- 1 dana users 18784 nov   2 12:33 underwater-swimmer.jpg",
 ].join("\n");
 
 export const IDENTIFY_PICTURES = [

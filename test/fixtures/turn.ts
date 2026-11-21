@@ -1,3 +1,4 @@
+import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import type {
   TranscriptItem,
   AssistantUsage,
@@ -58,7 +59,6 @@ export const answer = (
   ...(opts.reasoning === undefined ? {} : { reasoning: opts.reasoning }),
 });
 
-/** When a row began, for the scene's own clock. */
 const stampsOf = (item: TranscriptItem): (number | undefined)[] => {
   if (item.kind === "user") return [item.ts];
   if (item.kind === "assistant")
@@ -67,12 +67,6 @@ const stampsOf = (item: TranscriptItem): (number | undefined)[] => {
   return [];
 };
 
-/**
- * The moment a scene's figures are read at: a moment and a half past its last
- * row. The status bar's elapsed time and live speed are read off a running
- * clock, so a scene without a pinned one would print a different PNG on every
- * capture.
- */
 export const clockOf = (items: readonly TranscriptItem[]): number => {
   let last = T0;
   for (const item of items)
@@ -91,6 +85,11 @@ export const ran = (
 ): TranscriptItem =>
   toolCallFixture(id, name, args, "ok", output, { startTs: at(ms), ...extra });
 
+const answerText = (result: AgentToolResult<unknown>): string =>
+  result.content
+    .map((part) => (part.type === "text" ? part.text : ""))
+    .join("\n");
+
 export const failed = (
   id: string,
   name: string,
@@ -105,3 +104,50 @@ export const running = (
   name: string,
   args: Record<string, unknown>,
 ): TranscriptItem => toolCallFixture(id, name, args, "running", "");
+
+/** A command line run through the shell band, and the answer it left in the log. */
+export const bashRun = (
+  id: string,
+  command: string,
+  output: string,
+  exitCode: number,
+  ms: number,
+): TranscriptItem => ({
+  kind: "bash",
+  id,
+  command,
+  output,
+  status: exitCode === 0 ? "ok" : "error",
+  exitCode,
+  ts: at(ms),
+});
+
+/** A command line the band is still running, with the output it wrote so far. */
+export const bashRunning = (
+  id: string,
+  command: string,
+  output: string,
+  ms: number,
+): TranscriptItem => ({
+  kind: "bash",
+  id,
+  command,
+  output,
+  status: "running",
+  ts: at(ms),
+});
+
+/** A command line stopped before it ended, keeping what it had written. */
+export const bashStopped = (
+  id: string,
+  command: string,
+  output: string,
+  ms: number,
+): TranscriptItem => ({
+  kind: "bash",
+  id,
+  command,
+  output,
+  status: "stopped",
+  ts: at(ms),
+});

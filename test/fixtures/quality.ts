@@ -9,16 +9,11 @@ import type {
 } from "../../src/plugins/code-quality/types";
 import {
   blocks,
-  moreLine,
   statusTable,
   tableOf,
 } from "../../src/plugins/core/lib/agent/toolText";
 import { toolCallFixture, type ToolFixture } from "./tool";
 
-export const QUALITY_ANSWER =
-  "Thirty-eight functions sit over the thresholds and there is one clone family worth cutting: the analyser's rows in `code-quality/lib/toolResult.ts` are the same rows in `vcs/lib/toolResult.ts`, so the fix is one shared painter rather than another copy. Start with `useSessionTree.onKey` — its CRAP is high because one handler decides six things.";
-
-/** The worst three of a project's complexity, as `code-complexity` ranks them. */
 const COMPLEXITY_ROWS = [
   {
     path: "src/plugins/core/hooks/useSessionTree.ts",
@@ -81,7 +76,6 @@ const COMPLEXITY_DETAILS: CodeComplexityDetails = {
   error: GATE_NOTE,
 };
 
-/** One clone family: the row helpers one plugin copied out of another. */
 const DUPLICATE_ROWS = [
   {
     fingerprint: "dup:9b1c4e7a20f3",
@@ -154,7 +148,6 @@ export const QUALITY_COMPLEXITY_ITEM: ToolFixture = toolCallFixture(
         severity: row.severity,
       })),
     ),
-    moreLine(COMPLEXITY_DETAILS.omitted, "finding"),
     "38 functions of 2196 analyzed is over the thresholds (CC 20, cognitive 15, CRAP 30).",
   ),
   { details: COMPLEXITY_DETAILS },
@@ -184,7 +177,6 @@ export const QUALITY_DUPES_ITEM: ToolFixture = toolCallFixture(
     ]),
     "  src/plugins/code-quality/components/QualityRows.tsx:119-164",
     "  src/plugins/vcs/components/VcsRows.tsx:131-201",
-    moreLine(DUPLICATES_DETAILS.omitted, "clone group"),
     "11 clone groups · 1.36% duplicated",
   ),
   { details: DUPLICATES_DETAILS },

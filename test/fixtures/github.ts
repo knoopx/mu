@@ -1,14 +1,3 @@
-/**
- * A GitHub research pass, frozen.
- *
- * The story shows the agent checking an upstream project before it changes
- * something of its own: the repository, one of its folders, one of its files,
- * the pull request that already answered the question, and one read GitHub
- * refused. Nothing here reaches the network — the calls are the answers GitHub
- * gave, written out as the `details` shape the log reads, with the model's text
- * built by the plugin's own answer builder so the row and the text cannot drift.
- */
-
 import {
   GITHUB_COMMIT_TOOL,
   GITHUB_FILE_TOOL,
@@ -26,7 +15,6 @@ import { toolCallFixture, type ToolFixture } from "./tool";
 
 const NO_RATE = { limit: 60, remaining: 41 };
 
-/** The repository, read from mu's cache rather than off the network. */
 export const GITHUB_REPO_CALL: GithubCall = {
   status: "ok",
   kind: "repo",
@@ -56,7 +44,6 @@ export const GITHUB_REPO_CALL: GithubCall = {
   error: "",
 };
 
-/** One folder of it, as the shape of the project before anything is read. */
 export const GITHUB_TREE_CALL: GithubCall = {
   status: "ok",
   kind: "tree",
@@ -70,9 +57,7 @@ export const GITHUB_TREE_CALL: GithubCall = {
     { label: "ref", value: "(default)" },
     { label: "entries", value: "7" },
   ],
-  // GitHub names the entries in one alphabetical run across both types, exactly as
-  // the endpoint answers them — so the row that has to be drawn out of that order
-  // is a folder sitting between two files.
+
   rows: [
     {
       rank: 1,
@@ -134,7 +119,6 @@ export const GITHUB_TREE_CALL: GithubCall = {
   error: "",
 };
 
-/** One file of it, with the text itself. */
 export const GITHUB_FILE_CALL: GithubCall = {
   status: "ok",
   kind: "file",
@@ -175,7 +159,6 @@ export const GITHUB_FILE_CALL: GithubCall = {
   error: "",
 };
 
-/** The pull request upstream that already made the measure configurable. */
 export const GITHUB_PR_CALL: GithubCall = {
   status: "ok",
   kind: "pr",
@@ -241,7 +224,6 @@ export const GITHUB_PR_CALL: GithubCall = {
   error: "",
 };
 
-/** A path the agent guessed and GitHub did not have. */
 export const GITHUB_FAILED_CALL: GithubCall = {
   status: "failed",
   kind: "file",
@@ -263,7 +245,6 @@ export const GITHUB_FAILED_CALL: GithubCall = {
     "not found: repos/gpuix/adwaita-gpuix/contents/src/lib/rowHeight.ts — no such repository, ref, path, number or tag",
 };
 
-/** One commit on the trunk, read as the change it made. */
 export const GITHUB_COMMIT_CALL: GithubCall = {
   status: "ok",
   kind: "commit",
@@ -320,7 +301,6 @@ export const GITHUB_COMMIT_CALL: GithubCall = {
   error: "",
 };
 
-/** An open issue: its body, and the thread that has accumulated on it. */
 export const GITHUB_ISSUE_CALL: GithubCall = {
   status: "ok",
   kind: "issue",
@@ -381,7 +361,6 @@ export const GITHUB_ISSUE_CALL: GithubCall = {
   error: "",
 };
 
-/** What the project has published, newest first. */
 export const GITHUB_RELEASES_CALL: GithubCall = {
   status: "ok",
   kind: "releases",
@@ -431,7 +410,6 @@ export const GITHUB_RELEASES_CALL: GithubCall = {
   error: "",
 };
 
-/** A search of GitHub, and what its three repository hits are. */
 export const GITHUB_SEARCH_CALL: GithubCall = {
   status: "ok",
   kind: "search",
@@ -478,7 +456,6 @@ export const GITHUB_SEARCH_CALL: GithubCall = {
   error: "",
 };
 
-/** The person who landed the accent change. */
 export const GITHUB_USER_CALL: GithubCall = {
   status: "ok",
   kind: "user",
@@ -534,6 +511,27 @@ export const GITHUB_TREE_ITEM: ToolFixture = toolCallFixture(
   "ok",
   githubAnswerOf(GITHUB_TREE_CALL),
   { details: GITHUB_TREE_CALL },
+);
+
+const GITHUB_TREE_LONG_CALL: GithubCall = {
+  ...GITHUB_TREE_CALL,
+  path: "src",
+  fields: [
+    { label: "folder", value: "src" },
+    { label: "ref", value: "(default)" },
+    { label: "entries", value: "412" },
+  ],
+  omitted: 405,
+  total: 412,
+};
+
+export const GITHUB_TREE_TRUNCATED_ITEM: ToolFixture = toolCallFixture(
+  "call-github-tree-long",
+  GITHUB_TREE_TOOL,
+  { owner: "gpuix", repo: "adwaita-gpuix", path: "src" },
+  "ok",
+  githubAnswerOf(GITHUB_TREE_LONG_CALL),
+  { details: GITHUB_TREE_LONG_CALL },
 );
 
 export const GITHUB_FILE_ITEM: ToolFixture = toolCallFixture(
@@ -607,15 +605,3 @@ export const GITHUB_USER_ITEM: ToolFixture = toolCallFixture(
   githubAnswerOf(GITHUB_USER_CALL),
   { details: GITHUB_USER_CALL },
 );
-
-export const GITHUB_QUESTION =
-  "before we touch the row heights, check upstream: has adwaita-gpuix already made the row measure configurable, and what does its tokens file say today?";
-
-export const GITHUB_THREAD_QUESTION =
-  "who keeps breaking the theme, and what has this project shipped lately? check the open theme issue, the last few releases, the commit that touched the accent ramp, and who wrote it.";
-
-export const GITHUB_THREAD_ANSWER =
-  "Three people, and not the same one twice: the heatmap issue (#391) has been open since 1 November with three replies in it and four more GitHub did not send, the accent ramp was actually fixed by `8f3c21a` on 4 November, and the newest thing the project has published is `v0.14.0`, also 4 November — after an `rc1` a week earlier. The person who wrote the accent change is `niamh`, who also replied on #391 the same morning, so the fix and the issue are the same thread of work.";
-
-export const GITHUB_ANSWER =
-  "It landed two weeks ago: gpuix/adwaita-gpuix#418, merged 2 November, made the row measure one number and moved every widget to counting slots from it — `rowSlots(height)` is the only way to ask for more than a line. So we do not need our own row height constant: we budget slots and let `ROW_HEIGHT` stay theirs. The read of `src/lib/tokens/rows.ts` above is the shape we are matching, and the path I guessed first (`src/lib/rowHeight.ts`) does not exist — the file moved under `tokens/`.";

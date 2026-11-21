@@ -1,27 +1,14 @@
-/**
- * Stage photographs, drawn in memory.
- *
- * A scene that shows an image must show one for the reason the scene is told: a
- * tile is there to prove the window lays a picture out, not to reproduce a
- * holiday. So no story reads a file. Each photo below is painted from a fixed
- * seed — the same pixels every run, on every machine — and encoded as a PNG in
- * memory, so a capture pass touches no disk for a picture and a fixture cannot
- * drift from the file beside it.
- */
 import { deflateSync } from "node:zlib";
 
 export interface StageImage {
   width: number;
   height: number;
-  /** The PNG bytes, ready for a `data:` URL or an attachment. */
+
   png: Buffer;
 }
 
-/* ------------------------------------------------------------- the drawing */
-
 type Rgb = [number, number, number];
 
-/** Where a scattered mark stands: x, y, how far it reaches, and its ink. */
 type Placement = (
   at: number,
   random: () => number,
@@ -33,7 +20,6 @@ const mix = (a: Rgb, b: Rgb, at: number): Rgb => [
   a[2] + (b[2] - a[2]) * at,
 ];
 
-/** A deterministic stand-in for a camera's grain. */
 const grain = (seed: number): (() => number) => {
   let state = seed >>> 0;
   return () => {
@@ -63,7 +49,6 @@ class Canvas {
     this.pixels[at + 2] = Math.max(0, Math.min(255, Math.round(color[2])));
   }
 
-  /** A vertical wash: what a sky, a body of water or a wall of grass is. */
   wash(top: Rgb, bottom: Rgb, from = 0, to = this.height): void {
     const span = Math.max(1, to - from);
     for (let y = from; y < to; y++) {
@@ -72,7 +57,6 @@ class Canvas {
     }
   }
 
-  /** A soft blob of light — a sun, a flare, a lit patch of grass. */
   glow(cx: number, cy: number, radius: number, color: Rgb, power = 1): void {
     for (let y = cy - radius; y <= cy + radius; y++) {
       for (let x = cx - radius; x <= cx + radius; x++) {
@@ -85,7 +69,6 @@ class Canvas {
     }
   }
 
-  /** A hard shape — a ridge, a building, a body in water. */
   shape(
     left: number,
     right: number,
@@ -98,11 +81,6 @@ class Canvas {
     }
   }
 
-  /** One seeded pass over `count` places, each handed to `mark`. Every scattered
-   *  thing in a photo — bubbles, stars, windows, blades of grass — is drawn by
-   *  this same pass, and only the mark left at each place differs. The grain is
-   *  drawn in the same order whatever the mark is, so a photo is the same photo
-   *  however its marks are spelled. */
   private marks(
     count: number,
     seed: number,
@@ -116,7 +94,6 @@ class Canvas {
     }
   }
 
-  /** Scattered marks: bubbles, star trails, a fence line, windows. */
   specks(count: number, seed: number, place: Placement): void {
     this.marks(count, seed, place, (x, y, reach, color) => {
       for (let dy = -reach; dy <= reach; dy++)
@@ -126,7 +103,6 @@ class Canvas {
     });
   }
 
-  /** Thin strokes at an angle: grass, rain, a bridge's cables. */
   strokes(count: number, seed: number, place: Placement): void {
     this.marks(count, seed, place, (x, y, reach, color) => {
       for (let i = 0; i < reach; i++)
@@ -140,8 +116,6 @@ class Canvas {
     return [this.pixels[at], this.pixels[at + 1], this.pixels[at + 2]];
   }
 }
-
-/* ------------------------------------------------------------ the pictures */
 
 type Painter = (sheet: Canvas) => void;
 
@@ -253,8 +227,6 @@ const PAINTERS = { meadow, swimmer, river, stars, bay } as const;
 
 export type StageImageKey = keyof typeof PAINTERS;
 
-/* ------------------------------------------------------------ the encoder */
-
 const CRC_TABLE = (() => {
   const table = new Int32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -288,12 +260,12 @@ const pngOf = (width: number, height: number, rgb: Buffer): Buffer => {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // truecolour, no alpha
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   const rows = Buffer.alloc(height * (1 + width * 3));
   for (let y = 0; y < height; y++) {
     const row = y * (1 + width * 3);
-    rows[row] = 0; // no filter
+    rows[row] = 0;
     rgb.copy(rows, row + 1, y * width * 3, (y + 1) * width * 3);
   }
   return Buffer.concat([
@@ -304,7 +276,6 @@ const pngOf = (width: number, height: number, rgb: Buffer): Buffer => {
   ]);
 };
 
-/** The picture a scene claims to show, painted once per key and kept. */
 const cache = new Map<StageImageKey, StageImage>();
 
 export function stageImage(

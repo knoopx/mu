@@ -38,6 +38,11 @@ export function contextUsedOf(items: readonly TranscriptItem[]): number {
         (item.image === undefined ? 0 : IMAGE_TOKENS);
       continue;
     }
+
+    if (item.kind === "bash") {
+      used += tokensOf(item.command) + tokensOf(item.output);
+      continue;
+    }
     used += tokensOf(item.text);
   }
   return Math.round(used / 100) * 100;

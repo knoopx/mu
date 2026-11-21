@@ -6,7 +6,6 @@ import {
 import { chartPlotOf } from "../../src/plugins/figures/lib/plot";
 import { toolCallFixture, type ToolFixture } from "./tool";
 
-/** What the agent worked out from the log: commits per month, in order. */
 export const CHART_POINTS: Array<Array<string | number>> = [
   ["Apr", 41],
   ["May", 63],
@@ -31,7 +30,6 @@ const params = {
 
 const figure = chartPlotOf(params);
 
-/** A plot that drew, and the reading its answer gave the model. */
 export const CHART_ITEM: ToolFixture = toolCallFixture(
   "call-chart",
   CHART_RENDER_TOOL,
@@ -41,7 +39,6 @@ export const CHART_ITEM: ToolFixture = toolCallFixture(
   { details: figure },
 );
 
-/** The same call a spreadsheet wrote: a figure with a comma in it is not a number. */
 const BROKEN_PARAMS = {
   points: [
     ["Oct", "1,234"],
@@ -62,5 +59,33 @@ export const CHART_BAD_ITEM: ToolFixture = toolCallFixture(
   { details: broken },
 );
 
-export const CHART_ANSWER =
-  "The run picked up in August and peaked in October. Two things sit under the peak: the change feed was rebuilt that month, and the review queue was halved. Nothing was lost over the holiday gap in December — the December bars are the days the project was actually open";
+export const RUN_PARAMS = {
+  points: [
+    ["Mon", 412, 180],
+    ["Tue", 268, 141],
+    ["Wed", 903, 402],
+    ["Thu", 640, 288],
+    ["Fri", 1180, 511],
+    ["Sat", 355, 209],
+    ["Sun", 190, 96],
+  ] as Array<Array<string | number>>,
+  series: ["added", "removed"],
+  kind: "line",
+  unit: "lines",
+  caption:
+    "the week's diff: every day adds more than it takes back, and Friday is the largest of both",
+  grid: true,
+  markers: true,
+  emphasis: 4,
+};
+
+export const RUN_FIGURE = chartPlotOf(RUN_PARAMS);
+
+export const RUN_ITEM: ToolFixture = toolCallFixture(
+  "call-chart-week",
+  CHART_RENDER_TOOL,
+  RUN_PARAMS,
+  "ok",
+  chartAnswerOf(RUN_FIGURE),
+  { details: RUN_FIGURE },
+);

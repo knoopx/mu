@@ -1,32 +1,11 @@
-/**
- * The screen a test asserts on.
- *
- * A story painted the whole window to a PNG and asked a person to look at it. A
- * test paints **the component under test** into the same GPU tree and asks the
- * tree what it drew: which words are on screen, where they stand, what a key or
- * a click does to it. Nothing else is mounted — no window chrome, no header bar,
- * no provider the component never reads.
- *
- * What answers is the real thing. `createTestRoot` opens GPUI's offscreen test
- * window and runs the same `GpuixView::render()` → `build_element()` →
- * `apply_styles()` → layout path production runs, and wires native input events
- * back through React's scheduler. So:
- *
- * - `getAllText()` is the retained element tree,
- * - `getPaintedText()` is every string painted in the last frame — the only
- *   reading that sees what `<code>`, `<diff>` and `<markdown>` draw inside GPUI,
- * - `getPaintedHighlights()` is the wash a search match or a cursor row draws,
- * - `getElementBounds()` is where layout actually put an element, not where a
- *   style string suggests it should be,
- * - `app.getByText(...).click()` and `.press()` go through GPUI's own hit
- *   testing and input pipeline, so a row that cannot be clicked in the test
- *   cannot be clicked in the app.
- */
-
 import type { ReactNode } from "react";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { createTestRoot } from "@gpuix/react/testing";
 import { connectTest, type App, type Locator } from "@gpuix/react/automation";
 import type { ElementBounds } from "@gpuix/native";
+import type { WindowKeyEventHandler } from "@gpuix/native/host";
 import type { TestElement, TestRenderer } from "@gpuix/native/testing";
 import {
   AdwaitaProvider,
@@ -37,13 +16,17 @@ import {
 import { useAdwaitaMuTheme } from "../src/plugins/core/lib/theme/adwaita";
 import { MuProvider } from "../src/theme";
 
-/** The window a component is laid out against. The app lays out against
- *  whatever window it is given, so a test names the width its claim is about. */
+const STAGE_STATE = join(tmpdir(), "mu-stage-state");
+const STAGE_CACHE = join(tmpdir(), "mu-stage-cache");
+
+mkdirSync(STAGE_STATE, { recursive: true });
+mkdirSync(STAGE_CACHE, { recursive: true });
+process.env.XDG_STATE_HOME = STAGE_STATE;
+process.env.XDG_CACHE_HOME = STAGE_CACHE;
+
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 800;
 
-/** The look a scene is painted under unless the test asks for another, so a
- *  colour or contrast claim means the same thing in every file. */
 const DEFAULT_SCHEME: ColorScheme = "nightsky";
 
 export interface StageOptions {
@@ -51,64 +34,77 @@ export interface StageOptions {
   height?: number;
   scheme?: ColorScheme;
   accent?: AccentKey | null;
+
+  windowKeys?: WindowKeyEventHandler;
 }
 
-/** How far the tree may be driven before it counts as painted.
- *
- *  A ceiling, not a wait: the pump stops once the tree stops changing, so a
- *  component that renders in one pass is done in three frames and a virtual list
- *  measuring its rows is not cut short. Between frames the event loop turns,
- *  which is what lets a promise the component opened land — a resolved
- *  continuation is queued, not called, so a synchronous pump would paint the
- *  state from before the answer arrived. */
-const SETTLE_CEILING = 32;
-const SETTLE_STABLE_FRAMES = 3;
-const SETTLE_MIN_FRAMES = 4;
+const SETTLE_CEILING = 12;
+const SETTLE_STABLE_FRAMES = 2;
+const SETTLE_MIN_FRAMES = 3;
+const SETTLE_FLUSH_EVERY = 3;
 const FRAME_MS = 16;
 
 const turn = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
 
-const signatureOf = (renderer: TestRenderer): string => {
-  let sum = renderer.getRetainedElementCount();
-  for (const word of renderer.getAllText()) sum += word.length;
-  for (const word of renderer.getPaintedText()) sum += word.length;
-  return String(sum);
+// Whether the tree moved between two frames, told by how many characters it
+// holds outside the braille spinner cells. One native walk per frame, and no
+// string built per word: the old fingerprint re-walked the retained element list
+// and allocated a scrubbed copy of every word, which is what made every wait for
+// a settled frame cost more than the frame it was waiting for.
+const unbraille = (word: string): number => {
+  let chars = 0;
+  for (let at = 0; at < word.length; at += 1) {
+    const code = word.charCodeAt(at);
+    if (code < 0x2800 || code > 0x28ff) chars += 1;
+  }
+  return chars;
 };
 
-/** Drive frames, and the event loop between them, until the picture settles.
- *  True when the frame settled with something painted; false when the tree stopped
- *  changing while nothing was composited, which is a dead window rather than a slow
- *  one and is answered by opening another, not by pumping more frames. */
+const treeOf = (renderer: TestRenderer): string => {
+  let chars = 0;
+  for (const word of renderer.getAllText()) chars += unbraille(word);
+  return String(chars);
+};
+
 async function settle(renderer: TestRenderer): Promise<boolean> {
-  let last = signatureOf(renderer);
+  let last = treeOf(renderer);
   let stable = 0;
+  renderer.flush();
   for (let frame = 0; frame < SETTLE_CEILING; frame++) {
     await turn();
     renderer.advanceTime(FRAME_MS);
-    renderer.flush();
-    const now = signatureOf(renderer);
-    // A frame that painted nothing is not a settled picture. A window can hold
-    // its whole tree in the retained list while GPUI has composited no frame —
-    // the signature over both would call that stable, and the suite would read a
-    // screen that was never lit. Only a lit frame counts towards settling.
-    const lit = renderer.getPaintedText().length > 0;
-    stable = now === last && lit ? stable + 1 : 0;
-    if (stable >= SETTLE_STABLE_FRAMES && frame + 1 >= SETTLE_MIN_FRAMES)
-      return true;
-    if (now === last && !lit && frame >= SETTLE_MIN_FRAMES + 2) return false;
+    const now = treeOf(renderer);
+    const moved = now !== last;
+    if (moved || frame % SETTLE_FLUSH_EVERY === 0) renderer.flush();
+
+    // The painted-text walk only decides anything on a frame that stood still,
+    // so it is taken on those frames and skipped on the ones that moved.
+    if (!moved) {
+      const lit = renderer.getPaintedText().length > 0;
+      stable = lit ? stable + 1 : 0;
+      if (stable >= SETTLE_STABLE_FRAMES && frame + 1 >= SETTLE_MIN_FRAMES) {
+        renderer.flush();
+        return true;
+      }
+      if (!lit && frame >= SETTLE_MIN_FRAMES + 2) {
+        renderer.flush();
+        return false;
+      }
+    } else {
+      stable = 0;
+    }
     last = now;
   }
   return renderer.getPaintedText().length > 0;
 }
 
-/** One thing printed on screen, and where the layout put it. */
 export interface Ink {
   text: string;
   x: number;
   y: number;
   width: number;
   height: number;
-  /** the retained element that painted it, for a follow-up bounds read */
+
   element: TestElement;
 }
 
@@ -116,95 +112,97 @@ export interface Screen {
   renderer: TestRenderer;
   app: App;
 
-  /** Every string in the retained tree, in depth-first order. */
   words(): string[];
 
-  /** Every string painted in the last frame, in paint order. */
   painted(): string[];
 
-  /** The screen read as one block: tree and paint together, deduplicated. */
   all(): string;
 
-  /** Whether a phrase is on screen at all (tree or paint). */
   says(needle: string): boolean;
 
-  /** How many elements print exactly this. */
   countOf(exact: string): number;
 
-  /** How many elements in the tree contain this — a fact stated once is 1. */
   mentions(needle: string): number;
 
-  /** How many painted strings contain this, for what `<code>`, `<diff>` and
-   *  `<markdown>` draw inside GPUI. */
   paintedMentions(needle: string): number;
 
-  /** Every painted string, concatenated in paint order.
-   *
-   *  A highlighted block paints one string per syntax token, so a line of code
-   *  arrives as `"return"`, `" Math."`, `"floor"`, … and a claim about the code
-   *  has to be made against the line, not against a token. */
   joined(): string;
 
-  /** How many times a phrase appears in the painted run — the count a line of
-   *  code, a diff hunk or a markdown table can be checked against. */
   codeMentions(needle: string): number;
 
-  /** Every element whose text contains `needle`, with its bounds. */
   inkOf(needle: string): Ink[];
 
-  /** The single line of ink a claim is about; throws when it is ambiguous. */
   ink(needle: string): Ink;
 
-  /** The x every printed line starts at, smallest first. */
   leftEdges(): number[];
 
-  /** Every element of a host type ("text", "div", "img", "code", "diff", …). */
   every(type: string): TestElement[];
 
-  /** Where layout put an element. */
   boundsOf(element: TestElement): ElementBounds | null;
 
-  /** Locator over text, for a click or a key. */
   byText(needle: string): Locator;
 
-  /** Locator over a `testId`. */
   byId(testId: string): Locator;
 
-  /** Re-render with new props, then settle. */
   update(node: ReactNode): Promise<void>;
 
-  /** Let the app answer — a promise it opened, a timer it set — then settle. */
   frame(): Promise<void>;
 
-  /** Keys to whatever holds focus: the only way to prove `autoFocus` worked. */
   press(keystrokes: string): Promise<void>;
 
-  /** Keys to one element, found by its text. */
   pressInto(needle: string, keystrokes: string): Promise<void>;
 
-  /** A click at a point, through GPUI's hit testing. */
   clickAt(x: number, y: number): Promise<void>;
 
-  /** A click on the centre of the first element printing `needle`. */
   clickOn(needle: string): Promise<void>;
 
-  /** Move the pointer, which is how a hover state is proven. */
   moveTo(x: number, y: number): Promise<void>;
 
-  /** The wash a search match or a cursor row draws, one entry per visual row. */
   highlights(): ReturnType<TestRenderer["getPaintedHighlights"]>;
 
-  /** The text GPUI has selected, if any. */
   selection(): string | null;
 
-  /** The frame, written out for a human to look at after the run. */
   shot(path: string): Promise<string>;
 
   unmount(): void;
 }
 
-/** A tree that reads the theme has to be inside one, and mu's own tokens ride
- *  beside it. Two providers, no chrome. */
+export const inkColorOf = (screen: Screen, entry: Ink): string => {
+  let id: number | null = entry.element.id;
+  for (let steps = 0; id !== null && steps < 12; steps += 1) {
+    const element = screen.renderer.getElement(id);
+    if (element === undefined) break;
+    const color = element.style.color;
+    if (typeof color === "string" && color !== "") return color;
+    id = element.parentId;
+  }
+  return "";
+};
+
+export const inkSizeOf = (screen: Screen, entry: Ink): number => {
+  let id: number | null = entry.element.id;
+  for (let steps = 0; id !== null && steps < 12; steps += 1) {
+    const element = screen.renderer.getElement(id);
+    if (element === undefined) break;
+    const size = element.style.fontSize;
+    if (typeof size === "number" && size > 0) return size;
+    id = element.parentId;
+  }
+  return 0;
+};
+
+export const plateOf = (screen: Screen, entry: Ink): TestElement | null => {
+  let id: number | null = entry.element.id;
+  for (let steps = 0; id !== null && steps < 12; steps += 1) {
+    const element = screen.renderer.getElement(id);
+    if (element === undefined) break;
+    const fill = element.style.backgroundColor;
+    if (typeof fill === "string" && fill !== "") return element;
+    id = element.parentId;
+  }
+  return null;
+};
+
 function Themed(props: { children: ReactNode }): ReactNode {
   return <MuProvider theme={useAdwaitaMuTheme()}>{props.children}</MuProvider>;
 }
@@ -220,68 +218,141 @@ const themed = (node: ReactNode, options: StageOptions): ReactNode => (
   </AdwaitaProvider>
 );
 
-/** The screens this file has painted and not put away. */
 const live: Screen[] = [];
 
-/** Put away every screen painted so far. Call it from `afterEach`.
- *
- *  A test that throws leaves its screen standing, and a GPU window left open
- *  across a whole suite is a leak a reader cannot see from the test that caused
- *  it. */
 export function releaseAll(): void {
   while (live.length > 0) {
     const screen = live.pop()!;
     try {
       screen.unmount();
-    } catch {
-      // A screen that will not close is already gone.
-    }
+    } catch {}
   }
 }
 
-/**
- * Paint one component and hand back what is on screen.
- *
- * The caller wraps the component in only the providers it reads: adwaita's theme
- * is here because every mu component asks for its tokens, and a project or repo
- * source is added by the stage that reads one.
- */
+function Scene(props: { children: ReactNode }): ReactNode {
+  return props.children;
+}
+
+interface StageRoot {
+  key: string;
+  screen: Screen;
+  close: () => void;
+}
+
+let root: StageRoot | null = null;
+
+const rootKey = (options: StageOptions): string =>
+  [
+    String(options.width ?? DEFAULT_WIDTH),
+    String(options.height ?? DEFAULT_HEIGHT),
+    options.scheme ?? "default",
+    options.accent ?? "scheme",
+    options.windowKeys === undefined ? "plain" : "window-keys",
+  ].join("|");
+
 export async function stage(
   node: ReactNode,
   options: StageOptions = {},
 ): Promise<Screen> {
-  const { width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT } = options;
-  const { renderer, render, unmount } = createTestRoot({ width, height });
-  render(themed(node, options));
-  await settle(renderer);
-  const app = await connectTest(renderer);
+  const key = rootKey(options);
+  if (root !== null && root.key === key) {
+    await root.screen.update(node);
+    return root.screen;
+  }
+  if (root !== null) root.close();
 
-  const texts = (): { element: TestElement; text: string }[] =>
-    renderer
-      .findByType("text")
-      .map((element) => ({ element, text: element.text ?? "" }))
-      .filter((entry) => entry.text !== "");
+  const { width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT } = options;
+  const { renderer, render, unmount } = createTestRoot({
+    width,
+    height,
+    ...(options.windowKeys === undefined
+      ? {}
+      : { onKeyDown: options.windowKeys }),
+  });
+  let scenes = 0;
+  const paint = (next: ReactNode): void => {
+    scenes += 1;
+    render(
+      themed(<Scene key={`scene-${String(scenes)}`}>{next}</Scene>, options),
+    );
+  };
+  paint(node);
+
+  // Every read below hands back what the last settled frame holds. `findByType`
+  // dumps and re-parses the whole native tree on each call, and a test makes
+  // dozens of those calls, so the walk is taken once per frame and the answers
+  // are read from it. Any call that paints again opens a new generation.
+  let generation = 0;
+  const settled = async (): Promise<void> => {
+    await settle(renderer);
+    generation += 1;
+  };
+
+  let readFor = -1;
+  let textsCache: { element: TestElement; text: string }[] | null = null;
+  let wordsCache: string[] | null = null;
+  let paintedCache: string[] | null = null;
+  const everyCache = new Map<string, TestElement[]>();
+
+  const reopen = (): void => {
+    if (readFor === generation) return;
+    readFor = generation;
+    textsCache = null;
+    wordsCache = null;
+    paintedCache = null;
+    everyCache.clear();
+  };
+
+  const texts = (): { element: TestElement; text: string }[] => {
+    reopen();
+    if (textsCache === null)
+      textsCache = renderer
+        .findByType("text")
+        .map((element) => ({ element, text: element.text ?? "" }))
+        .filter((entry) => entry.text !== "");
+    return textsCache;
+  };
+
+  const words = (): string[] => {
+    reopen();
+    if (wordsCache === null) wordsCache = renderer.getAllText();
+    return wordsCache;
+  };
+
+  const paintedWords = (): string[] => {
+    reopen();
+    if (paintedCache === null) paintedCache = renderer.getPaintedText();
+    return paintedCache;
+  };
+
+  const everyOfType = (type: string): TestElement[] => {
+    reopen();
+    const kept = everyCache.get(type);
+    if (kept !== undefined) return kept;
+    const found = renderer.findByType(type);
+    everyCache.set(type, found);
+    return found;
+  };
+
+  await settled();
+  const app = await connectTest(renderer);
 
   const screen: Screen = {
     renderer,
     app,
-    words: () => renderer.getAllText(),
-    painted: () => renderer.getPaintedText(),
-    all: () =>
-      [
-        ...new Set([...renderer.getAllText(), ...renderer.getPaintedText()]),
-      ].join("\n"),
+    words,
+    painted: paintedWords,
+    all: () => [...new Set([...words(), ...paintedWords()])].join("\n"),
     says: (needle) =>
-      renderer.getAllText().some((word) => word.includes(needle)) ||
-      renderer.getPaintedText().some((word) => word.includes(needle)),
+      words().some((word) => word.includes(needle)) ||
+      paintedWords().some((word) => word.includes(needle)),
     countOf: (exact) => texts().filter((entry) => entry.text === exact).length,
     mentions: (needle) =>
-      renderer.getAllText().filter((word) => word.includes(needle)).length,
+      words().filter((word) => word.includes(needle)).length,
     paintedMentions: (needle) =>
-      renderer.getPaintedText().filter((word) => word.includes(needle)).length,
-    joined: () => renderer.getPaintedText().join(""),
-    codeMentions: (needle) =>
-      renderer.getPaintedText().join("").split(needle).length - 1,
+      paintedWords().filter((word) => word.includes(needle)).length,
+    joined: () => paintedWords().join(""),
+    codeMentions: (needle) => paintedWords().join("").split(needle).length - 1,
     inkOf: (needle) =>
       texts()
         .filter((entry) => entry.text.includes(needle))
@@ -311,7 +382,7 @@ export async function stage(
         );
       return found[0]!;
     },
-    every: (type) => renderer.findByType(type),
+    every: everyOfType,
     boundsOf: (element) => renderer.getElementBounds(element.id),
     leftEdges: () =>
       [
@@ -324,15 +395,15 @@ export async function stage(
     byText: (needle) => app.getByText(needle),
     byId: (testId) => app.getByTestId(testId),
     update: async (next) => {
-      render(themed(next, options));
-      await settle(renderer);
+      paint(next);
+      await settled();
     },
     frame: async () => {
-      await settle(renderer);
+      await settled();
     },
     press: async (keystrokes) => {
       await app.call("keystrokes", { keys: keystrokes });
-      await settle(renderer);
+      await settled();
     },
     pressInto: async (needle, keystrokes) => {
       const found = screen.inkOf(needle)[0];
@@ -342,19 +413,19 @@ export async function stage(
         keys: keystrokes,
         elementId: found.element.id,
       });
-      await settle(renderer);
+      await settled();
     },
     clickAt: async (x, y) => {
       await app.mouse.click({ x, y });
-      await settle(renderer);
+      await settled();
     },
     clickOn: async (needle) => {
       await screen.byText(needle).click();
-      await settle(renderer);
+      await settled();
     },
     moveTo: async (x, y) => {
       await app.mouse.move({ x, y });
-      await settle(renderer);
+      await settled();
     },
     highlights: () => renderer.getPaintedHighlights(),
     selection: () => renderer.getSelectedText(),
@@ -362,10 +433,12 @@ export async function stage(
     unmount: () => {
       const at = live.indexOf(screen);
       if (at >= 0) live.splice(at, 1);
+      if (root !== null && root.screen === screen) root = null;
       void app.close();
       unmount();
     },
   };
-  live.push(screen);
+
+  root = { key, screen, close: () => screen.unmount() };
   return screen;
 }

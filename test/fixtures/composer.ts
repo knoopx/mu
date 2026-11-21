@@ -1,33 +1,15 @@
-import { HOST } from "../../src/plugins/registry";
-import { commandSurfaces } from "../../src/plugins/core/lib/plugin/surfaces";
-import {
-  accentRows,
-  themeRows,
-} from "../../src/plugins/core/lib/theme/themeRows";
 import {
   attachmentOf,
   type ComposerAttachment,
 } from "../../src/plugins/core/components/composer/attachments";
 import {
-  commandRows,
   modelRows,
   thinkingRows,
 } from "../../src/plugins/core/lib/composer/options";
-import { iconForFile } from "../../src/plugins/core/lib/files/fileIcons";
-import {
-  userMessageHistoryRows,
-  type UserMessage,
-} from "../../src/plugins/core/lib/composer/userMessageHistory";
-import type {
-  ComposerPanelRow,
-  ComposerPreviewSpec,
-} from "../../src/plugins/core/components/composer/Composer";
+import { type UserMessage } from "../../src/plugins/core/lib/composer/userMessageHistory";
+import type { ComposerPanelRow } from "../../src/plugins/core/components/composer/Composer";
 import { MOCK_BRIDGE } from "./models";
-import { photoBuffer, photoOf, totalBytes, type PhotoKey } from "./media";
-
-export const COMPOSER_COMMAND_ROWS: ComposerPanelRow[] = commandRows(
-  commandSurfaces(HOST),
-);
+import { photoBuffer, type PhotoKey } from "./media";
 
 export const COMPOSER_MODEL_ROWS: ComposerPanelRow[] = modelRows(
   MOCK_BRIDGE,
@@ -37,13 +19,6 @@ export const COMPOSER_MODEL_ROWS: ComposerPanelRow[] = modelRows(
 export const COMPOSER_THINKING_ROWS: ComposerPanelRow[] = thinkingRows(
   MOCK_BRIDGE,
   "",
-);
-
-export const COMPOSER_THEME_ROWS: ComposerPanelRow[] = themeRows("");
-
-export const COMPOSER_ACCENT_ROWS: ComposerPanelRow[] = accentRows(
-  "",
-  "nightsky",
 );
 
 const MINUTE = 60_000;
@@ -146,59 +121,8 @@ export const USER_MESSAGE_FIXTURE: UserMessage[] = [
   ),
 ];
 
-export const COMPOSER_USER_MESSAGE_HISTORY_ROWS: ComposerPanelRow[] =
-  userMessageHistoryRows(USER_MESSAGE_FIXTURE, "");
-
-export const COMPOSER_FILE_PATHS: string[] = [
-  "README.md",
-  "app.tsx",
-  "package.json",
-  "src/plugins/core/components/media.ts",
-  "src/plugins/core/components/ReadPreview.tsx",
-  "src/plugins/core/components/composer/attachments.tsx",
-  "src/plugins/core/components/composer/Composer.tsx",
-  "src/plugins/core/components/composer/panelHeight.ts",
-  "src/plugins/core/screens/Chat.tsx",
-  "stories/Chat.stories.tsx",
-  "stories/Composer.stories.tsx",
-];
-
-export const COMPOSER_FILE_ROWS: ComposerPanelRow[] = COMPOSER_FILE_PATHS.map(
-  (path) => ({
-    kind: "option",
-    key: path,
-    label: path,
-    icon: iconForFile(path),
-  }),
-);
-
-export const COMPOSER_FILE_PREVIEW: ComposerPreviewSpec = {
-  path: "src/plugins/core/components/media.ts",
-  lines: [
-    "export function baseType(mimeType: string): string {",
-    "  return (mimeType.split(';')[0] ?? mimeType).trim().toLowerCase();",
-    "}",
-    "",
-    "export function mediaKind(mimeType: string): string {",
-    "  const base = baseType(mimeType);",
-    "  const subtype = base.startsWith('image/')",
-    "    ? base.slice('image/'.length)",
-    "    : base;",
-    "  return subtype.replace(/^x-/, '').replace(/\\+xml$/, '');",
-    "}",
-    "",
-    "export const TILE_FIT = 'cover';",
-    "export const PREVIEW_FIT = 'contain';",
-  ],
-};
-
 const attachment = (key: PhotoKey): ComposerAttachment =>
   attachmentOf(photoBuffer(key), "image/jpeg");
-
-export const COMPOSER_ATTACHMENTS: ComposerAttachment[] = [
-  attachment("meadow"),
-  attachment("stars"),
-];
 
 export const PASTED_PHOTOS: ComposerAttachment[] = [
   attachment("meadow"),
@@ -211,17 +135,3 @@ export const PASTED_IMAGES = PASTED_PHOTOS.map((attachment) => ({
   mimeType: attachment.mimeType,
   bytes: attachment.bytes,
 }));
-
-export const STRIP_IMAGES = COMPOSER_ATTACHMENTS.map((attachment) => ({
-  src: attachment.src,
-  mimeType: attachment.mimeType,
-  bytes: attachment.bytes,
-}));
-
-export const PASTED_TOTAL_BYTES = totalBytes(["meadow", "stars", "bay"]);
-
-export const PASTED_SUMMARY = PASTED_PHOTOS.map((_, i) => {
-  const keys: PhotoKey[] = ["meadow", "stars", "bay"];
-  const photo = photoOf(keys[i]);
-  return `${photo.name} ${photo.width}×${photo.height}`;
-}).join(", ");

@@ -1,24 +1,13 @@
-/**
- * The composer band, and the panel that is open in it.
- *
- * A panel is the app's most interacted-with surface: one line of ink per row, a
- * place column so names line up, a hint line that prints only the keys the panel
- * actually takes, a cursor that moves on arrows, and a pick that means something
- * different in every panel. None of that needs a transcript above it, so no
- * transcript is drawn here — the composer stands alone, with the app's own panel
- * chrome, the app's own surfaces, and the app's own key routing.
- *
- * The stage is deliberately the window's own wiring, minus the log:
- * `composerPanelSpec` frames the panel the way core frames it, every registered
- * surface builds its state through its own hook exactly as `useChatPanels` does,
- * and `Composer` runs `useComposerKeys` itself, so a keystroke sent to the stage
- * is routed by the same router the window uses.
- */
-
-import { useState, type Dispatch, type JSX, type SetStateAction } from "react";
+import {
+  Fragment,
+  useState,
+  type Dispatch,
+  type JSX,
+  type SetStateAction,
+} from "react";
 import { useWindowSize } from "@gpuix/react";
 import { useAdwaita, type AdwaitaTheme } from "adwaita-gpuix";
-import type { SlashCommand } from "../../src/autocomplete";
+import type { CommandSurface } from "../../src/plugins/core/lib/plugin/manifest";
 import { Composer } from "../../src/plugins/core/components/composer/Composer";
 import type {
   ComposerContextSpec,
@@ -31,12 +20,19 @@ import {
 } from "../../src/plugins/core/components/composer/panels";
 import { HOST } from "../../src/plugins/registry";
 import {
+  RepoSourceProvider,
+  type RepoSource,
+} from "../../src/plugins/vcs/components/RepoSource";
+import {
   commandSurfaces,
   panelSurfaces,
 } from "../../src/plugins/core/lib/plugin/surfaces";
 import { pickComposerRow } from "../../src/plugins/core/lib/composer/panelActions";
+import { submitComposerDraft } from "../../src/plugins/core/lib/composer/composeSubmit";
 import {
+  panelIsWorkedOn,
   panelQuery,
+  transition,
   type ComposerMode,
   type ComposerTarget,
   type PickIntent,
@@ -54,22 +50,22 @@ import type { TreeRow } from "../../src/plugins/core/lib/session/sessionTree";
 import { useSessionTree } from "../../src/plugins/core/hooks/useSessionTree";
 import { useThemePanel } from "../../src/plugins/core/hooks/useThemePanel";
 import { stubChatSession } from "../chatSource";
+import { STAGE_REPO } from "../fixtures/repo";
 import { stage, type Screen, type StageOptions } from "../harness";
 
-/** What a row's pick, delete, open or edit did. */
 export interface PanelSpy {
   picks: { key: string; label: string; intent: PickIntent }[];
   deletes: string[];
   opens: string[];
   edits: string[];
-  hovers: number[];
   modes: ComposerMode[];
   sent: string[];
+  notices: string[];
+  runs: string[];
   completed: number;
   aborted: number;
   histories: number;
 
-  /** what a pick asked the app to do, once the app's own routing ran */
   models: string[];
   thinking: string[];
   resumes: string[];
@@ -82,9 +78,10 @@ export const newSpy = (): PanelSpy => ({
   deletes: [],
   opens: [],
   edits: [],
-  hovers: [],
   modes: [],
   sent: [],
+  notices: [],
+  runs: [],
   completed: 0,
   aborted: 0,
   histories: 0,
@@ -101,16 +98,16 @@ export interface ComposerScene {
 
   cwd?: string;
 
-  /** the session whose model and thinking lists a panel reads */
+  repo?: RepoSource;
+
   session?: ChatSession;
 
-  commands?: readonly SlashCommand[];
+  commands?: readonly CommandSurface[];
   sessionRows?: readonly SessionListRow[];
   sessionPreviews?: Record<string, SessionPreviewData>;
   userMessages?: readonly UserMessage[];
   tree?: TreeSnapshot | null;
 
-  /** the pane beside a list's rows, for the row under the cursor */
   previewFor?: (path: string) => ComposerPreviewSpec;
 
   spy?: PanelSpy;
@@ -131,13 +128,6 @@ const rowLabel = (row: ComposerPanelRow): string => {
   return record.name ?? record.label ?? record.key ?? "";
 };
 
-/**
- * Everything a staged panel is built from.
- *
- * The three parts of the stage — its panels, its pick routing, its data bag — each
- * need most of what the scene gives the composer, so they take one bag rather than
- * a list that grows every time the window learns a new key.
- */
 interface StageParts {
   props: ComposerScene;
   theme: AdwaitaTheme;
@@ -154,16 +144,12 @@ interface StageParts {
 
 const stageCwd = (props: ComposerScene): string => props.cwd ?? process.cwd();
 
-/**
- * Every panel's own state, built through that surface's own hook in registration
- * order — the same loop `useChatPanels` runs, and sound for the same reason: the
- * panel list is the host's and is fixed once the plugins are loaded.
- */
 function useStagePanels(
   props: ComposerScene,
   mode: ComposerMode,
   size: ReturnType<typeof useWindowSize>,
   setValue: (text: string) => void,
+  setMode: (next: ComposerMode) => void,
   spy: PanelSpy,
 ): Map<ComposerTarget, unknown> {
   const panelState = new Map<ComposerTarget, unknown>();
@@ -176,6 +162,8 @@ function useStagePanels(
         toast: (message: string): string => message,
         query: panelQuery(mode),
         open: mode.kind === "pick" && mode.target === surface.target,
+        composing: mode.kind === "compose" && mode.target === surface.target,
+        workedOn: panelIsWorkedOn(mode, surface.target),
         windowWidth: size?.width,
         windowHeight: size?.height,
         actions: {
@@ -185,6 +173,20 @@ function useStagePanels(
           sendInstruction: (text) => {
             spy.sent.push(text);
           },
+          runCommand: (command) => {
+            spy.runs.push(command);
+          },
+          clearQuery: () => {
+            setValue("");
+            if (mode.kind !== "draft") setMode({ ...mode, query: "" });
+          },
+          descend: (target) =>
+            setMode(transition(mode, { type: "descend", target })),
+          compose: (target) => {
+            const next = transition(mode, { type: "openCompose", target });
+            spy.modes.push(next);
+            setMode(next);
+          },
         },
       }),
     );
@@ -192,15 +194,6 @@ function useStagePanels(
   return panelState;
 }
 
-/**
- * The window's own pick routing, with the stage's side of it.
- *
- * A pick goes through `pickComposerRow`, not a stub: the model panel picks a
- * model, a completion writes the draft, a guardrail row flips a switch, and a
- * panel that means its pick closes itself. That routing is the half of a panel a
- * reader feels, and a stage that skipped it would test the drawing only. Every
- * write the window is asked for lands on the spy, so a test asserts on the ask.
- */
 function stageActions(parts: StageParts) {
   const { mode, themePanel, panelState, spy, setValue, setMode } = parts;
   return {
@@ -233,8 +226,6 @@ function stageActions(parts: StageParts) {
   };
 }
 
-/** The data bag the composer's chrome reads: the staged scene, plus the spies a
- *  pick, a delete, an open, an edit and a hover land on. */
 function stagePanelData(
   parts: StageParts,
   actions: ReturnType<typeof stageActions>,
@@ -284,9 +275,6 @@ function stagePanelData(
     onEdit: (row) => {
       spy.edits.push(row.key);
     },
-    onHover: (next) => {
-      spy.hovers.push(next.kind === "pick" ? next.index : -1);
-    },
   };
 }
 
@@ -305,7 +293,7 @@ function ComposerStage(props: ComposerScene): JSX.Element {
     query: panelQuery(mode),
     onNavigate: (_row: TreeRow) => undefined,
   });
-  const panelState = useStagePanels(props, mode, size, setValue, spy);
+  const panelState = useStagePanels(props, mode, size, setValue, setMode, spy);
 
   const parts: StageParts = {
     props,
@@ -323,50 +311,79 @@ function ComposerStage(props: ComposerScene): JSX.Element {
   const actions = stageActions(parts);
   const data = stagePanelData(parts, actions);
 
-  // The rows are measured once and framed from the same measurement, exactly as
-  // the window does it: the cursor is placed against the list that is drawn.
   const rows = composerPanelRows(data);
   const spec = composerPanelSpec(data, rows);
 
   return (
-    <Composer
-      value={value}
-      onChange={setValue}
-      onSubmit={(sent) => {
-        spy.sent.push(sent);
+    <div
+      style={{
+        width: size?.width ?? 1280,
+        display: "flex",
+        flexDirection: "column",
       }}
-      mode={mode}
-      onMode={(next) => {
-        spy.modes.push(next);
-        setMode(next);
-      }}
-      panel={spec}
-      isStreaming={props.isStreaming === true}
-      onAbort={() => {
-        spy.aborted += 1;
-      }}
-      onComplete={() => {
-        spy.completed += 1;
-      }}
-      onHistory={() => {
-        spy.histories += 1;
-      }}
-      model={props.model ?? null}
-      thinking={props.thinking ?? null}
-      context={props.context ?? null}
-      placeholder={props.placeholder}
-    />
+    >
+      <Composer
+        value={value}
+        onChange={setValue}
+        onSubmit={(sent) => {
+          // A draft composer's line answers the panel that stood it, the way the
+          // window's composer does; every other line is a prompt.
+          if (mode.kind === "compose") {
+            submitComposerDraft(mode.target, sent, {
+              host: HOST,
+              mode,
+              panelState,
+              toast: (message: string): string => {
+                spy.notices.push(message);
+                return message;
+              },
+              setMode: (next: ComposerMode): void => {
+                spy.modes.push(next);
+                setMode(next);
+              },
+            });
+            return;
+          }
+          spy.sent.push(sent);
+        }}
+        mode={mode}
+        onMode={(next) => {
+          spy.modes.push(next);
+          setMode(next);
+        }}
+        panel={spec}
+        isStreaming={props.isStreaming === true}
+        onAbort={() => {
+          spy.aborted += 1;
+        }}
+        onComplete={() => {
+          spy.completed += 1;
+        }}
+        onHistory={() => {
+          spy.histories += 1;
+        }}
+        model={props.model ?? null}
+        thinking={props.thinking ?? null}
+        context={props.context ?? null}
+        placeholder={props.placeholder}
+      />
+    </div>
   );
 }
 
-/** Paint the composer with one panel open, and hand back what it drew. */
+export function composerNode(scene: ComposerScene): JSX.Element {
+  return (
+    <RepoSourceProvider source={scene.repo ?? STAGE_REPO}>
+      <ComposerStage {...scene} />
+    </RepoSourceProvider>
+  );
+}
+
 export const composerScene = async (
   scene: ComposerScene,
   options: StageOptions = {},
-): Promise<Screen> => stage(<ComposerStage {...scene} />, options);
+): Promise<Screen> => stage(composerNode(scene), options);
 
-/** The words a panel prints beside its keys, read off the hint line: a word a
- *  panel does not print is a key that panel does not take. */
 export const hintWords = (screen: Screen): string[] => {
   const ink = screen.inkOf("");
   const bottom = Math.max(...ink.map((entry) => entry.y));

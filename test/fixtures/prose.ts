@@ -39,7 +39,6 @@ export const PREVIEW_REASONING = [
   "So the anchor is the only knob, and it has to be computed per frame: portrait frames put their subject high, wide frames put theirs in the middle. That is a function of the two dimensions I already have from `identify`, not a guess.",
 ].join("\n");
 
-/** The note as it lands in `RELEASE_NOTES.md` — the file the write paints. */
 export const PREVIEW_RELEASE_NOTES = [
   "## The photo strip crops; the preview does not",
   "",
@@ -72,7 +71,6 @@ export const PREVIEW_RELEASE_NOTES = [
   "A portrait photo costs one scroll in the preview. That is the whole price of showing a photo honestly, and it is paid by the preview, not by the photo.",
 ].join("\n");
 
-/** What the agent says after writing it: the report, not the note again. */
 export const PREVIEW_RELEASE_ANSWER =
   "`RELEASE_NOTES.md` is written, and the table in it is the part worth arguing with: the strip crops on purpose, the transcript and the preview show the whole frame, and a portrait costs one scroll in the preview and nothing in the strip.";
 
@@ -83,8 +81,4 @@ export const PREVIEW_COMPARE = [
   "- **`chicago-river.jpg`** (640×360, 36 688 bytes) is the same shape and nearly twice the bytes: the brick on both sides, the boat bottom right, the footbridge across, the haze at the vanishing point",
   "",
   "The strip is where a photo loses pixels, and it is the only place it does.",
-].join("\n");
-
-export const CHANGES_ANSWER = [
-  "Named and split, both from the panel: `6d1c4b0a` now reads `feat(changes): send describe and split to the agent`, and `stories/Changes/panel.png` is its own change, `1c7f9a44`, with the source files left in `8b2d63e0`.",
 ].join("\n");
