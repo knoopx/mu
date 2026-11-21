@@ -1,7 +1,4 @@
-import { existsSync, readFileSync, renameSync } from "node:fs";
-import { join } from "node:path";
 import { Listeners } from "../../core/lib/utils/observer";
-import { muStateDir } from "../../core/lib/utils/paths";
 import { MAX_PANEL_HITS, MAX_REVISION_ROWS } from "../constants";
 import type {
   GuardrailDomain,
@@ -13,7 +10,7 @@ import type {
   StoredGuardrailFixture,
   StoredGuardrailRule,
 } from "../types";
-import { guardrailsDbDisplay, guardrailsDbPath } from "./db";
+import { guardrailsDbDisplay } from "./db";
 import {
   domainArmedOf,
   ruleArmedOf,
@@ -44,42 +41,6 @@ export const hitRackOf = (
     : [...hits.slice().reverse(), ...standing].slice(0, MAX_PANEL_HITS);
 
 const REASON_SWITCH = "flipped in the guardrails panel";
-const REASON_IMPORT = "switched off before mu kept guardrails in a database";
-
-const LEGACY_STATE_FILE = "guardrails.json";
-
-interface LegacyState {
-  armed: boolean;
-  disarmed: string[];
-  disarmedRules: string[];
-}
-
-function readLegacyState(
-  env: NodeJS.ProcessEnv = process.env,
-): LegacyState | null {
-  const path = join(muStateDir(env), LEGACY_STATE_FILE);
-  if (!existsSync(path)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    return null;
-  }
-  try {
-    renameSync(path, `${path}.imported`);
-  } catch {}
-  if (typeof parsed !== "object" || parsed === null) return null;
-  const record = parsed as Record<string, unknown>;
-  const names = (value: unknown): string[] =>
-    Array.isArray(value)
-      ? value.filter((name): name is string => typeof name === "string")
-      : [];
-  return {
-    armed: record["armed"] !== false,
-    disarmed: names(record["disarmed"]),
-    disarmedRules: names(record["disarmed_rules"]),
-  };
-}
 
 class GuardrailsStore {
   private domains: GuardrailDomain[] = [];
@@ -97,7 +58,6 @@ class GuardrailsStore {
 
   constructor() {
     this.load();
-    this.importLegacyState();
     this.snapshot = this.build();
   }
 
@@ -143,23 +103,6 @@ class GuardrailsStore {
     this.load();
     this.publish();
     return this.storeError;
-  }
-
-  private importLegacyState(): void {
-    const saved = readLegacyState();
-    if (saved === null) return;
-    const path = guardrailsDbPath();
-    if (!saved.armed)
-      for (const domain of this.domains)
-        setDomainArmed(domain.name, false, REASON_IMPORT, path);
-    for (const name of saved.disarmed)
-      setDomainArmed(name, false, REASON_IMPORT, path);
-    for (const id of saved.disarmedRules) {
-      const rule = this.rules.find((entry) => entry.id === id);
-      if (rule !== undefined)
-        setRuleArmed(rule, false, REASON_IMPORT, null, path);
-    }
-    this.load();
   }
 
   isArmed(domain: string): boolean {
