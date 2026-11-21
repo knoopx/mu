@@ -14,7 +14,6 @@ import {
 import { askStore } from "../src/plugins/interaction/lib/store";
 
 import { runQuery } from "../src/plugins/duckdb/lib/query";
-import { planOf } from "../src/plugins/planning/lib/steps";
 import { skillBandRows } from "../src/plugins/skills/test/skills";
 import { SESSION_ITEMS } from "../src/plugins/core/test/fixtures/photo-strip";
 import { AGENT_JOB_ITEMS } from "../src/plugins/core/test/fixtures/agent-jobs";
@@ -69,12 +68,6 @@ import { TYPESCRIPT_ITEMS } from "../src/plugins/typescript/test/fixtures/checke
 stubProjectFolders();
 import { BANNER_REPO } from "../test/fixtures/bannerRepo";
 import { CHART_ITEM, RUN_FIGURE, RUN_ITEM } from "../test/fixtures/chart";
-import {
-  PLAN_LATER_ITEM,
-  PLAN_LATER_PARAMS,
-  PLAN_OPEN_ITEM,
-  PLAN_OPEN_PARAMS,
-} from "../test/fixtures/plan";
 import {
   GITHUB_REPO_ITEM,
   GITHUB_PR_ITEM,

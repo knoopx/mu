@@ -50,12 +50,6 @@ duckdb runs one SQL statement and answers with rows. Database belongs to the pan
 
 ![The table a run made, on the pane above the conversation](docs/screens/database-pane.png)
 
-## planning
-
-planning writes plan for work in hand: one ordered list of steps, and every write sends whole list. Each step carries its words and how long it ran, and shows done, current or not started. Pane shows same lane above conversation and says how far work has got.
-
-![The plan with timings: each step and how long it ran](docs/screens/plan.png)
-
 ## symbols
 
 symbols finds every definition in project and everywhere it is used. Outline lists definitions one file holds, with kind, name, line, what encloses it and first line of declaration. Find finds file that declares name and ranks results by how many other files reach definition. References lists every file that uses name and says what each use is: call, type, write, member access or import. Dependencies say what reaches file and what file reaches, give how many arrive and how many leave, mark each link that only carries types, and name the import cycle when the file sits in one.

@@ -7,7 +7,6 @@ import { CORE_IDENTITY } from "./core/identity";
 import { LENSES_IDENTITY } from "./lenses/identity";
 import { TOOLSETS_IDENTITY } from "./toolsets/identity";
 import { SKILLS_IDENTITY } from "./skills/identity";
-import { PLANNING_IDENTITY } from "./planning/identity";
 import { INTERACTION_IDENTITY } from "./interaction/identity";
 import { WEB_SEARCH_IDENTITY } from "./web-search/identity";
 import { WEB_FETCH_IDENTITY } from "./web-fetch/identity";
@@ -131,20 +130,6 @@ const BUILT_IN: readonly PluginRosterEntry[] = [
     load: () =>
       import("./skills/plugin").then((module) =>
         claim("skills", module.skillsPlugin),
-      ),
-  },
-  {
-    name: "planning",
-
-    identity: PLANNING_IDENTITY,
-
-    origin: "built-in",
-
-    where: "",
-
-    load: () =>
-      import("./planning/plugin").then((module) =>
-        claim("planning", module.planningPlugin),
       ),
   },
   {
