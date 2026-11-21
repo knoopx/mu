@@ -1,11 +1,3 @@
-/**
- * What is actually conflicted, which is not what a warning in a prompt says.
- *
- * A clean repo gets its own status (`none`) so the log answers with a check
- * rather than an empty table, and an empty scope means the working copy
- * alone — the one conflict the user can be standing in.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -13,31 +5,25 @@ import type { PluginTool } from "../../core/lib/plugin/manifest";
 import { VCS_CONFLICTS_TOOL } from "../constants";
 import { failedResult, noRepoResult, type VcsBlank } from "../lib/answer";
 import { jjRoot, runConflicts } from "../lib/ops";
-import {
-  blocks,
-  statusTable,
-  tableOf,
-  toolResult,
-} from "../../core/lib/agent/toolText";
+import { blocks, tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsConflictsDetails, VcsConflictsParams } from "../types";
+import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   rev: Type.Optional(
     Type.String({
       description:
-        "Revision scope — a jj change ID, commit ID, or revset (e.g. `@`, `@-`); the search is `rev::conflicts()`. Empty reads the working copy only.",
+        "What to search — a change id, a commit hash, a bookmark, or a revision expression (e.g. `@`, `@-`). Empty reads the working copy only.",
     }),
   ),
 });
 
-/** Every conflicted revision is listed on its own: a conflict is per file, per revision, never global. */
 async function executeVcsConflicts(
   params: VcsConflictsParams,
 ): Promise<AgentToolResult<VcsConflictsDetails>> {
   const rev = (params.rev ?? "").trim();
 
   const blank: VcsBlank<VcsConflictsDetails> = {
-    vcs: "jj",
     rev,
     conflict_count: 0,
     file_count: 0,
@@ -54,7 +40,7 @@ async function executeVcsConflicts(
     found.status === "none"
       ? "no conflicts found"
       : blocks(
-          statusTable({ vcs: "jj", rev: found.scope, status: "ok" }),
+          "",
           tableOf(
             found.rows.map((row) => ({
               change: row.change,
@@ -77,26 +63,24 @@ async function executeVcsConflicts(
   });
 }
 
-/** Read-only — a conflict is reported, never merged, and no merge tool is started. */
 export const vcsConflictsTool: PluginTool<
   typeof Parameters,
   VcsConflictsDetails
 > = {
   name: VCS_CONFLICTS_TOOL,
+  toolsets: [VCS_TOOLSET],
   icon: "merge",
   label: "VCS conflicts",
   description:
-    "Reports the ACTUAL unresolved conflicts of a jujutsu repo: the conflicted revisions (the " +
-    "`conflicts()` revset inside a scope) and, per revision, the conflicted files with their " +
-    "sides — one row per file with the change, commit, path, side count, and whether it sits " +
-    "in the working copy. Empty scope reads the working copy alone. jj-only: a location " +
-    "without a `.jj/` marker is `unsupported`. Read-only — `jj log` and `jj resolve --list` " +
-    "only, no merge tool is started.",
-  promptSnippet:
-    "List the revisions and files that are actually conflicted in a jj repo",
+    "Reports the unresolved conflicts in the repository. It lists the revisions that have " +
+    "conflicts and, for each, the conflicted files: the change, the commit, the path, the " +
+    "number of sides, and whether the file is in the working copy. With no scope it checks " +
+    "the working copy only. A repository with no conflicts reports none. Read-only: nothing " +
+    "is resolved.",
+  promptSnippet: "List the revisions and files that have conflicts",
   promptGuidelines: [
-    "Check vcs-conflicts before writing a description or splitting: a conflict is the state a message has to account for.",
-    "`sides` names the sides of each conflict; an empty `sides` means `jj resolve --list` reported the file with no side counts.",
+    "Check vcs-conflicts before writing a description or splitting a change: a conflict is part of the state a description should account for.",
+    "`sides` gives the number of sides of each conflict. An empty `sides` means the file is conflicted and the side count is unknown.",
   ],
 
   executionMode: "parallel",

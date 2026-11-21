@@ -1,24 +1,8 @@
-/**
- * The files of one change, and the preview of one of them.
- *
- * A change's file list and the preview under it are read from jj whenever the
- * selection moves, and a refresh of the stack re-reads them while trying to
- * keep the reader on the same file. Neither is the stack's own business, so
- * they are held here. A text file is previewed as its patch; a picture is
- * previewed as its bytes at the change and at the change's parent, because no
- * patch describes a picture.
- */
 import { useCallback, useRef, useState } from "react";
 import { useRepoSource } from "../components/RepoSource";
 import { imageDataUrl, isImageFile } from "../lib/preview";
 import { type Change, type FileChange } from "adwaita-gpuix";
 
-/**
- * The two pictures of an image change, as srcs; "" where there is no side.
- *
- * A read is two jj calls, so it says which file it is for and whether it has
- * finished: the panel only ever paints the picture of the file it is on.
- */
 export interface ChangeImage {
   path: string;
 
@@ -39,10 +23,8 @@ export interface ChangeFiles {
   patch: string;
   image: ChangeImage | null;
 
-  /** read the files of `change`, keeping `fileIndex` or the file being read */
   show(change: Change | undefined, fileIndex?: number): Promise<void>;
 
-  /** read one file's preview, leaving the file list as it is */
   select(change: Change | undefined, index: number): void;
 
   setFileSel(index: number): void;
@@ -59,7 +41,6 @@ export function useChangeFiles(): ChangeFiles {
 
   const source = useRepoSource();
 
-  /** A slow read must not land after a newer selection has. */
   const seqRef = useRef(0);
 
   const readImage = useCallback(

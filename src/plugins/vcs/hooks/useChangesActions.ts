@@ -1,6 +1,3 @@
-/**
- * PROBE MARKER
- */
 import { useCallback } from "react";
 import type { ToastFn } from "adwaita-gpuix";
 import {
@@ -8,6 +5,7 @@ import {
   listBookmarks,
   restoreFile,
   splitFileChange,
+  type WriteOutcome,
 } from "../lib/repo";
 import { openPanelFile } from "../lib/fileOpen";
 import {
@@ -19,19 +17,14 @@ import { SHORT_CHANGE_ID } from "../constants";
 import { STACK_MUTATIONS } from "../lib/keymap";
 import { type Change } from "adwaita-gpuix";
 import type { ChangeWrites } from "./useChangeWrites";
-import type { ChangesOverlay } from "./useChangesOverlay";
 import type { StackData } from "./useChangeStackData";
 
 export interface ChangesActionsOptions {
   toast: ToastFn;
   data: StackData;
   writes: ChangeWrites;
-  overlay: ChangesOverlay;
 
-  checked: ReadonlySet<string>;
-
-  toggleChecked(changeId: string): void;
-  clearChecked(): void;
+  openBookmark(): void;
 
   onPickText(text: string): void;
 
@@ -48,11 +41,11 @@ interface StackActionContext {
   change: Change;
 
   insert(): void;
-  openBookmark(changeId: string): void;
-  mutate(call: (changeId: string) => Promise<string>): void;
+
+  openBookmark(): void;
+  mutate(call: (changeId: string) => Promise<WriteOutcome>): void;
   describe(): boolean;
   split(): void;
-  select(): void;
   push(): void;
 }
 
@@ -67,16 +60,12 @@ function stackActionOf(id: string, ctx: StackActionContext): boolean {
     return true;
   }
   if (id === "bookmark") {
-    ctx.openBookmark(ctx.change.change_id);
+    ctx.openBookmark();
     return true;
   }
   if (id === "describe") return ctx.describe();
   if (id === "split") {
     ctx.split();
-    return true;
-  }
-  if (id === "select") {
-    ctx.select();
     return true;
   }
   if (id === "push") {
@@ -122,57 +111,22 @@ function fileActionOf(id: string, ctx: FileActionContext): boolean {
   return false;
 }
 
-function describeNotice(targets: readonly string[]): string {
-  return targets.length === 1
-    ? `Describing ${targets[0]?.slice(0, SHORT_CHANGE_ID)}`
-    : `Describing ${String(targets.length)} changes`;
-}
-
 export function useChangesActions(
   options: ChangesActionsOptions,
 ): ChangesActions {
-  const {
-    toast,
-    data,
-    writes,
-    overlay,
-    checked,
-    toggleChecked,
-    clearChecked,
-    onPickText,
-    onInstruction,
-  } = options;
+  const { toast, data, writes, openBookmark, onPickText, onInstruction } =
+    options;
   const { selectedChange, runMutation, sentToAgent } = writes;
 
-  const descriptionOf = useCallback(
-    (changeId: string): string => {
-      const change = data.rows.find((row) => row.change_id === changeId);
-      return change?.description ?? "";
-    },
-    [data.rows],
-  );
-
-  const describeTargets = useCallback((): string[] => {
-    const ids = Array.from(checked);
-    if (ids.length > 0) return ids;
-    const change = selectedChange();
-    return change === undefined ? [] : [change.change_id];
-  }, [checked, selectedChange]);
-
   const runDescribe = useCallback((): boolean => {
-    const targets = describeTargets();
-    if (targets.length === 0) return false;
-    onInstruction(describeInstruction(targets, targets.map(descriptionOf)));
-    sentToAgent(describeNotice(targets));
-    clearChecked();
+    const change = selectedChange();
+    if (change === undefined) return false;
+    onInstruction(
+      describeInstruction([change.change_id], [change.description]),
+    );
+    sentToAgent(`Describing ${change.change_id.slice(0, SHORT_CHANGE_ID)}`);
     return true;
-  }, [
-    clearChecked,
-    describeTargets,
-    descriptionOf,
-    onInstruction,
-    sentToAgent,
-  ]);
+  }, [onInstruction, sentToAgent, selectedChange]);
 
   const pushBookmarks = useCallback(async (): Promise<void> => {
     const change = selectedChange();
@@ -198,7 +152,7 @@ export function useChangesActions(
         insert: (): void => {
           onPickText(change.change_id.slice(0, SHORT_CHANGE_ID));
         },
-        openBookmark: overlay.openBookmark,
+        openBookmark,
         mutate: (mutate) => {
           void runMutation(() => mutate(change.change_id));
         },
@@ -211,7 +165,6 @@ export function useChangesActions(
             `Splitting ${change.change_id.slice(0, SHORT_CHANGE_ID)}`,
           );
         },
-        select: (): void => toggleChecked(change.change_id),
         push: (): void => {
           void pushBookmarks();
         },
@@ -220,13 +173,12 @@ export function useChangesActions(
     [
       onInstruction,
       onPickText,
-      overlay.openBookmark,
+      openBookmark,
       pushBookmarks,
       runDescribe,
       runMutation,
       selectedChange,
       sentToAgent,
-      toggleChecked,
     ],
   );
 

@@ -1,16 +1,3 @@
-/**
- * The operation log, and the one operation the panel stands on.
- *
- * jj's op log is newest-first and every operation is immutable, so two things
- * fall out. A refresh keeps the cursor on the *operation* it was on, because a
- * row number would walk it backwards through history every time the repo moves.
- * And an operation's patch, once read, is never wrong, so it is kept and not
- * read again — the whole history is too big to hold, so the panel drops the lot
- * rather than tracking an eviction order for a preview.
- *
- * The files of an operation are not a separate read: one `jj op diff` answers
- * the operation as one patch, and `opPatchFiles` cuts it into rows.
- */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRepoSource } from "../components/RepoSource";
 import { opPatchFiles, type OpPatchFile } from "../lib/opPatch";
@@ -18,7 +5,6 @@ import { OPLOG_PANEL_ROWS, OP_PATCH_CACHE } from "../constants";
 import { useRepoWatch } from "./useRepoWatch";
 import type { OplogRow } from "../types";
 
-/** The panel's latest answers, read at the moment a key is handled. */
 export interface OplogSnapshot {
   rows: OplogRow[];
   sel: number;
@@ -38,7 +24,6 @@ export interface OplogData {
   files: OpPatchFile[];
   fileSel: number;
 
-  /** the block of the file the cursor is on, header included */
   patch: string;
 
   error: string | null;
@@ -51,12 +36,6 @@ export interface OplogData {
   refresh(): Promise<void>;
 }
 
-/**
- * Keep the panel on the operation it was on. A refresh prepends, so the cursor
- * follows the operation id rather than the row number, and an operation that
- * has left the list — undone, or pushed past the row cap — puts the cursor on
- * the newest one, which is where the repo stands.
- */
 function keepSelection(
   before: OplogSnapshot,
   next: readonly OplogRow[],
@@ -88,7 +67,6 @@ export function useOplogData(options: OplogDataOptions): OplogData {
   });
   liveRef.current = { rows, sel, fileSel: at, files };
 
-  /** A slow read must not land after a newer selection has. */
   const seqRef = useRef(0);
   const cacheRef = useRef(new Map<string, string>());
 
@@ -121,7 +99,7 @@ export function useOplogData(options: OplogDataOptions): OplogData {
 
   const refresh = useCallback(async (): Promise<void> => {
     if (!enabled) return;
-    const out = await source.oplog(OPLOG_PANEL_ROWS, 0, false, true);
+    const out = await source.oplog(OPLOG_PANEL_ROWS, 0, false);
     if (out.status === "failed") {
       setError(out.error);
       return;

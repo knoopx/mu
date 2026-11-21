@@ -1,19 +1,11 @@
-/**
- * One list of a vcs panel.
- *
- * The change stack and the operation log hold different rows in the same shape:
- * a virtual window the renderer scrolls, a row slot per row, and a cursor the
- * list keeps in view. The panel says which row is selected and what one row of
- * its rows looks like; the window, the following and the slot are here.
- */
 import { useEffect, type JSX, type ReactNode } from "react";
 import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
-import { useListFollow, useListWindow, VirtualListPanel } from "adwaita-gpuix";
+import { useListFollow, VirtualListPanel } from "adwaita-gpuix";
+import { useListWindow } from "../../core/lib/ui/listWindow";
 import { ROW_HEIGHT } from "../../core/lib/ui/tokens";
 import { usePanelChrome } from "../../core/lib/composer/chrome";
 
 export interface PanelListProps<T> {
-  /** the panel's own cap is applied before this is called */
   rows: readonly T[];
 
   sel: number;
@@ -34,7 +26,7 @@ export function PanelList<T>({
 }: PanelListProps<T>): JSX.Element {
   const s = usePanelChrome();
   const renderer = useGpuixRequired();
-  const win = useListWindow(rows.length, ROW_HEIGHT);
+  const win = useListWindow(rows.length, ROW_HEIGHT, sel, renderer, listRef);
   const follow = useListFollow(listRef, renderer, ROW_HEIGHT);
 
   useEffect(() => {

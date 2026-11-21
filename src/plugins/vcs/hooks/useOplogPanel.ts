@@ -1,17 +1,3 @@
-/**
- * The operation log panel.
- *
- * jj records every change it makes to the repo as an operation, and this panel
- * is that record read three ways — the operations, the files one operation
- * moved, the patch of one file — under a keymap that either moves a cursor or
- * rewinds the repo. The reads are useOplogData's; this file wires them to the
- * cursor, the keys and the one write the panel runs itself.
- *
- * Restoring is that write, and the one it may run alone: jj's own answer to a
- * mistake is an operation, and standing on the operation you want back is the
- * whole reason the panel exists. A change's describes and splits go to the agent
- * instead, because those are the tools the agent holds.
- */
 import { useCallback, useEffect, useState } from "react";
 import { useAdwaita, type ToastFn } from "adwaita-gpuix";
 import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
@@ -84,7 +70,6 @@ export function useOplogPanel(options: OplogPanelOptions): OplogPanelState {
     rowHeight,
   });
 
-  /** With no files under the cursor there is no right half to hold the focus. */
   useEffect(() => {
     if (data.files.length === 0) setFocus("stack");
   }, [data.files.length]);
@@ -95,12 +80,6 @@ export function useOplogPanel(options: OplogPanelOptions): OplogPanelState {
     setError: data.setError,
   });
 
-  /**
-   * `u` and `U` are jj's own undo and redo and need no operation under the
-   * cursor. `r` does: it restores to the operation the cursor stands on, and
-   * the newest operation is where the repo already stands, so restoring to it
-   * says so instead of writing a no-op into the log it is reading.
-   */
   const oplogAction = useCallback(
     (id: string): boolean => {
       if (id === "undo") {
@@ -126,12 +105,6 @@ export function useOplogPanel(options: OplogPanelOptions): OplogPanelState {
     [data, runMutation, toast],
   );
 
-  /**
-   * An operation's files are history, but the paths it names are the working
-   * copy's: `o` and `e` hand the one under the cursor to the desktop or the
-   * editor, and a file the operation took out of the tree is refused as gone
-   * rather than opened. Nothing is inserted, split or discarded out of them.
-   */
   const oplogFileAction = useCallback(
     (id: string): boolean => {
       if (id !== "open" && id !== "edit") return false;
@@ -153,13 +126,12 @@ export function useOplogPanel(options: OplogPanelOptions): OplogPanelState {
       const id = matchPanelKey("oplog", focus, key, mods);
       if (focus === "stack")
         return runOplogKey(id, {
-          rowCount: data.rows.length,
           actionsOpen,
           canFocusFiles: data.live().files.length > 0,
           nav: nav.goList,
           focusFiles: () => setFocus("files"),
-          first: () => data.selectOp(0),
-          last: () => data.selectOp(data.rows.length - 1),
+          first: nav.firstList,
+          last: nav.lastList,
           run: oplogAction,
         });
 
@@ -168,6 +140,8 @@ export function useOplogPanel(options: OplogPanelOptions): OplogPanelState {
         nav: nav.goFile,
         focusStack: () => setFocus("stack"),
         scroll: (down) => refs.scrollDiff(down),
+        first: nav.firstFile,
+        last: nav.lastFile,
         pick: () => false,
         run: oplogFileAction,
       });

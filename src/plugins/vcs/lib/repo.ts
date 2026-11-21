@@ -42,15 +42,6 @@ export function findWorkspaceRoot(cwd?: string): string {
   }
 }
 
-/**
- * The one call that speaks to the change-tracking CLI.
- *
- * It is private on purpose: a caller outside this file names a revision, a set of
- * files and a message, never a binary and a flag, and gets one of the plugin's own
- * status words back. What used to be exported here — `run(binary, …)` — let a
- * caller in another plugin name `jj` and pick the command that answers its
- * question, and the app ended up with two clients of the repo reading it two ways.
- */
 async function run(
   binary: string,
   args: string[],
@@ -177,7 +168,6 @@ export async function listBookmarks(): Promise<Bookmark[]> {
   return parseBookmarkList(await vcsOk([...BOOKMARK_LIST_ARGS]));
 }
 
-/** One row of `bookmark list`, read for the header: the name, and whether it stands here. */
 interface BookmarkRow {
   name: string;
   present: boolean;
@@ -211,24 +201,9 @@ const pickBookmark = (rows: BookmarkRow[]): string | null => {
   return row === undefined ? null : row.name;
 };
 
-/**
- * The bookmark the working copy stands on, or null when it stands on none.
- *
- * The stack's head first, because that is the bookmark a reader means; the widest
- * list only when the head carries none. Null, not a word: a header that has no
- * bookmark has nothing to show, and the sentence for that is the window's, not the
- * repo's.
- */
 export function currentBookmark(cwd?: string): string | null {
   const atHead = pickBookmark(bookmarkRows(["-r", "@"], cwd));
   return atHead ?? pickBookmark(bookmarkRows([], cwd));
-}
-
-/** How many files the repo tracks, or null when it will not say. */
-export async function trackedFileCount(cwd?: string): Promise<number | null> {
-  const out = await vcsQuiet(["file", "list"], cwd);
-  if (out === null) return null;
-  return out.split("\n").filter((line) => line.trim().length > 0).length;
 }
 
 export function bookmarkNamesFor(
@@ -246,7 +221,6 @@ const filesCache = new Map<string, FileChange[]>();
 const patchCache = new Map<string, string>();
 const blobCache = new Map<string, Uint8Array | null>();
 
-/** A picture the panel will paint: big files stay in the repo, not in memory. */
 const MAX_BLOB_BYTES = 8 * 1024 * 1024;
 async function cacheKey(changeId: string): Promise<string> {
   const head =
@@ -293,15 +267,6 @@ export async function getRawDiff(
   return out;
 }
 
-/**
- * The bytes of one file of a change: at the change itself, or at its first
- * parent.
- *
- * A patch is text and `run` decodes stdout as text, which would eat a picture,
- * so a picture is read from jj's own content store, binary-safe. Null means jj
- * had no such file there — an added picture has no before, a deleted picture no
- * after — or that it is too big to hand over.
- */
 export async function loadFileBytes(
   changeId: string,
   filePath: string,
@@ -332,85 +297,31 @@ export async function loadFileBytes(
   blobCache.set(key, bytes);
   return bytes;
 }
-export interface HunkRange {
-  start: number;
-  lines: number;
+
+export interface WriteOutcome {
+  message: string;
+  cursor?: string;
 }
 
-export interface HunkBlock {
-  index: number;
-  id: string;
-  type: string;
-  removed: string;
-  added: string;
-  before: HunkRange;
-  after: HunkRange;
-}
-
-export interface FileHunks {
-  path: string;
-  status: string;
-  hunks: HunkBlock[];
-}
-
-export interface HunkListResult {
-  files: FileHunks[];
-}
-async function runHunkSpec(
-  changeId: string,
-  selections: Array<{ file_path: string; hunk_id: string }>,
-  defaultAction: "keep" | "reset",
-  message: string,
-): Promise<void> {
-  const { tmpdir } = await import("node:os");
-  const { writeFileSync, rmSync } = await import("node:fs");
-  const files: Record<string, { ids: string[] }> = {};
-  for (const sel of selections)
-    (files[sel.file_path] ??= { ids: [] }).ids.push(sel.hunk_id);
-  const specPath = join(tmpdir(), `mu-hunk-spec-${process.pid}.json`);
-  writeFileSync(specPath, JSON.stringify({ files, default: defaultAction }));
-  try {
-    const res = await vcsHunk([
-      "split",
-      "-r",
-      changeId,
-      "-f",
-      specPath,
-      message,
-    ]);
-    if (res.code !== 0) throw new Error(res.stderr.trim());
-  } finally {
-    rmSync(specPath, { force: true });
-  }
-}
-export async function newChange(changeId: string): Promise<string> {
+export async function newChange(changeId: string): Promise<WriteOutcome> {
   await vcsOk(["new", changeId]);
-  return `Created new change on ${changeId.slice(0, 8)}`;
+  return { message: `Created new change on ${changeId.slice(0, 8)}` };
 }
 
-export async function editChange(changeId: string): Promise<string> {
+export async function editChange(changeId: string): Promise<WriteOutcome> {
   await vcsOk(["edit", changeId]);
-  return `Set working copy to ${changeId.slice(0, 8)}`;
+  return { message: `Set working copy to ${changeId.slice(0, 8)}` };
 }
 
-export async function abandonChange(changeId: string): Promise<string> {
+export async function abandonChange(changeId: string): Promise<WriteOutcome> {
   await vcsOk(["abandon", changeId]);
-  return `Abandoned change ${changeId.slice(0, 8)}`;
+  return { message: `Abandoned change ${changeId.slice(0, 8)}` };
 }
 
-/**
- * The files pane's split: the file under the cursor moves out of the change
- * into a new change stacked directly below it, in one write the panel runs.
- *
- * A whole change split into coherent commits needs a reader, so the stack's
- * split is the agent's. One named file needs no judgement, so this is the
- * panel's own write, and the new change takes jj's message in the words
- * ../changes gives it.
- */
 export async function splitFileChange(
   changeId: string,
   filePath: string,
-): Promise<string> {
+): Promise<WriteOutcome> {
   const message = `Moved ${filePath} from change ${changeId.slice(0, SHORT_CHANGE_ID)} to a new change`;
   await vcsOk([
     "split",
@@ -422,7 +333,7 @@ export async function splitFileChange(
     changeId,
     filePath,
   ]);
-  return message;
+  return { message };
 }
 
 async function parentChangeId(changeId: string): Promise<string | null> {
@@ -440,66 +351,64 @@ async function parentChangeId(changeId: string): Promise<string | null> {
   return first !== undefined && first.length > 0 ? first : null;
 }
 
-export async function squashChange(changeId: string): Promise<string> {
+export async function squashChange(changeId: string): Promise<WriteOutcome> {
   const parent = await parentChangeId(changeId);
   if (parent === null) throw new Error("Cannot squash root change (no parent)");
   await vcsOk(["squash", "-u", "-r", changeId]);
-  return "Squashed change into parent";
+  return {
+    message: `Squashed into ${parent.slice(0, SHORT_CHANGE_ID)}`,
+    cursor: parent,
+  };
 }
 
-export async function revertChange(changeId: string): Promise<string> {
+export async function revertChange(changeId: string): Promise<WriteOutcome> {
   await vcsOk(["revert", changeId]);
-  return `Reverted change ${changeId.slice(0, 8)}`;
+  return { message: `Reverted change ${changeId.slice(0, 8)}` };
 }
 
-/**
- * Rewinding the repo itself, which is what jj's operation log is for.
- *
- * These three are the op log panel's keys, and they move the whole workspace,
- * not one change — which is why the panel says what it did and re-reads every
- * list after them. jj names the operation it restored to in its own words.
- */
-export async function undoOperation(): Promise<string> {
+export async function undoOperation(): Promise<WriteOutcome> {
   await vcsOk(["undo"]);
-  return "Undid the last operation";
+  return { message: "Undid the last operation" };
 }
 
-export async function redoOperation(): Promise<string> {
+export async function redoOperation(): Promise<WriteOutcome> {
   await vcsOk(["redo"]);
-  return "Redid the last undone operation";
+  return { message: "Redid the last undone operation" };
 }
 
-export async function restoreOperation(opId: string): Promise<string> {
+export async function restoreOperation(opId: string): Promise<WriteOutcome> {
   await vcsOk(["op", "restore", opId]);
-  return `Restored to operation ${opId.slice(0, SHORT_OP_ID)}`;
+  return { message: `Restored to operation ${opId.slice(0, SHORT_OP_ID)}` };
 }
 
 export async function restoreFile(
   changeId: string,
   filePath: string,
-): Promise<string> {
+): Promise<WriteOutcome> {
   await vcsOk(["restore", "--changes-in", changeId, filePath]);
-  return `Discarded changes in '${filePath}'`;
+  return { message: `Discarded changes in '${filePath}'` };
 }
 
 export async function setBookmarkToChange(
   bookmarkName: string,
   changeId: string,
-): Promise<string> {
+): Promise<WriteOutcome> {
   const name = bookmarkName.split("@")[0]?.trim() ?? "";
   if (name.length === 0) throw new Error("Bookmark name is required");
   await vcsOk(["bookmark", "set", "--allow-backwards", name, "-r", changeId]);
-  return `Set bookmark '${name}' to ${changeId.slice(0, 8)}`;
+  return { message: `Set bookmark '${name}' to ${changeId.slice(0, 8)}` };
 }
 
-export async function forgetBookmark(bookmarkRef: string): Promise<string> {
+export async function forgetBookmark(
+  bookmarkRef: string,
+): Promise<WriteOutcome> {
   const name = bookmarkRef.split("@")[0]?.trim() ?? "";
-  if (name.length === 0) return "";
+  if (name.length === 0) return { message: "" };
   await vcsOk(["bookmark", "forget", "--include-remotes", name]);
-  return `Forgot bookmark '${name}'`;
+  return { message: `Forgot bookmark '${name}'` };
 }
 
-export async function pushBookmarks(names: string[]): Promise<string> {
+export async function pushBookmarks(names: string[]): Promise<WriteOutcome> {
   for (const name of names) await vcsOk(["git", "push", "-b", name]);
-  return `Pushed ${names.length} bookmark(s)`;
+  return { message: `Pushed ${names.length} bookmark(s)` };
 }

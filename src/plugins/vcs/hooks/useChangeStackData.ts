@@ -1,21 +1,13 @@
-/**
- * The changes panel's own reading of the repo.
- *
- * The panel shows the changes of a revset; a refresh re-reads them and keeps
- * the reader on the change they were on, and a watch on jj's op log head runs
- * that refresh whenever the repo moves underneath the panel. The files and the
- * patch under a change are read elsewhere — see useChangeFiles.
- */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { failMessage } from "../lib/repo";
+import { cursorAfterRefresh } from "../lib/selection";
 import { useRepoSource } from "../components/RepoSource";
-import { REVSETS } from "../constants";
+import { DEFAULT_REVSET, REVSETS } from "../constants";
 import { bookmarksByChange, type Change, type FileChange } from "adwaita-gpuix";
 import { RevsetDef } from "../types";
 import { type ChangeImage, useChangeFiles } from "./useChangeFiles";
 import { useRepoWatch } from "./useRepoWatch";
 
-/** The panel's latest answers, read at the moment a key is handled. */
 export interface StackSnapshot {
   allChanges: Change[];
   sel: number;
@@ -31,7 +23,10 @@ export interface StackDataOptions {
 
 export interface StackData {
   revsets: readonly RevsetDef[];
+
   currentRevset: string;
+
+  revsetLabel: string;
   rows: Change[];
   sel: number;
   files: FileChange[];
@@ -47,38 +42,21 @@ export interface StackData {
   selectChange(index: number): void;
   selectFile(index: number): void;
   setError(message: string | null): void;
-  applyRevset(revset: string): void;
-  refresh(): Promise<void>;
-}
 
-/**
- * Keep the panel on the change it was on. A refresh reorders the stack, so the
- * selection follows the change id rather than the row number, and a selection
- * that has left the list lands at its end.
- */
-function keepSelection(before: StackSnapshot, next: readonly Change[]): number {
-  const keep = before.allChanges[before.sel]?.change_id;
-  const found =
-    keep === undefined
-      ? before.sel
-      : Math.max(
-          0,
-          next.findIndex((change) => change.change_id === keep),
-        );
-  return Math.min(found, Math.max(next.length - 1, 0));
+  applyRevset(revset: RevsetDef): void;
+
+  refresh(standOn?: string): Promise<void>;
 }
 
 export function useChangeStackData(options: StackDataOptions): StackData {
   const { cwd, enabled } = options;
 
-  const [revsetIndex, setRevsetIndex] = useState(0);
+  const [revset, setRevset] = useState<RevsetDef>(DEFAULT_REVSET);
   const [allChanges, setAllChanges] = useState<Change[]>([]);
   const [sel, setSel] = useState(0);
   const [bookmarks, setBookmarks] = useState<Map<string, string[]>>(new Map());
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const revset = REVSETS[Math.min(revsetIndex, REVSETS.length - 1)];
 
   const {
     files,
@@ -97,32 +75,35 @@ export function useChangeStackData(options: StackDataOptions): StackData {
 
   const resetSelectionRef = useRef(false);
 
-  const refresh = useCallback(async (): Promise<void> => {
-    if (!enabled) return;
-    try {
-      const [chs, bms, cur] = await Promise.all([
-        source.changes(revset.revset),
-        source.bookmarks(),
-        source.currentChangeId(),
-      ]);
-      setAllChanges(chs);
-      setBookmarks(bookmarksByChange(bms));
-      setCurrentId(cur);
-      setError(null);
-      if (resetSelectionRef.current) {
-        resetSelectionRef.current = false;
-        setSel(0);
-        setFileSel(0);
-        await showFiles(chs[0], 0);
-        return;
+  const refresh = useCallback(
+    async (standOn?: string): Promise<void> => {
+      if (!enabled) return;
+      try {
+        const [chs, bms, cur] = await Promise.all([
+          source.changes(revset.revset),
+          source.bookmarks(),
+          source.currentChangeId(),
+        ]);
+        setAllChanges(chs);
+        setBookmarks(bookmarksByChange(bms));
+        setCurrentId(cur);
+        setError(null);
+        if (resetSelectionRef.current) {
+          resetSelectionRef.current = false;
+          setSel(0);
+          setFileSel(0);
+          await showFiles(chs[0], 0);
+          return;
+        }
+        const next = cursorAfterRefresh(liveRef.current, chs, standOn);
+        setSel(next);
+        await showFiles(chs[next]);
+      } catch (e) {
+        setError(failMessage(e));
       }
-      const next = keepSelection(liveRef.current, chs);
-      setSel(next);
-      await showFiles(chs[next]);
-    } catch (e) {
-      setError(failMessage(e));
-    }
-  }, [enabled, revset.revset, showFiles, setFileSel, source]);
+    },
+    [enabled, revset.revset, showFiles, setFileSel, source],
+  );
 
   useEffect(() => {
     void refresh();
@@ -148,16 +129,16 @@ export function useChangeStackData(options: StackDataOptions): StackData {
     [selectFileOf],
   );
 
-  const applyRevset = useCallback((next: string): void => {
-    const index = REVSETS.findIndex((r) => r.revset === next);
-    if (index === -1) return;
+  const applyRevset = useCallback((next: RevsetDef): void => {
+    if (next.revset.length === 0) return;
     resetSelectionRef.current = true;
-    setRevsetIndex(index);
+    setRevset(next);
   }, []);
 
   return {
     revsets: REVSETS,
     currentRevset: revset.revset,
+    revsetLabel: revset.label,
     rows: allChanges,
     sel,
     files,

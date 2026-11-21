@@ -1,26 +1,17 @@
-/**
- * Running a panel's write, and telling the reader what just happened.
- *
- * Every write goes through the same three steps: run it, say what it answered,
- * and re-read the panel so what is on screen is what the repo now holds. Writes
- * the agent makes are not run here at all — the panel only says what it asked
- * for, and says so.
- */
 import { useCallback, useRef } from "react";
 import type { ToastFn } from "adwaita-gpuix";
-import { failMessage } from "../lib/repo";
+import { failMessage, type WriteOutcome } from "../lib/repo";
 
 export interface RepoWritesOptions {
   toast: ToastFn;
 
-  /** what to re-read once the write answered — the panel's own refresh */
-  refresh(): Promise<void>;
+  refresh(standOn?: string): Promise<void>;
 
   setError(message: string | null): void;
 }
 
 export interface RepoWrites {
-  runMutation(fn: () => Promise<string>): Promise<void>;
+  runMutation(write: () => Promise<WriteOutcome>): Promise<void>;
 
   sentToAgent(what: string): void;
 }
@@ -30,13 +21,13 @@ export function useRepoWrites(options: RepoWritesOptions): RepoWrites {
   latest.current = options;
 
   const runMutation = useCallback(
-    async (fn: () => Promise<string>): Promise<void> => {
+    async (write: () => Promise<WriteOutcome>): Promise<void> => {
       const { toast, refresh, setError } = latest.current;
       try {
-        const message = await fn();
+        const { message, cursor } = await write();
         toast(message, { type: "success" });
         setError(null);
-        await refresh();
+        await refresh(cursor);
       } catch (e) {
         const failure = failMessage(e);
         setError(failure);

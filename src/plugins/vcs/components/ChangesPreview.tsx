@@ -1,17 +1,3 @@
-/**
- * The changes panel's preview pane: what one file of a change is shown as.
- *
- * The patch of a text file is read into rows and drawn as one line each, tinted
- * by what happened to it and coloured by what its text is made of; the two sides
- * of a table are handed to the table widget, which lines the rows up against
- * each other; the two pictures of an image change are painted side by side,
- * since no patch says what changed in a picture.
- *
- * The diff widget is asked for no file header of its own: the preview pane
- * shows one file at a time and that file is already named, picked, in the file
- * list above it, so a header row would only spend a row saying which file the
- * row it sits over belongs to.
- */
 import { useMemo, type JSX } from "react";
 import type { PublicInstance } from "@gpuix/react";
 import { formatSize } from "@earendil-works/pi-coding-agent";
@@ -24,7 +10,7 @@ import {
   type FileChange,
   type TabularSides,
 } from "adwaita-gpuix";
-import { mutedText } from "../../core/lib/ui/theme";
+import { mutedText, patchHeaderFill } from "../../core/lib/ui/theme";
 import { emphasisWeight, figureGap } from "../../core/lib/ui/tokens";
 import { paneGap, panelGap } from "../../core/lib/composer/chrome";
 import type { StyleDesc } from "@gpuix/react";
@@ -38,7 +24,6 @@ import type { ChangeImage } from "../hooks/useChangeFiles";
 type FileStatus = FileChange["status"];
 
 function PreviewNote({ text }: { text: string }): JSX.Element {
-  const t = useAdwaita();
   return (
     <div
       style={{
@@ -66,13 +51,8 @@ function tileStyle(t: AdwaitaTheme): StyleDesc {
   };
 }
 
-/** The corner mark a change's picture wears when the cursor is over it. */
 const PICTURE_BADGE = 24;
 
-/**
- * One side of an image change: the word the pane prints above it, the pixels it
- * holds, and the picture the viewer is handed when it is clicked over.
- */
 interface ChangeSide {
   label: string;
   src: string;
@@ -94,7 +74,6 @@ function sideOf(
   };
 }
 
-/** One picture with the side of the change it is, and how big it is. */
 function ImageTile({
   side,
   group,
@@ -141,7 +120,6 @@ function ImageTile({
   );
 }
 
-/** The before and the after of an image change, as two tiles. */
 function ImageSides({
   image,
   status,
@@ -151,9 +129,6 @@ function ImageSides({
 }): JSX.Element {
   const t = useAdwaita();
 
-  // The two sides are one group: the arrows walk from what the picture was to
-  // what it became, which is the pair the change is about. A change that only
-  // added or only removed the file has one side, and its arrows are inert.
   const sides: ChangeSide[] = [
     ...(status !== "A"
       ? [sideOf(image.path, "before", image.before, image.beforeBytes)]
@@ -182,12 +157,6 @@ function ImageSides({
   );
 }
 
-/**
- * The two widgets DiffPanel is: the diff of a file's lines, and the two tables
- * of a table file lined up. They are drawn by two components on purpose —
- * DiffPanel returns its table branch before its last hook, so one instance
- * asked to switch between them would render a different number of hooks.
- */
 function TextDiff({
   patch,
   diffRef,
@@ -196,6 +165,7 @@ function TextDiff({
 
   diffRef: { current: PublicInstance | null };
 }): JSX.Element {
+  const t = useAdwaita();
   const rows = useMemo(() => diffRowsOf(patch), [patch]);
   const tokenize = useDiffTokens(rows);
   return (
@@ -203,6 +173,7 @@ function TextDiff({
       patch={patch}
       rows={rows}
       tokenize={tokenize}
+      headerFill={patchHeaderFill(t)}
       diffRef={diffRef}
       fileHeader={false}
     />

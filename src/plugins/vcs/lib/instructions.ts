@@ -13,36 +13,26 @@ const authoringEach =
   "Author a message for each change yourself from the diff you read for it: a conventional-commit subject under 72 characters, and body bullets when that change does more than one thing.";
 
 const bounds =
-  "Do only this write: no rebase, abandon, squash, restore, reset or undo, nothing in the working copy, and no mutating jj command in bash — the write goes through the vcs tool.";
+  "Do only this write: no rebase, abandon, squash, restore, reset or undo, nothing in the working copy, and no repo command in bash — every write goes through the vcs tool.";
 
 const noInsertAfter = "Do not set insertAfter.";
 
-/** A revision is named by the change id the panel shows; jj resolves the prefix. */
 const shortId = (changeId: string): string =>
   changeId.slice(0, SHORT_CHANGE_ID);
 
-/** Change ids listed in the order the panel had them. */
 const shortIds = (changeIds: string[]): string =>
   changeIds.map(shortId).join(", ");
 
-/** The only diff command an instruction hands to bash; the read tools cover the rest. */
 const jjDiff = (changeId: string): string => `jj diff -r ${shortId(changeId)}`;
 
 const quoted = (text: string): string =>
   `"${text.replace(/\s+/g, " ").trim()}"`;
 
-/** What the change says now, so the agent edits a description instead of losing one. */
 const described = (description: string): string =>
   description.trim().length > 0
     ? `described ${quoted(description)}`
     : "still undescribed";
 
-/**
- * The instruction behind the changes panel's describe key: the agent reads every
- * targeted change, writes a message for it, and calls vcs-describe(hash, message)
- * once per change id. currentDescriptions is index-aligned with targets and may
- * hold empty strings for changes that have no description yet.
- */
 export function describeInstruction(
   targets: string[],
   currentDescriptions: string[],
@@ -65,14 +55,6 @@ export function describeInstruction(
   ].join("\n");
 }
 
-/**
- * The instruction behind the stack's split key: the agent groups the change
- * into coherent commits by file, one vcs-file-split per group. Each group's
- * named files land in the first/bottom commit with the message the agent
- * writes and the rest stay in the second/top commit with the existing
- * description, so the chain works down until one group is left. A single named
- * file is not the agent's job — the files pane writes that itself.
- */
 export function splitChangeInstruction(
   changeId: string,
   description: string,
@@ -89,13 +71,6 @@ export function splitChangeInstruction(
   ].join("\n");
 }
 
-/**
- * The instruction behind the files pane's split-hunk key: the agent lists the
- * hunks of one file with vcs-hunk-list(rev, files), then calls
- * vcs-hunk-split(rev, hunks, message) on the ones that form a single coherent
- * change. Those hunks stay in the change with the new message and the rest move
- * to a new child commit stacked on top.
- */
 export function splitHunksInstruction(
   changeId: string,
   description: string,

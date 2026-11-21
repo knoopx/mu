@@ -1,13 +1,3 @@
-/**
- * Hand one file row to a program, and say what answered.
- *
- * Both repo panels' file halves open the file under the cursor — `o` to the
- * desktop's default handler for its type, `e` to the user's editor — and both
- * read the path the same way: the panel lists files relative to the workspace
- * root, so that is the folder the guard and the program are given. One writer
- * keeps the two panels' notices in one wording, naming the program the file
- * went to so a reader can tell the two keys apart after the fact.
- */
 import { type ToastFn } from "adwaita-gpuix";
 import {
   openFileInDefaultApp,

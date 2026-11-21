@@ -1,11 +1,3 @@
-/**
- * The write behind the changes panel's describe key.
- *
- * The message is the agent's own, written after it read the diff; this tool
- * only puts it on a revision. The post-state is re-resolved because
- * rewriting the working copy mints a new change id, and the log shows both.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -26,17 +18,18 @@ import {
 } from "../lib/ops";
 import { blocks, tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsDescribeDetails, VcsDescribeParams } from "../types";
+import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   hash: Type.String({
-    description: "The revision — a jj change ID, jj commit ID, or revset.",
+    description:
+      "The revision — a change id, a commit hash, a bookmark, or a revision expression.",
   }),
   message: Type.String({
     description: "The new description message (may be multiline).",
   }),
 });
 
-/** Resolved before and after: a write that cannot name what it changed has not proved it ran. */
 async function executeVcsDescribe(
   params: VcsDescribeParams,
 ): Promise<AgentToolResult<VcsDescribeDetails>> {
@@ -75,8 +68,7 @@ async function executeVcsDescribe(
   const post = await resolveIds(hash);
   const identities =
     post.git.length > 0 ? post : await resolveIds(previous.change);
-  // The description is read back off the revision the write landed on, whole: a
-  // commit message is a subject and a body, and the log shows both.
+
   const landedMessage = await resolveDescription(
     identities.change.length > 0 ? identities.change : hash,
   );
@@ -109,27 +101,25 @@ async function executeVcsDescribe(
   return toolResult(text, details);
 }
 
-/** A write — it runs on an instruction the user asked for, never speculatively and never as an undo. */
 export const vcsDescribeTool: PluginTool<
   typeof Parameters,
   VcsDescribeDetails
 > = {
   name: VCS_DESCRIBE_TOOL,
+  toolsets: [VCS_TOOLSET],
   icon: "article",
   label: "VCS describe",
   description:
-    "Sets the description message of a revision in a jujutsu repo — a jj change ID, jj commit " +
-    "ID, or revset — and reports the post-state: the resolved commit hash, change id and the " +
-    "description that landed (its whole message, not just the subject), with the PREVIOUS " +
-    "identities alongside, so a working-copy rewrite (which mints a new change id) stays visible. jj-only: a location without a `.jj/` marker is " +
-    "`unsupported`, and no git command runs. WRITE operation — it mutates the repo, so it runs " +
-    "only when the user explicitly asked for this description, never speculatively and never " +
-    "as a rollback.",
-  promptSnippet:
-    "Set a revision's description message, reporting the before and after identities",
+    "Sets the description of a revision and reports the result: the commit hash, the change " +
+    "id, the full message that was set, and the ids from before the write. Rewriting the " +
+    "working copy creates a new change id, so both are reported. This call writes to the " +
+    "repository: run it only when the user asked for this description. Never run it " +
+    "speculatively, and never to undo a change.",
+  promptSnippet: "Set the description of a revision",
   promptGuidelines: [
-    "Describe is a write: run it on an explicit request — an instruction from the changes panel, or the user's own words — and read the diff first so the message says what the change does.",
-    "It is not a rollback mechanism. Undoing a wrong change means editing the files back, not rewriting commits.",
+    "Read the diff first, so the description says what the change does.",
+    "Run describe only on an explicit request: an instruction from the changes panel, or the user's own words.",
+    "It is not a way to undo a change. To undo, edit the files back.",
   ],
 
   executionMode: "sequential",

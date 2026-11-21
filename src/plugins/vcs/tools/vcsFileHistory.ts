@@ -1,11 +1,3 @@
-/**
- * Which revisions touched a path.
- *
- * A path and a revision id are both one string, so the shape of the token
- * decides which it is. The rows carry the ids the next read needs, which is
- * why this tool comes before the one that shows a file's body.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -21,23 +13,22 @@ import { limitParam, offsetParam } from "../lib/params";
 import { jjRoot, runFileHistory } from "../lib/ops";
 import { tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsFileHistoryDetails, VcsFileHistoryParams } from "../types";
+import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.String({
     description:
-      "File path (absolute, or relative to the working directory), or a revision ID (jj change ID, jj commit ID, or revset).",
+      "The file to trace (absolute, or relative to the working directory), or a revision — a change id, a commit hash, a bookmark, or a revision expression.",
   }),
   limit: limitParam("revisions", 20),
   offset: offsetParam("revisions"),
 });
 
-/** `empty` is an answer here, not a failure: the path may be new, or spelled differently than the repo has it. */
 async function executeVcsFileHistory(
   params: VcsFileHistoryParams,
 ): Promise<AgentToolResult<VcsFileHistoryDetails>> {
   const path = params.path.trim();
   const blank: VcsBlank<VcsFileHistoryDetails> = {
-    vcs: "jj",
     path,
     revision_count: 0,
     rows: [],
@@ -72,25 +63,23 @@ async function executeVcsFileHistory(
   });
 }
 
-/** Read-only, and always bounded — an unbounded answer is the whole repo's history. */
 export const vcsFileHistoryTool: PluginTool<
   typeof Parameters,
   VcsFileHistoryDetails
 > = {
   name: VCS_FILE_HISTORY_TOOL,
+  toolsets: [VCS_TOOLSET],
   icon: "history",
   label: "VCS file history",
   description:
-    "Lists the revisions that touched a file in a jujutsu repo, newest first: the RESOLVED " +
-    "commit hash, the jj change id, the author, the date and the first description line, " +
-    'numbered 1..N. A path is read as a path (`files(root:"…")`); a token that reads as a ' +
-    "revision id is read as that revision. jj-only — no `.jj/` marker above the working " +
-    "directory is `unsupported`, and no git command runs. Read-only: the repo is never mutated.",
-  promptSnippet:
-    "List the revisions that touched a file, with resolved hashes and change ids",
+    "Lists the revisions that changed a file, newest first. Each row gives the commit hash, " +
+    "the change id, the author, the date, and the first line of the description. `path` is a " +
+    "file path, or a revision that is read as its own history. Read-only: the repository is " +
+    "not changed.",
+  promptSnippet: "List the revisions that changed a file",
   promptGuidelines: [
-    "Use vcs-file-history before vcs-file-history-show: it returns the revision ids the show tool needs.",
-    "A file with no revisions is not an error — the path may be new, or spelled differently than the repo has it.",
+    "Use vcs-file-history before vcs-file-history-show: it returns the revisions to read.",
+    "No revisions for a path is not an error. The file may be new, or the path may be spelled differently.",
   ],
 
   executionMode: "parallel",

@@ -1,27 +1,37 @@
-/**
- * How a row of a vcs panel is worded.
- *
- * The change stack and the operation log list the same kind of row — jj's words
- * for the thing, and how long ago it happened — so the wording lives here rather
- * than in whichever panel drew it first.
- */
 import { firstLine } from "../../../utils/truncate";
 import { relativeAge } from "../../core/lib/utils/time";
-import { NO_DESCRIPTION, OPLOG_TIME_CHARS } from "../constants";
+import { NO_DESCRIPTION, SHORT_GRAPH_ID, STAMP_CHARS } from "../constants";
 
-/** The first line of what jj wrote, or the placeholder when it wrote nothing. */
 export function rowLabel(description: string): string {
   return firstLine(description) || NO_DESCRIPTION;
 }
 
-/**
- * How long ago an operation ran.
- *
- * jj prints an operation's time as a range — opened and closed, the two stamps
- * of a transaction — and only the moment it opened is worth a row's column. It
- * is also the shape the change stack's rows print, which is what `relativeAge`
- * reads.
- */
+const BOOKMARK_NAMES = 3;
+
+export function bookmarkMark(names: readonly string[]): string {
+  if (names.length <= BOOKMARK_NAMES) return names.join(" ");
+  const shown = names.slice(0, BOOKMARK_NAMES).join(" ");
+  return `${shown} +${String(names.length - BOOKMARK_NAMES)}`;
+}
+
 export function operationAge(time: string): string {
-  return relativeAge(time.slice(0, OPLOG_TIME_CHARS));
+  return relativeAge(stampOf(time));
+}
+
+export function stampOf(stamp: string): string {
+  return stamp.trim().slice(0, STAMP_CHARS);
+}
+
+export function idListOf(ids: string): string[] {
+  return ids
+    .split(/\s+/)
+    .filter((id) => id.length > 0)
+    .map((id) => id.slice(0, SHORT_GRAPH_ID));
+}
+
+export function nameListOf(...parts: readonly string[]): string[] {
+  return parts
+    .flatMap((part) => part.split(/[,\s]+/))
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
 }

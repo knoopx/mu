@@ -1,11 +1,3 @@
-/**
- * The patch, with both of its ends resolved.
- *
- * A caller may name a revset and still get its answer in change ids, so a
- * description written after the read can be checked against the change that
- * was actually read. `path="*"` is the tree; one path is one section of it.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -18,8 +10,9 @@ import {
   type VcsBlank,
 } from "../lib/answer";
 import { jjRoot, parentRev, resolveIds, runDiff } from "../lib/ops";
-import { blocks, statusTable, toolResult } from "../../core/lib/agent/toolText";
+import { blocks, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsFileDiffDetails, VcsFileDiffParams } from "../types";
+import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.String({
@@ -28,17 +21,16 @@ const Parameters = Type.Object({
   }),
   from: Type.String({
     description:
-      "Revision to diff from — a jj change ID, jj commit ID, or revset.",
+      "The revision to diff from: a change id, a commit hash, a bookmark, or a revision expression.",
   }),
   to: Type.Optional(
     Type.String({
       description:
-        'Second revision. Omit or pass "" to diff against the parent of `from`.',
+        'The second revision. Omit it, or pass "", to diff against the revision `from` is based on.',
     }),
   ),
 });
 
-/** An omitted `to` is the parent of `from`, resolved first so the second end is an identity and not a guess. */
 async function executeVcsFileDiff(
   params: VcsFileDiffParams,
 ): Promise<AgentToolResult<VcsFileDiffDetails>> {
@@ -46,7 +38,6 @@ async function executeVcsFileDiff(
   const to = (params.to ?? "").trim();
   const path = params.path.trim();
 
-  // A failure still answers in the full details shape — the log paints a row for it either way.
   const blank: VcsBlank<VcsFileDiffDetails> = {
     from,
     to,
@@ -86,17 +77,7 @@ async function executeVcsFileDiff(
   const text =
     found.status === "empty"
       ? `no changes for ${label} between ${from} and ${toLabel}`
-      : blocks(
-          statusTable({
-            from_git: fromIds.git,
-            from_change: fromIds.change,
-            to_git: toIds.git,
-            to_change: toIds.change,
-            path: label,
-            status: "ok",
-          }),
-          found.body,
-        );
+      : blocks("", found.body);
 
   return toolResult(text, {
     ...identities,
@@ -107,26 +88,25 @@ async function executeVcsFileDiff(
   });
 }
 
-/** Read-only, and the only vcs answer that carries a patch the transcript draws as a diff. */
 export const vcsFileDiffTool: PluginTool<
   typeof Parameters,
   VcsFileDiffDetails
 > = {
   name: VCS_FILE_DIFF_TOOL,
+  toolsets: [VCS_TOOLSET],
   icon: "difference",
   label: "VCS diff",
   description:
-    'Shows the unified diff of one file, or of the whole tree (`path="*"`), between two ' +
-    "revisions of a jujutsu repo — `from` and `to`, each a jj change ID, jj commit ID, or " +
-    "revset; an omitted `to` diffs against the parent of `from`. The result reports both ends " +
-    "as RESOLVED identities (short commit hash and short jj change id), not the strings you " +
-    "supplied, then the raw diff. jj-only: no `.jj/` marker above the working directory is " +
-    "`unsupported`, and no git command is ever run. Read-only — the repo is never mutated.",
+    'Shows the patch for one file, or for every file (`path="*"`), between two revisions. ' +
+    "`from` and `to` are a change id, a commit hash, a bookmark, or a revision expression. " +
+    "If `to` is left out, the patch is taken against the revision `from` is based on. The " +
+    "result names both revisions it resolved to, by commit hash and change id, and then " +
+    "gives the patch. Read-only: the repository is not changed.",
   promptSnippet:
-    "Diff a file, or the tree, between two jj revisions, with both ends resolved",
+    "Show the patch for a file, or all files, between two revisions",
   promptGuidelines: [
-    "Read VCS state with vcs-file-diff, vcs-log and vcs-file-history — never `jj show -p`, `jj status -v` or git in bash.",
-    "Diff before you write: the patch of a revision tells you what a change does, which is what a description has to say.",
+    "Use vcs-file-diff, vcs-log, and vcs-file-history to read repository state. Do not run repository commands in bash.",
+    "Read the patch before writing a description, so the description says what the change does.",
   ],
 
   executionMode: "parallel",

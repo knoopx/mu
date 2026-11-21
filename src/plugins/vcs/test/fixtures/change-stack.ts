@@ -1,13 +1,9 @@
-import type { TranscriptItem } from "../../../src/plugins/core/lib/agent/transcriptState";
-import {
-  VCS_DESCRIBE_TOOL,
-  VCS_LOG_TOOL,
-  VCS_OPLOG_TOOL,
-} from "../../../src/plugins/vcs/constants";
-import { answer, at, usage, userTurn } from "../turn";
-import { toolCallFixture } from "../tool";
+import type { TranscriptItem } from "../../../core/lib/agent/transcriptState";
+import { VCS_LOG_TOOL, VCS_OPLOG_TOOL, VCS_SQUASH_TOOL } from "../../constants";
+import { answer, at, usage, userTurn } from "../../../../../test/fixtures/turn";
+import { toolCallFixture } from "../../../../../test/fixtures/tool";
 
-const AUTHOR = "knoopx@gmail.com";
+const AUTHOR = "dana@example.com";
 
 const LOG_TEXT = [
   "change        commit        author            date                 description                                bookmarks  tags  files",
@@ -17,7 +13,6 @@ const LOG_TEXT = [
   `suywnypuzmsz  31d1e6d70659  ${AUTHOR}  2026-11-14 12:22:40  chore(deps): bump the adwaita-gpuix source pin to ac89bb4  -  -  bun.lock`,
 ].join("\n");
 
-/** The same four changes as the log paints them: the id is the row, the bookmark rides its badge. */
 const LOG_ROWS = [
   {
     change: "lwkqvtz4pwus",
@@ -25,6 +20,8 @@ const LOG_ROWS = [
     author: AUTHOR,
     date: "2026-11-14 12:41:07",
     description: "docs(readme): the two split scenes",
+    parents: "7ce44a19bd08",
+    current: true,
     bookmarks: "main",
     tags: "",
     files: "README.md",
@@ -35,6 +32,8 @@ const LOG_ROWS = [
     author: AUTHOR,
     date: "2026-11-14 12:38:55",
     description: "docs(readme): the caption under the panel shot",
+    parents: "563c2add2d1f",
+    current: false,
     bookmarks: "",
     tags: "",
     files: "README.md",
@@ -46,6 +45,8 @@ const LOG_ROWS = [
     date: "2026-11-14 12:31:12",
     description:
       "fix(env): keep mu's loader paths out of the children it spawns",
+    parents: "31d1e6d70659",
+    current: false,
     bookmarks: "",
     tags: "",
     files: "flake.nix",
@@ -56,16 +57,19 @@ const LOG_ROWS = [
     author: AUTHOR,
     date: "2026-11-14 12:22:40",
     description: "chore(deps): bump the adwaita-gpuix source pin to ac89bb4",
+    parents: "",
+    current: false,
     bookmarks: "",
     tags: "",
     files: "bun.lock",
   },
 ];
 
-/** The write that named the squashed change: the ids it resolved, and the description that landed. */
 const SQUASHED_TEXT = [
   "commit        change        message                                       status",
   "2b7f60d4ac19  lwkqvtz4pwus  docs(readme): what the changes scenes show    ok",
+  "",
+  "nz3xkq7wvpml was folded into lwkqvtz4pwus and abandoned",
 ].join("\n");
 
 export const CHANGE_STACK_ITEMS: TranscriptItem[] = [
@@ -77,13 +81,12 @@ export const CHANGE_STACK_ITEMS: TranscriptItem[] = [
   toolCallFixture(
     "call-vcs-log",
     VCS_LOG_TOOL,
-    { rev: "ancestors(@, 4)", limit: 4, format: "full" },
+    { rev: "ancestors(@, 4)", limit: 4 },
     "ok",
     LOG_TEXT,
     {
       startTs: at(3_000),
       details: {
-        vcs: "jj",
         rev: "ancestors(@, 4)",
         status: "ok",
         commit_count: 4,
@@ -94,9 +97,10 @@ export const CHANGE_STACK_ITEMS: TranscriptItem[] = [
   ),
   toolCallFixture(
     "call-vcs-squash",
-    VCS_DESCRIBE_TOOL,
+    VCS_SQUASH_TOOL,
     {
-      hash: "lwkqvtz4pwus",
+      from: "nz3xkq7wvpml",
+      into: "lwkqvtz4pwus",
       message: "docs(readme): what the changes scenes show",
     },
     "ok",
@@ -104,11 +108,16 @@ export const CHANGE_STACK_ITEMS: TranscriptItem[] = [
     {
       startTs: at(8_000),
       details: {
+        from: "nz3xkq7wvpml",
+        into: "lwkqvtz4pwus",
+        source_commit: "7ce44a19bd08",
+        source_change: "nz3xkq7wvpml",
         commit: "2b7f60d4ac19",
         change: "lwkqvtz4pwus",
         previous_commit: "41c0d7b2f9ae",
         previous_change: "lwkqvtz4pwus",
         message: "docs(readme): what the changes scenes show",
+        conflicts: false,
         status: "ok",
         error: "",
       },
@@ -120,7 +129,7 @@ export const CHANGE_STACK_ITEMS: TranscriptItem[] = [
       "One change now, `lwkqvtz4pwus`, reading `docs(readme): what the changes scenes show`, with the second caption's text folded in. `main` still points at it, so the bookmark did not move and the loader fix underneath is untouched — jj rewrites the change you name and rebases what sits on it, it does not reach downward.",
       {
         reasoning:
-          "Two adjacent docs changes are one change typed twice; the risk is the bookmark, which is why the answer names where `main` ended up. The description is the user's own wording, kept verbatim — a describe is theirs, not mine.",
+          "Two adjacent docs changes are one change typed twice; the risk is the bookmark, which is why the answer names where `main` ended up, and why the fold keeps the change that carries it. The description is the user's own wording, kept verbatim — the naming is theirs, not mine.",
       },
     ),
     usage: usage(8_900, 1_180, 0, 1, 2),
@@ -144,28 +153,31 @@ export const OPLOG_ITEMS: TranscriptItem[] = [
   toolCallFixture("call-oplog", VCS_OPLOG_TOOL, { limit: 4 }, "ok", OP_ROWS, {
     startTs: at(3_000),
     details: {
-      vcs: "jj",
       status: "ok",
       op_count: 4,
       rows: [
         {
           op: "01k3f9c2",
           time: "12:41:07",
+          parents: "01k3f9b7",
           description: "new change 8b2d63e0",
         },
         {
           op: "01k3f9b7",
           time: "12:38:55",
+          parents: "01k3f9a4",
           description: "describe change 6d1c4b0a",
         },
         {
           op: "01k3f9a4",
           time: "12:31:12",
+          parents: "01k3f8x1",
           description: "abandon change 1c7f9a44",
         },
         {
           op: "01k3f8x1",
           time: "12:22:40",
+          parents: "",
           description: "rebase 4 changes onto main",
         },
       ],

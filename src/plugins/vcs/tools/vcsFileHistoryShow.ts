@@ -1,11 +1,3 @@
-/**
- * A file as one revision had it.
- *
- * Bytes are not text: control bytes answer `binary` with the body dropped,
- * so neither the log paints a wall of mojibake nor the model is charged
- * for reading it.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -18,8 +10,9 @@ import {
   type VcsBlank,
 } from "../lib/answer";
 import { jjRoot, resolveIds, runFileShow } from "../lib/ops";
-import { blocks, statusTable, toolResult } from "../../core/lib/agent/toolText";
+import { blocks, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsFileShowDetails, VcsFileShowParams } from "../types";
+import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   path: Type.String({
@@ -27,11 +20,10 @@ const Parameters = Type.Object({
   }),
   hash: Type.String({
     description:
-      "The revision — a jj change ID, jj commit ID, or revset (e.g. from `vcs-file-history`).",
+      "The revision to read at — a change id, a commit hash, a bookmark, or a revision expression (e.g. from `vcs-file-history`).",
   }),
 });
 
-/** The revision is resolved before the read, so even a failure names the change that was read. */
 async function executeVcsFileHistoryShow(
   params: VcsFileShowParams,
 ): Promise<AgentToolResult<VcsFileShowDetails>> {
@@ -54,7 +46,6 @@ async function executeVcsFileHistoryShow(
   const ids = await resolveIds(hash);
   const found = await runFileShow(path, hash);
 
-  // A failure still names the change it read, so the chips say what was looked at.
   const read: VcsBlank<VcsFileShowDetails> = {
     ...blank,
     hash: ids.git.length > 0 ? ids.git : hash,
@@ -72,39 +63,28 @@ async function executeVcsFileHistoryShow(
     error: "",
   };
 
-  const text = blocks(
-    statusTable({
-      hash: ids.git,
-      change: ids.change,
-      path,
-      status: found.status,
-      lines: found.lines,
-    }),
-    found.body,
-  );
+  const text = blocks("", found.body);
 
   return toolResult(text, details);
 }
 
-/** Read-only; the body it returns is painted as code, never parsed back apart. */
 export const vcsFileHistoryShowTool: PluginTool<
   typeof Parameters,
   VcsFileShowDetails
 > = {
   name: VCS_FILE_HISTORY_SHOW_TOOL,
+  toolsets: [VCS_TOOLSET],
   icon: "description",
   label: "VCS file at revision",
   description:
-    "Shows a file's content at one revision of a jujutsu repo — `hash` is a jj change ID, jj " +
-    "commit ID, or revset, and the result reports the RESOLVED commit hash and change id with " +
-    "the path, status and line count, then the file verbatim. A file whose bytes are control " +
-    "bytes reports `binary` and its bytes are dropped. jj-only: no `.jj/` marker above the " +
-    "working directory is `unsupported`. Read-only: the repo is never mutated.",
-  promptSnippet:
-    "Read a file's content at a given jj revision, with resolved identities",
+    "Shows a file as one revision had it. The result names the revision it read, gives the " +
+    "path, the status and the line count, and then the file's content. A file that is not text " +
+    "is reported as `binary` and its content is left out. Read-only: the repository is not " +
+    "changed.",
+  promptSnippet: "Read a file as it was at a given revision",
   promptGuidelines: [
-    "Use vcs-file-history-show instead of `jj show`/`jj read`/`jj cat` to read a file as it was.",
-    "Take the revision from vcs-file-history, so the id is one the repo actually has.",
+    "Use vcs-file-history-show to read an old version of a file. Do not run repository commands in bash.",
+    "Take the revision from vcs-file-history, so it is one the repository has.",
   ],
 
   executionMode: "parallel",

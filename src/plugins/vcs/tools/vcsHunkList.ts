@@ -1,11 +1,3 @@
-/**
- * The hunks of a revision, with the ids a hunk split takes.
- *
- * A hunk id is content-addressed, so a listing is good only until the text
- * moves: this is the call that makes a split possible, and the reason a
- * stale id comes back `empty-selected`. No patch lines — that is vcs-file-diff.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -19,28 +11,23 @@ import {
   type VcsBlank,
 } from "../lib/answer";
 import { jjRoot, resolveIds, runHunkList } from "../lib/ops";
-import {
-  blocks,
-  statusTable,
-  tableOf,
-  toolResult,
-} from "../../core/lib/agent/toolText";
+import { blocks, tableOf, toolResult } from "../../core/lib/agent/toolText";
 import type { VcsHunkListDetails, VcsHunkListParams } from "../types";
+import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   rev: Type.String({
     description:
-      "Revision to list hunks for — a jj change ID, jj commit ID, or revset (e.g. `@`, `@-`).",
+      "The revision to list hunks for: a change id, a commit hash, a bookmark, or a revision expression (for example `@` or `@-`).",
   }),
   files: Type.Optional(
     Type.String({
       description:
-        'Comma-separated glob patterns limiting which files\' hunks are listed (e.g. "src/**/*.c").',
+        'Comma-separated file patterns that limit which files are listed (for example "src/**/*.c").',
     }),
   ),
 });
 
-/** The revision is resolved even when there are no hunks, so the chips still say what was read. */
 async function executeVcsHunkList(
   params: VcsHunkListParams,
 ): Promise<AgentToolResult<VcsHunkListDetails>> {
@@ -60,7 +47,6 @@ async function executeVcsHunkList(
   const ids = await resolveIds(rev);
   if (ids.git.length === 0) return unresolvedResult(scope, rev);
 
-  // The revision is resolved even when there are no hunks, so the chips still say what was read.
   const read: VcsBlank<VcsHunkListDetails> = {
     ...scope,
     git: ids.git,
@@ -78,7 +64,7 @@ async function executeVcsHunkList(
     });
 
   const text = blocks(
-    statusTable({ rev, git: ids.git, change: ids.change, status: "ok" }),
+    "",
     tableOf(
       found.rows.map((row) => ({
         file: row.file,
@@ -99,28 +85,25 @@ async function executeVcsHunkList(
   });
 }
 
-/** Read-only, and the only place a `hunk-` id is ever shown. */
 export const vcsHunkListTool: PluginTool<
   typeof Parameters,
   VcsHunkListDetails
 > = {
   name: VCS_HUNK_LIST_TOOL,
+  toolsets: [VCS_TOOLSET],
   icon: "layers",
   label: VCS_TOOL_LABELS[VCS_HUNK_LIST_TOOL],
   description:
-    "Lists the diff hunks of one revision of a jujutsu repo (it wraps the jj-hunk CLI): a " +
-    "status row with the RESOLVED commit hash and change id of `rev`, then ONE ROW PER HUNK — " +
-    "file, the full content-addressed hunk id (`hunk-` + 64 hex, accepted as-is by " +
-    "vcs-hunk-split), type, and the `start-lines` before/after positions. No diff-line content " +
-    "is ever returned; vcs-file-diff gives the patch. `files` narrows the listing to " +
-    "comma-separated globs. A revision with no matching hunks is `empty`. jj-only: a location " +
-    "without a `.jj/` marker is `unsupported`. Read-only — the repo is never mutated.",
-  promptSnippet:
-    "List a jj revision's hunks with the content-addressed hunk ids a split needs",
+    "Lists the hunks of one revision. The result names the revision it read and lists each " +
+    "hunk with its file, its hunk id (which vcs-hunk-split takes directly), its type, and its " +
+    "position in the file before and after the change. It does not return patch text; use " +
+    "vcs-file-diff for that. `files` limits the list to comma-separated patterns. A revision " +
+    "with no matching hunks reports `empty`. Read-only: the repository is not changed.",
+  promptSnippet: "List a revision's hunks and their ids",
   promptGuidelines: [
-    "List before you split: vcs-hunk-list returns the `hunk-…` ids, and vcs-hunk-split takes them as `file=hunk-id`.",
-    "The hunk id is content-addressed — a hunk whose text changed has a new id, so take ids from a fresh listing.",
-    "Read VCS state with vcs-hunk-list and vcs-file-diff — never `jj-hunk list` in bash.",
+    "List hunks before splitting: vcs-hunk-split takes entries as `file=hunk-id`.",
+    "A hunk id belongs to the text it was listed from. If the text changes, list again.",
+    "Use vcs-hunk-list and vcs-file-diff to read patch structure. Do not run repository commands in bash.",
   ],
 
   executionMode: "parallel",

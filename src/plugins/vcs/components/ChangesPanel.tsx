@@ -1,22 +1,12 @@
 import type { JSX } from "react";
-import { type Change } from "adwaita-gpuix";
+import { GraphGutter, useAdwaita } from "adwaita-gpuix";
 import { ComposerOptionRow } from "../../core/components/composer/rows";
-import { relativeAge } from "../../core/lib/utils/time";
-import { hasNoDescription } from "../constants";
-import { rowLabel } from "../lib/rowText";
 import { usePanelChrome } from "../../core/lib/composer/chrome";
+import { bookmarkInk } from "../../core/lib/ui/theme";
+import { changeRowSpecs } from "../lib/changeRows";
 import { FilePreviewPane } from "./FilePreviewPane";
 import { PanelStackPane } from "./PanelStackPane";
 import type { ChangesPanelState } from "../hooks/useChangesPanel";
-
-/**
- * A change row goes quiet when there is nothing to read on it, or when it is
- * there to be looked at rather than acted on — an immutable change takes no
- * describe, split or drop.
- */
-function changeRowIsDimmed(change: Change): boolean {
-  return change.immutable || hasNoDescription(change.description);
-}
 
 export function ChangesPanel({
   panel,
@@ -24,27 +14,49 @@ export function ChangesPanel({
   panel: ChangesPanelState;
 }): JSX.Element {
   const s = usePanelChrome();
+  const t = useAdwaita();
+  const rows = changeRowSpecs(panel.rows, {
+    graph: panel.graph,
+    bookmarks: panel.bookmarks,
+    currentId: panel.currentId,
+    sel: panel.sel,
+    accent: t.color.accent.base,
+    markInk: bookmarkInk(t),
+  });
 
   return (
     <div style={s.splitRow}>
       <PanelStackPane
-        rows={panel.rows}
+        rows={rows}
         sel={panel.sel}
         listRef={panel.stackListRef}
         error={panel.error}
         emptyText="No changes in this revset"
-        rowKey={(entry) => entry.change_id}
-        rowOf={(entry, i) => (
+        rowKey={(row) => row.change.change_id}
+        rowOf={(row, i) => (
           <ComposerOptionRow
-            label={rowLabel(entry.description)}
-            description={relativeAge(entry.timestamp)}
+            label={row.label}
+            description={row.age}
+            gutter={
+              row.node === null ? undefined : (
+                <GraphGutter
+                  node={row.node}
+                  prev={row.prev}
+                  laneCount={panel.laneCount}
+                  selected={i === panel.sel}
+                  dotStroke={row.dotStroke}
+                  selectedStroke={t.color.text.primary}
+                />
+              )
+            }
+            labelScrolls={row.labelScrolls}
+            figures={row.figures}
             tabular
-            picked={entry.change_id === panel.currentId}
-            dimmed={changeRowIsDimmed(entry)}
+            picked={row.picked}
+            dimmed={row.dimmed}
             active={i === panel.sel}
             focused={panel.focus === "stack"}
-            onClick={() => panel.selectChange(i)}
-            onHover={() => panel.selectChange(i)}
+            onClick={() => panel.selectChange(row.index)}
           />
         )}
       />

@@ -1,12 +1,3 @@
-/**
- * One change into two, at file granularity.
- *
- * A split is only honest when the selection matched something, so the CLI's
- * own warning becomes `empty-selected` and an empty commit is named as the
- * problem instead of reported as a clean split. Both halves are re-resolved,
- * and `lib/splitOutcome.ts` states that ceremony once for both split tools.
- */
-
 import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
@@ -17,25 +8,26 @@ import { requiredText } from "../lib/params";
 import { relativeToRoot, resolveIds, runFileSplit } from "../lib/ops";
 import { reportSplit, splitGuard } from "../lib/splitOutcome";
 import type { VcsFileSplitDetails, VcsFileSplitParams } from "../types";
+import { VCS_TOOLSET } from "../constants";
 
 const Parameters = Type.Object({
   rev: requiredText(
-    "The revision to split — a jj change ID, jj commit ID, or revset (e.g. `@`, `@-`).",
+    "The revision to split: a change id, a commit hash, a bookmark, or a revision expression (for example `@` or `@-`).",
   ),
   files: Type.Array(
-    requiredText("A file path or fileset; globs are matched by jj."),
+    requiredText("A file path, or a pattern over file paths."),
     {
       description:
-        "File paths / filesets to extract. Globs pass literally to jj; the named files are the SELECTED files — they go to the first/bottom commit.",
+        "The files to move out. These files form the first (lower) commit, which is described by `message`. The rest stay in the commit above.",
     },
   ),
   message: requiredText(
-    "Description for the selected/bottom commit (the one carrying the named files).",
+    "Description for the commit that contains the named files.",
   ),
   insertAfter: Type.Optional(
     Type.String({
       description:
-        "Place the remaining/top commit (the files NOT named) after this revision — a jj change ID, jj commit ID, or revset. Runs `jj rebase -r <remaining> --insert-after <insertAfter>`; omitted it stays stacked on the target.",
+        "Place the remaining commit (the files you did not name) after this revision: a change id, a commit hash, a bookmark, or a revision expression. If omitted, it stays on top of the revision being split.",
     }),
   ),
 });
@@ -55,7 +47,6 @@ const baseOf = (
   remaining_change: "",
 });
 
-/** Parameters, repo, revision, post-state, in that order: nothing runs against a revset that cannot be resolved. */
 async function executeVcsFileSplit(
   params: VcsFileSplitParams,
 ): Promise<AgentToolResult<VcsFileSplitDetails>> {
@@ -89,32 +80,28 @@ async function executeVcsFileSplit(
   );
 }
 
-/** A write — the files are the user's own selection in the panel, the message is the agent's. */
 export const vcsFileSplitTool: PluginTool<
   typeof Parameters,
   VcsFileSplitDetails
 > = {
   name: VCS_FILE_SPLIT_TOOL,
+  toolsets: [VCS_TOOLSET],
   icon: "verticalSplit",
   label: VCS_TOOL_LABELS[VCS_FILE_SPLIT_TOOL],
   description:
-    "Splits one revision of a jujutsu repo at FILE granularity: the named `files` (paths or " +
-    "filesets — globs are matched by jj) go to the FIRST/bottom commit, which takes the given " +
-    "`message`; the remaining files go to a SECOND/top commit that keeps the original " +
-    "description. `insertAfter` rebases that remaining/top commit after another revision " +
-    "instead of stacking it on the target. The result reports the RESOLVED pre-state of `rev` " +
-    "and both halves (selected, remaining) as commit hash and change id. jj-only: no `.jj/` " +
-    "marker above the working directory is `unsupported`, and no git command runs. A selection " +
-    "matching nothing yields `empty-selected` — an empty commit is never silently created. " +
-    "WRITE operation — it mutates the repo, so it runs only when the user explicitly asked for " +
-    "this split, never speculatively and never as a rollback.",
-  promptSnippet:
-    "Split a jj revision, putting the named files in the bottom commit",
+    "Splits one revision into two by file. The files named in `files` become the first " +
+    "(lower) commit, described by `message`. The remaining files become a second (upper) " +
+    "commit that keeps the original description. `insertAfter` places the second commit after " +
+    "a given revision instead of on top of the one being split. The result reports the state " +
+    "before the split and both commits after it, by commit hash and change id. If the file " +
+    "list matches nothing, the result is `empty-selected` and no empty commit is created. " +
+    "This call writes to the repository: run it only when the user asked for the split.",
+  promptSnippet: "Split a revision and put the named files in the lower commit",
   promptGuidelines: [
-    "File split is a write: run it only on an explicit request — an instruction from the changes panel, or the user's own words — never speculatively and never as a rollback.",
-    'Diff first with vcs-file-diff(path="*"): the `files` array must name files the revision actually changes, or the selection comes back `empty-selected`.',
-    "A wrong split is fixed by editing the files back, not by rewriting commits with more VCS writes.",
-    "For hunk-level extraction inside one file, list hunks with vcs-hunk-list and split with vcs-hunk-split.",
+    "Run file split only on an explicit request from the user: an instruction from the changes panel, or the user's own words.",
+    'Read the patch first with vcs-file-diff(path="*"). The files you name must be files the revision changes, or the result is `empty-selected`.',
+    "Fix a wrong split by editing the files, not by rewriting more commits.",
+    "To move part of one file, list hunks with vcs-hunk-list and split with vcs-hunk-split.",
   ],
 
   executionMode: "sequential",

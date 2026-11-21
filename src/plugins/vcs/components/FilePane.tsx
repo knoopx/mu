@@ -1,11 +1,3 @@
-/**
- * The file rows of a vcs panel's right half.
- *
- * A change's files and an operation's files are the same row — a path, what
- * happened to it, how many lines moved, and how big that move is against every
- * other file of the same thing — so one component draws both lists and the two
- * panels only choose the empty words above them.
- */
 import type { JSX } from "react";
 import {
   useAdwaita,
@@ -23,12 +15,10 @@ import { PanelList } from "./PanelList";
 import { PANEL_FILE_ROWS } from "../constants";
 
 export interface FilePaneProps {
-  /** the panel's own cap is applied before this is called */
   files: readonly FileChange[];
 
   fileSel: number;
 
-  /** whether the right half of the panel holds the cursor */
   focused: boolean;
 
   listRef: { current: PublicInstance | null };
@@ -59,10 +49,6 @@ export function FilePane({
             label={entry.path}
             icon={iconForFile(entry.path)}
             trailing={
-              // A file the patch carries no lines for — an image, a mode change —
-              // has no figure to print. `+0 −0` and a track with nothing in it are
-              // a meter measuring no figure: the row says nothing about the file,
-              // and the marks that do carry a number next to it read as noise.
               entry.insertions + entry.deletions === 0 ? null : (
                 <div
                   style={{
@@ -88,7 +74,6 @@ export function FilePane({
             active={i === fileSel}
             focused={focused}
             onClick={() => onSelect(i)}
-            onHover={() => onSelect(i)}
           />
         )}
       />

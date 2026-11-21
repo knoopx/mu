@@ -1,19 +1,9 @@
-/**
- * Moving the cursor.
- *
- * A page key moves by what is actually on screen, so it asks the list how tall
- * it is; a selection that did not move is not a re-read of the rows under it.
- * Both halves of a two-half panel — the change stack or the operation log, and
- * the files inside the row that is picked — move the same way, so the panel
- * hands over what it holds and this decides where the cursor lands.
- */
 import { useCallback } from "react";
 import type { PublicInstance } from "@gpuix/react";
 import type { NativeRenderer } from "@gpuix/native/host";
-import { navIndex } from "../lib/nav";
+import { lastIndex, navIndex, shownRows } from "../lib/nav";
 import type { NavDirection } from "../types";
 
-/** What a panel holds, read at the moment a key is handled. */
 export interface PanelNavSource {
   rowCount(): number;
   rowSel(): number;
@@ -35,6 +25,11 @@ export interface PanelNavOptions {
 export interface PanelNav {
   goList(direction: NavDirection): void;
   goFile(direction: NavDirection): void;
+
+  firstList(): void;
+  lastList(): void;
+  firstFile(): void;
+  lastFile(): void;
 }
 
 const FALLBACK_ROWS = 10;
@@ -53,7 +48,7 @@ export function usePanelNav(options: PanelNavOptions): PanelNav {
 
   const goList = useCallback(
     (direction: NavDirection): void => {
-      const total = source.rowCount();
+      const total = shownRows(source.rowCount());
       if (total === 0) return;
       const from = source.rowSel();
       const next = navIndex(from, total, direction, pageRows());
@@ -65,7 +60,7 @@ export function usePanelNav(options: PanelNavOptions): PanelNav {
 
   const goFile = useCallback(
     (direction: NavDirection): void => {
-      const total = source.fileCount();
+      const total = shownRows(source.fileCount());
       if (total === 0) return;
       const from = source.fileSel();
       const next = navIndex(from, total, direction, FALLBACK_ROWS);
@@ -75,5 +70,30 @@ export function usePanelNav(options: PanelNavOptions): PanelNav {
     [source],
   );
 
-  return { goList, goFile };
+  const jumpList = useCallback(
+    (index: number): void => {
+      if (shownRows(source.rowCount()) === 0) return;
+      source.selectRow(index);
+    },
+    [source],
+  );
+
+  const jumpFile = useCallback(
+    (index: number): void => {
+      if (shownRows(source.fileCount()) === 0) return;
+      source.selectFile(index);
+    },
+    [source],
+  );
+
+  // The count is read when the key answers, so a refresh that came in between
+  // renders cannot leave the cursor standing past the last row.
+  return {
+    goList,
+    goFile,
+    firstList: () => jumpList(0),
+    lastList: () => jumpList(lastIndex(source.rowCount())),
+    firstFile: () => jumpFile(0),
+    lastFile: () => jumpFile(lastIndex(source.fileCount())),
+  };
 }

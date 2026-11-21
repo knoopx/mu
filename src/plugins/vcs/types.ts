@@ -1,4 +1,5 @@
 import type { ToolPaintRow, ToolRowCell } from "../core/lib/ui/toolRowPaint";
+import type { PatchPreview } from "../core/lib/agent/patchView";
 
 export interface RevsetDef {
   label: string;
@@ -49,6 +50,51 @@ export interface VcsDescribeDetails {
   error: string;
 }
 
+export type VcsNewOutcome = "created" | "described" | "already-open";
+
+export interface VcsNewParams {
+  message: string;
+  parent?: string;
+  insertAfter?: string;
+}
+
+export interface VcsNewDetails {
+  parent: string;
+  insert_after: string;
+  parent_change: string;
+  parent_git: string;
+  commit: string;
+  change: string;
+  previous_commit: string;
+  previous_change: string;
+  message: string;
+  parent_empty: boolean;
+  outcome: VcsNewOutcome;
+  status: VcsToolStatus;
+  error: string;
+}
+
+export interface VcsSquashParams {
+  from: string;
+  into: string;
+  message: string;
+}
+
+export interface VcsSquashDetails {
+  from: string;
+  into: string;
+  source_commit: string;
+  source_change: string;
+  commit: string;
+  change: string;
+  previous_commit: string;
+  previous_change: string;
+  message: string;
+  conflicts: boolean;
+  status: VcsToolStatus;
+  error: string;
+}
+
 export interface VcsFileSplitParams {
   rev: string;
   files: string[];
@@ -95,10 +141,8 @@ export interface VcsHunkListDetails {
   error: string;
 }
 
-/** Which half of a two-half panel holds the cursor: its list, or the files in it. */
 export type FilePanelFocus = "stack" | "files";
 
-/** The panels the plugin draws in the composer slot that have a list and files. */
 export type VcsPanelKind = "changes" | "oplog";
 
 export type NavDirection = "up" | "down" | "pageUp" | "pageDown";
@@ -109,9 +153,12 @@ export interface LogRow {
   author: string;
   date: string;
   description: string;
+
+  parents: string;
+
+  current: boolean;
   bookmarks: string;
   tags: string;
-  files: string;
 }
 
 export interface HistoryRow {
@@ -119,12 +166,16 @@ export interface HistoryRow {
   change: string;
   author: string;
   date: string;
+
+  current: boolean;
   subject: string;
 }
 
 export interface OplogRow {
   op: string;
   time: string;
+
+  parents: string;
   description: string;
 }
 
@@ -142,11 +193,9 @@ export interface VcsLogParams {
   oldest_first?: boolean;
   limit?: number;
   offset?: number;
-  format?: "compact" | "full";
 }
 
 export interface VcsLogDetails {
-  vcs: string;
   rev: string;
   status: VcsToolStatus;
   commit_count: number;
@@ -181,7 +230,6 @@ export interface VcsFileHistoryParams {
 }
 
 export interface VcsFileHistoryDetails {
-  vcs: string;
   path: string;
   status: VcsToolStatus;
   revision_count: number;
@@ -210,7 +258,6 @@ export interface VcsConflictsParams {
 }
 
 export interface VcsConflictsDetails {
-  vcs: string;
   rev: string;
   status: VcsToolStatus;
   conflict_count: number;
@@ -223,21 +270,30 @@ export interface VcsOplogParams {
   limit?: number;
   offset?: number;
   oldest_first?: boolean;
-  format?: "compact" | "full";
 }
 
 export interface VcsOplogDetails {
-  vcs: string;
   status: VcsToolStatus;
   op_count: number;
   rows: OplogRow[];
   error: string;
 }
 
-/** A chip of what the call resolved, and a row of its table — the shapes the shared row painter draws. */
 export type VcsCell = ToolRowCell;
 
 export type VcsRowView = ToolPaintRow;
+
+export interface VcsLaneRow extends VcsRowView {
+  revision: string;
+  parents: readonly string[];
+  current: boolean;
+
+  names: readonly string[];
+
+  author: string;
+
+  when: string;
+}
 
 export interface VcsToolView {
   tool: string;
@@ -246,6 +302,7 @@ export interface VcsToolView {
   cells: VcsCell[];
   rows: VcsRowView[];
   note: string;
-  patch: string;
+
+  patch: PatchPreview | null;
   content: string;
 }
