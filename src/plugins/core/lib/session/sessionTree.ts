@@ -19,7 +19,7 @@ import { isSnapcompactDetails } from "../../../snapcompact/lib/archive";
 import { detailsNote } from "../../../snapcompact/lib/note";
 import { relativeAge } from "../utils/time";
 import { toolIconFor } from "../plugin/surfaces";
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 
 export type TreeFilter =
   | "no-tools"
@@ -420,7 +420,7 @@ const matchesQuery = (search: string, tokens: readonly string[]): boolean =>
 
 const rowIcon = (described: EntryDescription, entry: SessionEntry): IconName =>
   described.role === "tool"
-    ? toolIconFor(HOST, messageOf(entry).toolName ?? "")
+    ? toolIconFor(host(), messageOf(entry).toolName ?? "")
     : ROLE_ICON[described.role];
 
 function leafRowIdOf(

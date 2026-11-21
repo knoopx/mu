@@ -12,7 +12,7 @@ import {
 } from "../lib/banner/instances";
 import { bannerSetting } from "../lib/banner/settings";
 import { bannerBlocks } from "../lib/plugin/surfaces";
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 
 export interface BannerOptions {
   cwd: string;
@@ -40,7 +40,7 @@ export function useBanner(options: BannerOptions): BannerState {
   const { cwd, active, promptTemplates, actions } = options;
 
   const [raw] = useState(() => options.banners ?? bannerSetting());
-  const declared = useMemo(() => bannerBlocks(HOST), []);
+  const declared = useMemo(() => bannerBlocks(host()), []);
 
   const plan: BannerPlan = useMemo(
     () => planBanners(raw, declared),

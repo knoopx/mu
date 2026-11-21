@@ -18,7 +18,7 @@ import {
   composerPanelRows,
   composerPanelSpec,
 } from "../../src/plugins/core/components/composer/panels";
-import { HOST } from "../../src/plugins/registry";
+import { host } from "../../src/plugins/registry";
 import {
   RepoSourceProvider,
   type RepoSource,
@@ -153,7 +153,7 @@ function useStagePanels(
   spy: PanelSpy,
 ): Map<ComposerTarget, unknown> {
   const panelState = new Map<ComposerTarget, unknown>();
-  for (const surface of panelSurfaces(HOST)) {
+  for (const surface of panelSurfaces(host())) {
     if (surface.use === undefined) continue;
     panelState.set(
       surface.target,
@@ -246,7 +246,7 @@ function stagePanelData(
     theme,
     mode,
     query: panelQuery(mode),
-    commands: props.commands ?? commandSurfaces(HOST),
+    commands: props.commands ?? commandSurfaces(host()),
     session,
     themePanel,
     sessionRows: props.sessionRows ?? [],
@@ -330,7 +330,7 @@ function ComposerStage(props: ComposerScene): JSX.Element {
           // window's composer does; every other line is a prompt.
           if (mode.kind === "compose") {
             submitComposerDraft(mode.target, sent, {
-              host: HOST,
+              host: host(),
               mode,
               panelState,
               toast: (message: string): string => {

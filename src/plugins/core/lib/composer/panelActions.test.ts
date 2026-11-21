@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 import { hasChord } from "../../../../keybindings/manager";
 import { commandSurfaces, panelSurfaces } from "../plugin/surfaces";
 import type { CommandSurface } from "../plugin/manifest";
@@ -49,10 +49,10 @@ const contextOf = (a: Calls): ChatCommandContext => ({
 });
 
 const runCommandSurface = (): CommandSurface | undefined =>
-  commandSurfaces(HOST).find((command) => command.run !== undefined);
+  commandSurfaces(host()).find((command) => command.run !== undefined);
 
 const panelCommand = (): CommandSurface | undefined =>
-  commandSurfaces(HOST).find((command) => command.target !== undefined);
+  commandSurfaces(host()).find((command) => command.target !== undefined);
 
 describe("a command typed into the composer", () => {
   test("a command that names a panel takes the band", () => {
@@ -91,7 +91,7 @@ describe("a command typed into the composer", () => {
   });
 
   test("a command that acts on its own says what it did, and opens nothing", () => {
-    const command = commandSurfaces(HOST).find((one) => one.act !== undefined);
+    const command = commandSurfaces(host()).find((one) => one.act !== undefined);
     if (command === undefined)
       throw new Error("no command carries its own action");
 
@@ -115,7 +115,7 @@ describe("a command typed into the composer", () => {
 });
 
 describe("going down a level", () => {
-  const registeredPanes = panelSurfaces(HOST).filter(
+  const registeredPanes = panelSurfaces(host()).filter(
     (surface) => surface.from !== undefined,
   );
 
@@ -156,7 +156,7 @@ describe("going down a level", () => {
 
   test("a panel reaching for a pane that is not its own moves nothing", () => {
     for (const pane of registeredPanes) {
-      for (const other of panelSurfaces(HOST)) {
+      for (const other of panelSurfaces(host())) {
         if (other.target === pane.from || owners.has(other.target)) continue;
         const a = calls();
         descendIntoPanel(pane.target, {

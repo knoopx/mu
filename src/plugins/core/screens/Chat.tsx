@@ -42,7 +42,7 @@ import { ChatComposerSlot } from "../components/ChatComposerSlot";
 import { AssistantMessage } from "../components/AssistantMessage";
 import { ToolExecution } from "../components/ToolExecution";
 import { BashExecutionRow } from "../components/BashExecutionRow";
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 import { commandSurfaces, dedicatedRowOf } from "../lib/plugin/surfaces";
 import {
   composerGap,
@@ -295,7 +295,7 @@ export const TranscriptRow = memo(function TranscriptRow({
     ) : item.kind === "assistant" ? (
       <AssistantMessage item={item} stats={stats} />
     ) : item.kind === "tool" ? (
-      (dedicatedRowOf(HOST, item) ?? <ToolExecution item={item} />)
+      (dedicatedRowOf(host(), item) ?? <ToolExecution item={item} />)
     ) : item.kind === "bash" ? (
       <BashExecutionRow item={item} />
     ) : (

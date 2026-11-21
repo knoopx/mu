@@ -4,9 +4,9 @@ import type {
   ComposerRowFigure,
 } from "../../components/composer/Composer";
 import {
-  HOST,
-  PLUGINS,
-  REFUSED_PLUGINS,
+  host,
+  plugins,
+  refusedFolders,
   type PluginOrigin,
 } from "../../../registry";
 import type { PluginBrief } from "./manifest";
@@ -57,7 +57,7 @@ function contributionFigures(
 }
 
 function pluginToolNames(name: string): string[] {
-  return HOST.contributionsFor(name).tools;
+  return host().contributionsFor(name).tools;
 }
 
 export type PluginPanelRow = Extract<ComposerPanelRow, { kind: "option" }>;
@@ -132,14 +132,14 @@ export function pluginPanelRows(
   fit: PluginRowFit = {},
 ): PluginPanelRow[] {
   const needle = query.trim().toLowerCase();
-  const shown = PLUGINS.filter(
+  const shown = plugins().filter(
     (plugin) =>
       needle === "" || searchable(plugin, plugin.name).includes(needle),
   );
 
   const listed = shown.map((plugin) => ({
     plugin,
-    contributions: HOST.contributionsFor(plugin.name),
+    contributions: host().contributionsFor(plugin.name),
   }));
   const shape =
     fit.theme === undefined
@@ -179,24 +179,23 @@ const clipSummary = (summary: string, chars: number): string => {
 };
 
 export function pluginStatusText(query: string, shown: number): string {
-  const armed = PLUGINS.filter((plugin) =>
-    pluginArming.isOn(plugin.name),
-  ).length;
-  const off = PLUGINS.length - armed;
+  const thisBuild = plugins();
+  const refused = refusedFolders();
+  const armed = thisBuild.filter((plugin) => pluginArming.isOn(plugin.name))
+    .length;
+  const off = thisBuild.length - armed;
   const head =
     query.trim() === ""
-      ? `${plural(PLUGINS.length, "plugin")} · ${armed} armed`
-      : `${plural(shown, "match")} of ${plural(PLUGINS.length, "plugin")}`;
+      ? `${plural(thisBuild.length, "plugin")} · ${armed} armed`
+      : `${plural(shown, "match")} of ${plural(thisBuild.length, "plugin")}`;
 
   // A plugin folder the app could not take is the one thing in this panel the
   // person did write by hand, so the reason stands where they can read it.
   const trouble =
-    REFUSED_PLUGINS.length === 0
+    refused.length === 0
       ? ""
-      : ` · ${plural(REFUSED_PLUGINS.length, "plugin folder", "plugin folders")}${
-          REFUSED_PLUGINS.length === 1
-            ? ` refused: ${REFUSED_PLUGINS[0]?.reason ?? ""}`
-            : " refused"
+      : ` · ${plural(refused.length, "plugin folder", "plugin folders")}${
+          refused.length === 1 ? ` refused: ${refused[0]?.reason ?? ""}` : " refused"
         }`;
   return `${head}${off > 0 ? ` · ${plural(off, "plugin")} off` : ""}${trouble} · switches apply at the next start · ${pluginArmFile()}`;
 }

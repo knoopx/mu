@@ -1,7 +1,7 @@
 import { AgentBridge, type ThinkingLevel } from "../agent/agentService";
 import type { CommandSurface } from "../plugin/manifest";
 import { commandChordOf } from "../plugin/surfaces";
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 import { getKeybindings } from "../../../../keybindings/manager";
 import type { ComposerPanelRow } from "../../components/composer/Composer";
 import type { ComposerTarget } from "./mode";
@@ -160,7 +160,7 @@ export function cappedPanelStatusText(
 }
 
 const commandRow = (command: CommandSurface): ComposerPanelRow => {
-  const chord = commandChordOf(HOST, command);
+  const chord = commandChordOf(host(), command);
   return {
     kind: "command" as const,
     key: command.name,

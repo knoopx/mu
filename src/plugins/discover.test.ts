@@ -15,7 +15,7 @@ import {
   userPluginDir,
   type DiscoveredPlugin,
 } from "./discover";
-import { fetchPlugins, pluginRoster } from "./roster";
+import { fetchPlugins, pluginRoster } from "./registry";
 import { createPluginHost } from "./core/lib/plugin/host";
 
 const scratch = (): string => mkdtempSync(join(tmpdir(), "mu-plugin-folders-"));

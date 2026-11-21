@@ -31,7 +31,7 @@ import { stoppedRunOf, type StoppedRun } from "./runState";
 import { enabledModelScope, inScope } from "./modelScope";
 import { agentSettingsManager } from "./settings";
 import { sessionToolSelection } from "./toolSelection";
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 import { agentExtensions, agentTools } from "../plugin/surfaces";
 
 export type { SessionInfo } from "@earendil-works/pi-coding-agent";
@@ -57,14 +57,14 @@ export interface AgentOptions {
 const RESUME_DOOR = "mu:resume";
 const RESUME_PRESS = "Continue.";
 
-const appToolSelection = () => sessionToolSelection(agentTools(HOST));
+const appToolSelection = () => sessionToolSelection(agentTools(host()));
 
 const isolatedResourceLoaderOptions = () => ({
   noExtensions: true,
   disabledBuiltinExtensions: ["mcp", "codemode", "tool-search"],
   noSkills: true,
   noThemes: true,
-  extensionFactories: [...agentExtensions(HOST), createCodemodeExtension()],
+  extensionFactories: [...agentExtensions(host()), createCodemodeExtension()],
 });
 
 function readDefaultModelRef(agentDir: string): string | undefined {
@@ -155,7 +155,7 @@ export async function createAgentSessionHandle(
 
       scopedModels: scope.models,
       ...appToolSelection(),
-      customTools: agentTools(HOST),
+      customTools: agentTools(host()),
     });
 
     const dropped = droppedExtensionsOf(services.resourceLoader);

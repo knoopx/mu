@@ -15,7 +15,7 @@ import {
   type PickIntent,
 } from "./mode";
 import { isDeleteRowKey, isEditRowKey, isOpenRowKey } from "./shortcuts";
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 import { panelChordOf, panelDescends, panelHotkeys } from "../plugin/surfaces";
 import { viewerHoldsKeystroke } from "../ui/imageViewer";
 
@@ -55,14 +55,14 @@ const AUTOCOMPLETE_KEY_ID = "editor.autocomplete";
 
 const composerHotkeys = (): Array<{ id: string; event: ComposerEvent }> => [
   { id: "composer.commands", event: { type: "openCommands" } },
-  ...panelHotkeys(HOST),
+  ...panelHotkeys(host()),
 ];
 
 // The chord of what the composer stands on, band or draft composer: one press
 // closes what the same press opened.
 function standingChordOf(mode: ComposerMode): string | null {
   const target = standingTarget(mode);
-  return target === null ? null : panelChordOf(HOST, target);
+  return target === null ? null : panelChordOf(host(), target);
 }
 
 const NAV_KEYS = new Set([
@@ -251,7 +251,7 @@ function completionKey(event: EventPayload, ctx: ComposerKeyContext): boolean {
   if (!isAutocompleteKey(event)) return false;
   if (ctx.panelOpen === true) {
     const target = panelTarget(ctx.mode);
-    const descends = target !== null && panelDescends(HOST, target);
+    const descends = target !== null && panelDescends(host(), target);
     if (isCompletionMode(ctx.mode) === false && descends === false)
       return false;
     ctx.pickActive("complete");

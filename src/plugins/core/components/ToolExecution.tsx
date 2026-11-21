@@ -12,7 +12,7 @@ import { PrintedOutput } from "./ToolPrintedOutput";
 import { commandTextOf, pathTextOf } from "../lib/agent/toolInput";
 import { PAGE_INSET } from "../lib/ui/transcriptLayout";
 import { ToolBand } from "./ToolBand";
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 import { NO_PREVIEW } from "../lib/plugin/manifest";
 import {
   answerBodiesOf,
@@ -73,7 +73,7 @@ interface ToolRowLook {
 }
 
 function argsLineOf(item: ToolTranscriptItem): string {
-  const owned = toolPreviewOf(HOST, item);
+  const owned = toolPreviewOf(host(), item);
 
   if (owned === NO_PREVIEW) return "";
   return owned === null ? previewFor(item) : owned;
@@ -87,18 +87,18 @@ function toolRowLookOf(item: ToolTranscriptItem): ToolRowLook {
   return {
     state: toToolState(item),
     args: argsLineOf(item),
-    chips: headerChipsOf(HOST, item),
+    chips: headerChipsOf(host(), item),
     outputMode,
 
-    printed: printed.trim() !== "" && !ownsItsRows(HOST, item) ? printed : null,
+    printed: printed.trim() !== "" && !ownsItsRows(host(), item) ? printed : null,
   };
 }
 
 function answerPanelsOf(item: ToolTranscriptItem): JSX.Element[] {
-  const blocks = blockBodiesOf(HOST, item);
+  const blocks = blockBodiesOf(host(), item);
   const replaces = blocks.some((block) => block.replacesAnswer);
   const panels: JSX.Element[] = (
-    replaces ? [] : answerBodiesOf(HOST, item)
+    replaces ? [] : answerBodiesOf(host(), item)
   ).map(({ key, frame, tone, body }) =>
     frame === "page" ? (
       <ToolContent key={key} open>
@@ -176,7 +176,7 @@ export const ToolExecution = memo(function ToolExecution(
         state={look.state}
         title={item.name}
         args={look.args}
-        icon={toolIconFor(HOST, item.name)}
+        icon={toolIconFor(host(), item.name)}
         spinnerSlot={<StateSpinner />}
         chipsSlot={
           look.chips.length === 0 ? undefined : (

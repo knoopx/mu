@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { ToastFn } from "adwaita-gpuix";
 import { truncateToWidth } from "../../../../utils/truncate";
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 import {
   commandByName,
   panelDeleteFor,
@@ -71,7 +71,7 @@ function pickThemeRow(row: ComposerPanelRow, a: ComposerActionContext): void {
 function pickCommandRow(row: ComposerPanelRow, a: ComposerActionContext): void {
   if (row.kind !== "command") return;
 
-  const to = commandByName(HOST, row.name)?.target ?? null;
+  const to = commandByName(host(), row.name)?.target ?? null;
   if (to !== null) {
     a.setMode(pickMode(to));
     return;
@@ -94,7 +94,7 @@ function answerActions(
     close: () => a.setMode(ascendMode(a.mode)),
     intent,
     paneServices: paneServicesOf(
-      HOST,
+      host(),
       panelDescendedFrom(a.mode)?.target ?? null,
       a.panelState,
     ),
@@ -136,7 +136,7 @@ function pickPanelRow(
       a.setMode(draftMode());
       break;
     default: {
-      const pick = panelPickFor(HOST, a.mode.target);
+      const pick = panelPickFor(host(), a.mode.target);
       if (pick === undefined) return;
 
       pick(row, a.panelState.get(a.mode.target), answerActions(a, intent));
@@ -150,7 +150,7 @@ export function descendIntoPanel(
   a: { mode: ComposerMode; setMode(mode: ComposerMode): void },
 ): void {
   const standing = panelTarget(a.mode);
-  if (panelOwnsPane(HOST, target, standing) === false) return;
+  if (panelOwnsPane(host(), target, standing) === false) return;
   a.setMode(transition(a.mode, { type: "descend", target }));
 }
 
@@ -185,7 +185,7 @@ export interface ChatCommandContext {
 }
 
 export function runChatCommand(name: string, a: ChatCommandContext): void {
-  const command = commandByName(HOST, name);
+  const command = commandByName(host(), name);
   const target = command?.target;
   if (target !== undefined) {
     a.setMode(pickMode(target));
@@ -334,7 +334,7 @@ export function deletePanelRow(
 ): void {
   if (a.mode.kind !== "pick") return;
 
-  const own = panelDeleteFor(HOST, a.mode.target);
+  const own = panelDeleteFor(host(), a.mode.target);
   if (own !== undefined) {
     own(row, a.panelState.get(a.mode.target), answerActions(a, "commit"));
     return;

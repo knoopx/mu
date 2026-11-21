@@ -15,7 +15,7 @@ import type { ComposerState } from "./useComposerState";
 import { useChatComposer, type ChatComposerActions } from "./useChatComposer";
 import { panelSurfaces } from "../lib/plugin/surfaces";
 import type { PanelServices } from "../lib/plugin/manifest";
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 import { useFileList } from "./useFileList";
 import { useFilePreview } from "./useFilePreview";
 import { useSessionList, type SessionListState } from "./useSessionList";
@@ -125,7 +125,7 @@ export function useChatPanels(options: ChatPanelsOptions): ChatPanels {
     revealLogEnd,
   });
 
-  const surfaces = useMemo(() => panelSurfaces(HOST), []);
+  const surfaces = useMemo(() => panelSurfaces(host()), []);
 
   // The actions a panel is handed. A panel hook keeps them in a dependency array,
   // so they stand once and read the standing composer off a reference: a fresh

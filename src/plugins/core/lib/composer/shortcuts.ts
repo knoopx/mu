@@ -3,7 +3,7 @@ import { hints, navShortcuts, type Shortcut } from "adwaita-gpuix/shortcuts";
 import { getKeybindings } from "../../../../keybindings/manager";
 import { keyEventOf } from "../../../../keys";
 import type { ComposerTarget } from "./mode";
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 import {
   panelChooseWord,
   panelDeleteWord,
@@ -25,16 +25,16 @@ const AUTOCOMPLETE_KEY = "editor.autocomplete";
 const COMMANDS_CHOICE = "run";
 
 const chooseWord = (panel: ComposerTarget | "commands"): string | undefined =>
-  panel === "commands" ? COMMANDS_CHOICE : panelChooseWord(HOST, panel);
+  panel === "commands" ? COMMANDS_CHOICE : panelChooseWord(host(), panel);
 
 export const panelCanDelete = (panel: ComposerTarget | "commands"): boolean =>
-  panelDeleteWord(HOST, panel) !== undefined;
+  panelDeleteWord(host(), panel) !== undefined;
 
 export const panelCanOpen = (panel: ComposerTarget | "commands"): boolean =>
-  panelOpenWord(HOST, panel) !== undefined;
+  panelOpenWord(host(), panel) !== undefined;
 
 export const panelCanEdit = (panel: ComposerTarget | "commands"): boolean =>
-  panelEditWord(HOST, panel) !== undefined;
+  panelEditWord(host(), panel) !== undefined;
 
 function panelShortcuts(
   panel: ComposerTarget | "commands",
@@ -50,23 +50,23 @@ function panelShortcuts(
     rows.push({
       id: "open",
       kbds: [getKeybindings().chord(OPEN_ROW_KEY)],
-      desc: panelOpenWord(HOST, panel) ?? "open",
+      desc: panelOpenWord(host(), panel) ?? "open",
     });
   if (panelCanEdit(panel))
     rows.push({
       id: "edit",
       kbds: [getKeybindings().chord(EDIT_ROW_KEY)],
-      desc: panelEditWord(HOST, panel) ?? "edit",
+      desc: panelEditWord(host(), panel) ?? "edit",
     });
   if (panelCanDelete(panel))
     rows.push({
       id: "delete",
       kbds: [getKeybindings().chord(DELETE_ROW_KEY)],
-      desc: panelDeleteWord(HOST, panel) ?? "delete",
+      desc: panelDeleteWord(host(), panel) ?? "delete",
     });
   rows.push(...(own ?? []));
 
-  const back = panel === "commands" ? null : panelReturnTarget(HOST, panel);
+  const back = panel === "commands" ? null : panelReturnTarget(host(), panel);
   rows.push(
     back === null
       ? { id: "close", kbds: ["escape"], desc: "close" }

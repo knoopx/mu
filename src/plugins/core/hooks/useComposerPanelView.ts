@@ -1,7 +1,7 @@
 import { useMemo, useRef } from "react";
 import type { AdwaitaTheme } from "adwaita-gpuix";
 
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 import { commandSurfaces } from "../lib/plugin/surfaces";
 import {
   composerPanelRows,
@@ -91,7 +91,7 @@ export function useComposerPanelView(
     windowHeight,
   } = panels;
 
-  const commands = useMemo(() => commandSurfaces(HOST), []);
+  const commands = useMemo(() => commandSurfaces(host()), []);
 
   // The band's handlers are called, never compared, so they ride a reference:
   // then a paint that moved no row can take back the band that was built from the

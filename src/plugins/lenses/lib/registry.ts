@@ -1,4 +1,4 @@
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 import type { CallRule, Lens } from "../../core/lib/lenses/types";
 import type {
   RegisteredLens,
@@ -22,7 +22,7 @@ interface Tables {
 const cached = new Map<string, Tables>();
 
 function tables(): Tables {
-  const { lenses, rules } = HOST.slots;
+  const { lenses, rules } = host().slots;
   const key = `${String(lenses.length)}:${String(rules.length)}`;
   const found = cached.get(key);
   if (found !== undefined) return found;

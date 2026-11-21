@@ -20,7 +20,7 @@ import {
   submitThemeCommand,
   type ComposerActionContext,
 } from "../lib/composer/panelActions";
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 import { submitComposerDraft } from "../lib/composer/composeSubmit";
 import { draftIsBlank } from "../lib/composer/fieldRows";
 import { pathTokenOf, stripTrailingTab } from "../lib/composer/pathCompletion";
@@ -204,7 +204,7 @@ export function useChatComposer(
   ): void => {
     if (mode.kind === "compose") {
       submitComposerDraft(mode.target, value, {
-        host: HOST,
+        host: host(),
         mode,
         panelState,
         toast,

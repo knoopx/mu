@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import { iconSvg } from "adwaita-gpuix";
 
-import { HOST } from "./registry";
+import { host } from "./registry";
 
 interface Named {
   readonly label: string;
@@ -29,14 +29,14 @@ function marksOf(rows: readonly unknown[], label: string): Named[] {
 
 const marks: Named[] = [
   ...marksOf(
-    HOST.plugins.map((plugin) => plugin.identity),
+    host().plugins.map((plugin) => plugin.identity),
     "plugin",
   ),
-  ...marksOf(HOST.slots.tools, "tool"),
-  ...marksOf(HOST.slots.panels, "panel"),
-  ...marksOf(HOST.slots.commands, "command"),
-  ...marksOf(HOST.slots.banners, "banner"),
-  ...[...HOST.slots.toolIcons.entries()].map(([tool, icon]) => ({
+  ...marksOf(host().slots.tools, "tool"),
+  ...marksOf(host().slots.panels, "panel"),
+  ...marksOf(host().slots.commands, "command"),
+  ...marksOf(host().slots.banners, "banner"),
+  ...[...host().slots.toolIcons.entries()].map(([tool, icon]) => ({
     label: `tool row ${tool}`,
     icon,
   })),
@@ -55,12 +55,12 @@ test("the app registers marks by the names the icon set spells", () => {
 });
 
 test("the mark a plugin's own surface wears is named once, in that plugin", () => {
-  const tool = HOST.slots.tools.find((one) => one.name === "duckdb");
-  const queried = HOST.plugins.find((one) => one.name === "duckdb");
+  const tool = host().slots.tools.find((one) => one.name === "duckdb");
+  const queried = host().plugins.find((one) => one.name === "duckdb");
   expect(tool?.icon).toBe(queried?.identity.icon);
   expect(iconSvg(tool?.icon ?? "")).not.toBe("");
 
-  const command = HOST.slots.commands.find((one) => one.name === "shell");
-  const session = HOST.plugins.find((one) => one.name === "shell");
+  const command = host().slots.commands.find((one) => one.name === "shell");
+  const session = host().plugins.find((one) => one.name === "shell");
   expect(command?.icon).toBe(session?.identity.icon);
 });

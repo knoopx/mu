@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { buildTheme } from "adwaita-gpuix";
 import { pluginPanelRows, type PluginPanelRow } from "./panelRows";
-import { PLUGINS } from "../../../registry";
+import { plugins } from "../../../registry";
 import { panelInset } from "../composer/chrome";
 import {
   figuresColumnWidthOf,
@@ -21,7 +21,7 @@ const described = (rows: readonly PluginPanelRow[]): string[] =>
 describe("the plugin panel's rows", () => {
   test("one row per plugin the build declares, in the registry's order", () => {
     const rows = pluginPanelRows();
-    expect(rows.map((row) => row.key)).toEqual(PLUGINS.map((p) => p.name));
+    expect(rows.map((row) => row.key)).toEqual(plugins().map((p) => p.name));
 
     const github = rows.find((row) => row.key === "github")!;
     expect(github.label).toBe("GitHub");
@@ -132,7 +132,7 @@ describe("the band the rows are drawn across", () => {
       true,
     );
 
-    const whole = PLUGINS.map((plugin) => plugin.identity.summary);
+    const whole = plugins().map((plugin) => plugin.identity.summary);
     const clipped = narrow
       .map((row) => row.description ?? "")
       .filter((text) => text.endsWith("\u2026"));
@@ -151,7 +151,7 @@ describe("the band the rows are drawn across", () => {
   test("a band with room prints every plugin's sentence whole", () => {
     const rows = pluginPanelRows("", { theme: t, width: 1440 });
     expect(described(rows)).toEqual(
-      PLUGINS.map((plugin) => plugin.identity.summary),
+      plugins().map((plugin) => plugin.identity.summary),
     );
   });
 

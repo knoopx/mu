@@ -5,7 +5,7 @@ import { inkColorOf, releaseAll } from "../../../../test/harness";
 import { composerScene, hintWords } from "../../../../test/stage/composer";
 import { logScene, platesAround, type Plate } from "../../../../test/stage/log";
 import { pickMode } from "../lib/composer/mode";
-import { HOST } from "../../registry";
+import { host } from "../../registry";
 import { agentToolNames } from "../lib/plugin/surfaces";
 import type { GuardrailRule } from "../../guardrails/types";
 import { stubProjectFolders } from "../../../../test/fixtures/projects";
@@ -62,7 +62,7 @@ describe("the plugins panel — the app describing itself", () => {
   test("one row per plugin the build is made of, with what it registers", async () => {
     const screen = await composerScene({ mode: pickMode("plugins", "") });
 
-    const titles = HOST.plugins
+    const titles = host().plugins
       .slice(0, 10)
       .map((plugin) => plugin.identity.title);
     const rows = titles.map((title) => screen.inkOf(title)[0]?.y ?? -1);
@@ -78,7 +78,7 @@ describe("the plugins panel — the app describing itself", () => {
     const name = screen.inkOf("Web fetch")[0]!;
     const cells = rowAt(screen, name.y);
 
-    const lead = HOST.plugins
+    const lead = host().plugins
       .find((plugin) => plugin.name === "web-fetch")!
       .identity.summary.split(" ")
       .slice(0, 3)
@@ -106,7 +106,7 @@ describe("the plugins panel — the app describing itself", () => {
       { mode: pickMode("plugins", "") },
       { width: 620, height: 760 },
     );
-    const summary = HOST.plugins.find((plugin) => plugin.name === "web-fetch")!
+    const summary = host().plugins.find((plugin) => plugin.name === "web-fetch")!
       .identity.summary;
     const name = screen.inkOf("Web fetch")[0]!;
     const cells = rowAt(screen, name.y);
@@ -133,7 +133,7 @@ describe("the plugins panel — the app describing itself", () => {
   test("its status line counts itself and says when a switch lands", async () => {
     const screen = await composerScene({ mode: pickMode("plugins", "") });
     const status = hintWords(screen)[0]!;
-    expect(status).toContain(`${String(HOST.plugins.length)} plugins`);
+    expect(status).toContain(`${String(host().plugins.length)} plugins`);
 
     expect(status).toContain("switches apply at the next start");
     expect(hintWords(screen)).toEqual(
@@ -365,7 +365,7 @@ describe("the guardrails panel", () => {
     expect(Math.abs(after - before)).toBe(1);
     expect(screen.says("package-manager")).toBe(true);
 
-    const tools = agentToolNames(HOST)
+    const tools = agentToolNames(host())
       .filter((name) => name.startsWith("guardrails-"))
       .sort();
     expect(tools).toEqual([

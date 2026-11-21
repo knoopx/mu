@@ -34,7 +34,7 @@ import {
   type ComposerTarget,
 } from "../../lib/composer/mode";
 import type { ComposerPanelData } from "../../lib/composer/panelData";
-import { HOST } from "../../../registry";
+import { host } from "../../../registry";
 import { composeSurfaceOf, panelViewOf } from "../../lib/plugin/surfaces";
 import type { PanelView } from "../../lib/plugin/manifest";
 import { ROW_HEIGHT } from "../../lib/ui/tokens";
@@ -48,7 +48,7 @@ function viewOf(data: ComposerPanelData): PanelView | null {
   if (data.mode.kind === "commands") view = commandsView(data);
   else if (data.mode.kind === "pick" || data.mode.kind === "compose")
     view = panelViewOf(
-      HOST,
+      host(),
       data.mode.target,
       data.panelState.get(data.mode.target),
       data,
@@ -195,7 +195,7 @@ function composePanelSpec(
   target: ComposerTarget,
 ): ComposerPanelSpec {
   const { theme: t, windowHeight } = data;
-  const compose = composeSurfaceOf(HOST, target);
+  const compose = composeSurfaceOf(host(), target);
   const message = view?.status?.message ?? compose?.status;
   const hints = view?.keys ?? view?.status?.hints ?? compose?.keys;
 
