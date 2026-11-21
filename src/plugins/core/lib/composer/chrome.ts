@@ -1,54 +1,50 @@
 import { useAdwaita, type AdwaitaTheme } from "adwaita-gpuix";
 import type { StyleDesc } from "@gpuix/react";
-import { composerFill, type ComposerTone } from "../ui/theme";
+import {
+  bandRuleInk,
+  composerFill,
+  panelCursorFill,
+  type ComposerTone,
+} from "../ui/theme";
 import { codeLineBox, HAIRLINE, ROW_HEIGHT } from "../ui/tokens";
 
-/**
- * The frame every panel in the composer slot is built from: the draft's own
- * panel, the question panel, the changes panel and the history panel.
- *
- * The measurements are stated once here and read by all four, and they obey one
- * rule about a band's four sides: the box pads itself by `panelPad` — the same
- * measure left, top, right and bottom, so a panel breathes equally on every
- * side — and everything the panel *says* stands `panelInset` further in. So a
- * panel's ink sits at twice its own breathing in from the left and right and at
- * one measure from the top and bottom: a 1x2 width-to-height ratio, which is the
- * shape mu's bands keep (an equal padding is its degenerate case; a chip or an
- * inline mark is not a band and keeps its own measure). A row's own hover band
- * runs to its pane's edge and only its ink steps in; that is the one difference
- * a panel is allowed to draw, and the
- * reason `paneInk` exists for the ink a pane holds that is not a row.
- *
- * `lib/composer/panelHeight.ts` does the arithmetic over these numbers, so a
- * padding changed here moves a panel's row budget with it.
- */
-
-/** The panel's one padding unit: what its box pads itself by on all four sides. */
 const panelPad = (t: AdwaitaTheme): number => t.space.sm;
 
-/** How far a panel's box pads its content in from its left and right edges. */
 export const panelPageInset = (t: AdwaitaTheme): number => panelPad(t);
 
-/** How much air a panel keeps above and below its slots — its sides' measure. */
 export const panelPadY = (t: AdwaitaTheme): number => panelPad(t);
 
-/**
- * How far a panel's ink stands inside its band: the draft, a row's label, a
- * note, the status line, a preview. One step beyond the box's own padding, so
- * the ink column is twice the band's breathing wide and one step deep.
- */
 export const panelInset = (t: AdwaitaTheme): number => panelPad(t);
 
-/** The gap between the slots of one panel: draft, list, status line. */
+export const panelRowRadius = (t: AdwaitaTheme): number => t.radius.sm;
+
+export const panelRowFrame = (t: AdwaitaTheme): StyleDesc => ({
+  borderRadius: panelRowRadius(t),
+  borderBottomWidth: 0,
+});
+
+// A panel row answers the pointer only when it is clicked. The cursor's plate is
+// the row's one state, so the plate a mouse passes over never changes: a row
+// that lights up under the pointer reads as picked when nothing was picked.
+export const panelRowPlate = (
+  t: AdwaitaTheme,
+  active: boolean,
+  focused = true,
+): StyleDesc => ({
+  paddingLeft: panelInset(t),
+  paddingRight: panelInset(t),
+  borderRadius: panelRowRadius(t),
+  cursor: "pointer",
+  userSelect: "none",
+  backgroundColor: active ? panelCursorFill(t, focused) : "transparent",
+});
+
 export const panelGap = (t: AdwaitaTheme): number => t.space.xs;
 
-/** The gap between two panes of one panel: one step above the slot gap. */
 export const paneGap = (t: AdwaitaTheme): number => 2 * panelGap(t);
 
-/** The air around a rule that divides one panel's panes. */
 const ruleGap = (t: AdwaitaTheme): number => paneGap(t);
 
-/** The panel's own band: its box, its fill, its breathing. */
 export function panelBox(t: AdwaitaTheme, tone: ComposerTone): StyleDesc {
   return {
     display: "flex",
@@ -69,18 +65,11 @@ export function panelBox(t: AdwaitaTheme, tone: ComposerTone): StyleDesc {
   };
 }
 
-/**
- * The ink column of a pane, for the ink a pane holds that is not a row: a
- * preview, a caption, a note, a block of prose. A row pads its own ink and lets
- * its band run to the pane's edge; anything else has to step in by the same
- * measure or it lands in a second column.
- */
 export const paneInk = (t: AdwaitaTheme): StyleDesc => ({
   paddingLeft: panelInset(t),
   paddingRight: panelInset(t),
 });
 
-/** A hairline across a panel, in the colour that panel's tone asks for. */
 export const ruleH = (t: AdwaitaTheme, color: string): StyleDesc => ({
   height: HAIRLINE,
   alignSelf: "stretch",
@@ -89,7 +78,6 @@ export const ruleH = (t: AdwaitaTheme, color: string): StyleDesc => ({
   pointerEvents: "none",
 });
 
-/** A hairline down a panel, between two panes. */
 export const ruleV = (t: AdwaitaTheme, color: string): StyleDesc => ({
   width: HAIRLINE,
   alignSelf: "stretch",
@@ -103,7 +91,7 @@ export interface PanelChrome {
   fillColumn: StyleDesc;
   splitRow: StyleDesc;
   listPane: (width?: number) => StyleDesc;
-  /** A pane of a split panel that takes its share of the width rather than a fixed column. */
+
   flexPane: (grow: number) => StyleDesc;
   widePane: StyleDesc;
   previewPane: StyleDesc;
@@ -111,9 +99,14 @@ export interface PanelChrome {
   paneRule: StyleDesc;
   paneRuleH: StyleDesc;
   rowList: (rows: number) => StyleDesc;
-  /** The slot a virtual list stands one row in. */
+
   rowSlot: StyleDesc;
+
   statusBar: StyleDesc;
+
+  statusMarquee: StyleDesc;
+
+  statusContent: StyleDesc;
   emptyPane: StyleDesc;
 }
 
@@ -166,9 +159,9 @@ export function panelChrome(t: AdwaitaTheme): PanelChrome {
       fontFamily: t.type.fontFamilyMono,
       color: t.color.text.primary,
     },
-    paneRule: ruleV(t, t.color.divider.default),
+    paneRule: ruleV(t, bandRuleInk(t)),
     paneRuleH: {
-      ...ruleH(t, t.color.divider.default),
+      ...ruleH(t, bandRuleInk(t)),
       marginTop: ruleGap(t),
       marginBottom: ruleGap(t),
     },
@@ -187,11 +180,28 @@ export function panelChrome(t: AdwaitaTheme): PanelChrome {
       flexShrink: 0,
     },
     statusBar: {
+      display: "flex",
+      flexDirection: "row",
+      alignItems: "center",
+      width: "100%",
+      minWidth: 0,
       flexShrink: 0,
       height: t.control.statusBarHeight,
       paddingLeft: panelInset(t),
       paddingRight: panelInset(t),
       backgroundColor: "transparent",
+    },
+    statusMarquee: {
+      flexGrow: 1,
+      flexBasis: 0,
+      minWidth: 0,
+    },
+    statusContent: {
+      display: "flex",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: t.space.sm,
+      flexShrink: 0,
     },
     emptyPane: {
       display: "flex",

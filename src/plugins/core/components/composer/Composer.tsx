@@ -1,6 +1,5 @@
-import { type JSX, type ReactNode } from "react";
+import { type JSX, type ReactNode, useMemo } from "react";
 import {
-  StatusBar,
   T,
   isRenderableImage,
   useAdwaita,
@@ -8,12 +7,17 @@ import {
   type IconName,
 } from "adwaita-gpuix";
 import type { EventPayload } from "@gpuix/native";
-import { type PublicInstance, type StyleDesc } from "@gpuix/react";
+import {
+  type LinearGradientBackground,
+  type PublicInstance,
+  type StyleDesc,
+} from "@gpuix/react";
 
 import {
   buildNativeTheme,
   mutedText,
   type ComposerTone,
+  type FigureInk,
 } from "../../lib/ui/theme";
 import { truncateToWidth } from "../../../../utils/truncate";
 import { ZoomImage } from "../ZoomImage";
@@ -33,24 +37,31 @@ import {
   paneGap,
   panelBox,
   panelChrome,
+  panelGap,
   panelInset,
   type PanelChrome,
 } from "../../lib/composer/chrome";
 import { PANEL_DEFAULT_VISIBLE } from "../../lib/composer/panelHeight";
+import type { BandCursor } from "../../lib/composer/panelCursor";
 import {
-  isPanelMode,
+  isBandMode,
   panelIndex,
+  standingTarget,
   windowRows,
   type ComposerMode,
   type PickIntent,
 } from "../../lib/composer/mode";
 import {
+  CONTEXT_RING_LEAD,
   CONTEXT_RING_WIDTH,
   ComposerPill,
   contextFraction,
-  contextRingGradient,
+  contextRing,
 } from "./pills";
 import { ComposerStatus } from "./rows";
+import { ComposerHints } from "./ComposerHints";
+import { Marquee } from "../Marquee";
+import { extensionOf } from "../../lib/files/extension";
 import { ComposerPanelTable, composerPanelShapeOf } from "./panelTable";
 import { type Shortcut } from "../../lib/composer/shortcuts";
 import { useComposerKeys } from "../../hooks/useComposerKeys";
@@ -61,18 +72,17 @@ export type ComposerPanelRow =
       kind: "command";
       key: string;
       name: string;
-      args?: string;
       description?: string;
       icon?: IconName;
+
+      figures?: ComposerRowFigure[];
     }
   | {
       kind: "option";
       key: string;
       label: string;
       caption?: string;
-      /** Where the name sits — beside it, on the same line, so a list of rows
-       *  that need to say where stays one line tall. The folder a project lives
-       *  in, the parent of a name: the words that tell two same-named rows apart. */
+
       place?: string;
       description?: string;
       figures?: ComposerRowFigure[];
@@ -90,8 +100,16 @@ export type ComposerPanelRow =
 export interface ComposerRowFigure {
   icon?: IconName;
 
+  ink?: FigureInk;
+
+  chip?: boolean;
+
+  glyphColor?: string;
+
   color?: string;
   text: string;
+
+  kbd?: string[];
 }
 
 export interface ComposerSwatchSpec {
@@ -105,6 +123,8 @@ export interface ComposerPreviewSpec {
   lines: string[];
 
   note?: string;
+
+  minLines?: number;
 }
 
 export interface ComposerPanelStatusSpec {
@@ -117,6 +137,11 @@ export interface ComposerPanelSpec {
 
   placeholder?: string;
   preview?: ComposerPreviewSpec;
+
+  previewNode?: ReactNode;
+
+  cursor?: BandCursor;
+
   busy?: boolean;
 
   busyText?: string;
@@ -131,18 +156,21 @@ export interface ComposerPanelSpec {
 
   height?: number;
 
+  previewRoom?: number;
+
   maxVisible?: number;
+
+  listWidth?: number;
 
   status?: ComposerPanelStatusSpec;
   onPick: (row: ComposerPanelRow, intent: PickIntent) => void;
-  onHover: (index: number) => void;
+
+  onKey?: (event: EventPayload) => boolean;
 
   onDelete?: (row: ComposerPanelRow) => void;
 
-  /** The open key: a file panel hands its row to the desktop's default app. */
   onOpen?: (row: ComposerPanelRow) => void;
 
-  /** The edit key: a file panel hands its row to the user's editor. */
   onEdit?: (row: ComposerPanelRow) => void;
 }
 
@@ -150,6 +178,8 @@ export interface ComposerContextSpec {
   used: number;
 
   total: number;
+
+  reserve?: number;
 }
 
 export interface ComposerProps {
@@ -171,6 +201,8 @@ export interface ComposerProps {
   isStreaming: boolean;
   onAbort: () => void;
 
+  onFollowUp?: () => void;
+
   onPaste?: () => void;
 
   onClear?: () => void;
@@ -188,7 +220,6 @@ export interface ComposerProps {
 const META_LABEL_MAX_WIDTH = 420;
 const META_LABEL_MAX_CHARS = 64;
 
-/** How many lines of a preview fit in the band the panel leaves for it. */
 function previewLinesOf(
   preview: ComposerPreviewSpec | undefined,
   maxHeightPx: number,
@@ -197,16 +228,29 @@ function previewLinesOf(
   if (preview === undefined) return [];
   const hasContent = preview.lines.some((line) => line.trim() !== "");
   if (!hasContent) return [];
-  return preview.lines.slice(
-    0,
-    Math.max(1, Math.floor(maxHeightPx / lineBoxPx)),
-  );
+  const room =
+    maxHeightPx -
+    (preview.note === undefined || preview.note === "" ? 0 : lineBoxPx);
+  return preview.lines.slice(0, Math.max(1, Math.floor(room / lineBoxPx)));
 }
+
+const ringBand = (
+  background: LinearGradientBackground,
+  height: number,
+): StyleDesc => ({
+  position: "absolute",
+  bottom: 0,
+  height,
+  background,
+  pointerEvents: "none",
+});
 
 interface ComposerStyles {
   root: StyleDesc;
   box: StyleDesc;
-  /** The composer's own panel: its box, panes, rules and status line. */
+
+  ring: StyleDesc[] | null;
+
   panel: PanelChrome;
   fieldRow: StyleDesc;
   metaSlot: StyleDesc;
@@ -223,10 +267,15 @@ function composerStyles(
   panelHeight?: number,
   ringFraction: number | null = null,
 ): ComposerStyles {
-  const ring = ringFraction !== null;
-  const ringWidth = ring ? CONTEXT_RING_WIDTH : 0;
+  const ring =
+    ringFraction !== null
+      ? contextRing(t.color.functional, ringFraction)
+      : null;
+  const ringWidth = ring === null ? 0 : CONTEXT_RING_WIDTH;
+
+  const ringInset = t.radius.md + ringWidth;
   const chrome = panelChrome(t);
-  /** Without a panel the composer hugs its draft instead of filling a band. */
+
   const grows = panelHeight !== undefined;
   return {
     root: {
@@ -234,20 +283,36 @@ function composerStyles(
       flexDirection: "column",
       flexShrink: 0,
       minWidth: 0,
-      padding: ringWidth,
       position: "relative",
       borderRadius: t.radius.md + ringWidth,
       borderWidth: 0,
       overflow: "hidden",
-
-      background: ring ? contextRingGradient(t, ringFraction) : "transparent",
+      backgroundColor: "transparent",
 
       height: panelHeight,
       minHeight: panelHeight,
       ...extra,
     },
 
-    box: panelBox(t, tone),
+    box:
+      ring === null
+        ? panelBox(t, tone)
+        : { ...panelBox(t, tone), margin: ringWidth },
+    ring:
+      ring === null
+        ? null
+        : [
+            {
+              ...ringBand(ring.lead, ringWidth),
+              left: ringInset,
+              width: CONTEXT_RING_LEAD,
+            },
+            {
+              ...ringBand(ring.body, ringWidth),
+              left: ringInset + CONTEXT_RING_LEAD,
+              right: ringInset,
+            },
+          ],
     fieldRow: composerFieldRow(t),
     metaSlot: {
       display: "flex",
@@ -257,7 +322,7 @@ function composerStyles(
       alignContent: "center",
       justifyContent: "flex-end",
       alignSelf: "center",
-      /** The draft's own right-hand ink stands in the panel's ink column, as a row's trailing figures do. */
+
       paddingRight: panelInset(t),
       gap: paneGap(t),
       flexShrink: 1,
@@ -322,12 +387,13 @@ function PanelStatus({
     return (
       <ComposerStatus text={panel.busyText ?? panel.emptyText ?? "Loading…"} />
     );
-  if (panel.rows.length === 0)
-    return <ComposerStatus text={panel.emptyText ?? "No matches"} />;
+  if (panel.rows.length === 0) {
+    const line = panel.emptyText ?? "No matches";
+    return line === "" ? null : <ComposerStatus text={line} />;
+  }
   return null;
 }
 
-/** The corner mark a panel's picture preview wears when the cursor is over it. */
 const PICTURE_BADGE = 24;
 
 const IMAGE_EXTENSIONS = new Set([
@@ -344,10 +410,7 @@ const IMAGE_EXTENSIONS = new Set([
 ]);
 
 function imageSourceOf(path: string): string | undefined {
-  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
-  const dot = name.lastIndexOf(".");
-  if (dot < 0) return undefined;
-  if (!IMAGE_EXTENSIONS.has(name.slice(dot + 1))) return undefined;
+  if (!IMAGE_EXTENSIONS.has(extensionOf(path))) return undefined;
   return resolve(process.cwd(), path);
 }
 
@@ -399,16 +462,35 @@ function PanelPreview({
   if (src !== undefined)
     return <PanelImagePreview path={preview.path} src={src} styles={styles} />;
 
-  if (lines.length === 0)
+  if (lines.length === 0) {
+    const note = preview.note ?? "";
     return (
       <div style={styles.panel.previewPane}>
-        <T size="caption" color={mutedText(t)}>
-          {preview.note ?? "No preview"}
-        </T>
+        {note === "" ? null : (
+          <T size="caption" color={mutedText(t)}>
+            {note}
+          </T>
+        )}
       </div>
     );
+  }
+  const note = preview.note ?? "";
   return (
     <div style={styles.panel.previewPane}>
+      {note === "" ? null : (
+        <T
+          size="caption"
+          color={mutedText(t)}
+          style={{
+            whiteSpace: "nowrap",
+            textOverflow: "ellipsis",
+            marginBottom: panelGap(t),
+            userSelect: "none",
+          }}
+        >
+          {note}
+        </T>
+      )}
       <code
         code={lines.join("\n")}
         path={preview.path}
@@ -429,11 +511,11 @@ function ComposerPanel({
   onKeyDown,
   panelRef,
 }: ComposerPanelProps): JSX.Element {
-  const t = useAdwaita();
-  // Which columns the list has is read off every row it holds, not off the
-  // window of them on screen, so they do not slide as the list scrolls.
-  const shape = composerPanelShapeOf(panel.rows);
-  const split = panel.preview !== undefined;
+  // Which figure columns the band's rows use at all: a scan over every row, so it
+  // rides the rows rather than the paint that happens to show them.
+  const shape = useMemo(() => composerPanelShapeOf(panel.rows), [panel.rows]);
+  const own = panel.previewNode !== undefined;
+  const split = panel.preview !== undefined || own;
   const wide = panel.wide;
   if (wide !== undefined)
     return (
@@ -462,7 +544,11 @@ function ComposerPanel({
       onKeyDown={onKeyDown}
       ref={panelRef}
     >
-      <div style={split ? styles.panel.listPane() : styles.panel.column}>
+      <div
+        style={
+          split ? styles.panel.listPane(panel.listWidth) : styles.panel.column
+        }
+      >
         <PanelStatus panel={panel} />
         {panel.error === undefined && panel.busy !== true && (
           <ComposerPanelTable
@@ -470,15 +556,16 @@ function ComposerPanel({
             shape={shape}
             start={win.start}
             active={active}
-            // A click completes the way Tab does, so a folder stays open for
-            // the next segment; Enter is the key that commits.
+            focused={panel.cursor?.held !== true}
             onPick={(row) => panel.onPick(row, "complete")}
-            onHover={(index) => panel.onHover(index)}
           />
         )}
       </div>
       {split && <div style={styles.panel.paneRule} />}
-      {split && panel.preview !== undefined && (
+      {split && own && (
+        <div style={styles.panel.previewPane}>{panel.previewNode}</div>
+      )}
+      {split && !own && panel.preview !== undefined && (
         <PanelPreview
           preview={panel.preview}
           lines={previewLines}
@@ -518,17 +605,32 @@ function contextRingOf(
 ): number | null {
   if (panelOpen === true || context === null) return null;
   return context.total > 0
-    ? contextFraction(context.used, context.total)
+    ? contextFraction(context.used, context.total, context.reserve ?? 0)
     : null;
 }
 
 function panelStateOf(
   mode: ComposerMode,
   panel: ComposerPanelSpec | undefined,
-): { panelOpen: boolean; wideOpen: boolean } {
-  const panelOpen = isPanelMode(mode) && panel !== undefined;
-  return { panelOpen, wideOpen: panelOpen && panel?.wide !== undefined };
+): { panelOpen: boolean; panelFillsBand: boolean } {
+  // A band stands over the composer only when it has rows to walk. The draft
+  // composer is the composer itself, so it opens no band.
+  const panelOpen = isBandMode(mode) && panel !== undefined;
+  return {
+    panelOpen,
+    panelFillsBand: panelOpen && panel?.wide !== undefined,
+  };
 }
+
+// Which field stands: the draft line, a band's filter line, or a draft composer
+// of the target's own. The key changes when the answer changes, so the line that
+// arrives is a new one and not the old line wearing a different placeholder.
+const fieldKeyOf = (mode: ComposerMode): string => {
+  if (mode.kind === "draft") return "field-draft";
+  const target = standingTarget(mode);
+  if (mode.kind === "compose") return `field-compose-${target ?? ""}`;
+  return `field-panel-${target ?? ""}`;
+};
 
 const fieldTextOf = (mode: ComposerMode, value: string): string =>
   mode.kind === "draft" ? value : mode.query;
@@ -561,23 +663,46 @@ function fieldGeometry(
   };
 }
 
+const statusKeyOf = (
+  message: string | undefined,
+  hints: readonly Shortcut[],
+): string =>
+  `${message ?? ""}|${hints.map((hint) => `${hint.id}:${hint.desc}`).join("|")}`;
+
 function ComposerStatusBar({
   panel,
-  panelOpen,
   styles,
 }: {
   panel: ComposerPanelSpec | undefined;
-  panelOpen: boolean;
   styles: ComposerStyles;
 }): JSX.Element | null {
-  if (!panelOpen || panel === undefined || panel.status === undefined)
-    return null;
+  const t = useAdwaita();
+  // A draft composer stands no band and still says what its Enter does, so the
+  // status row answers a spec, not an open band.
+  if (panel === undefined || panel.status === undefined) return null;
+  const { message, hints } = panel.status;
+  const keys = hints ?? [];
+  if (message === undefined && keys.length === 0) return null;
   return (
-    <StatusBar
-      message={panel.status.message}
-      hints={panel.status.hints}
-      style={styles.panel.statusBar}
-    />
+    <div style={styles.panel.statusBar}>
+      <Marquee
+        contentKey={statusKeyOf(message, keys)}
+        style={styles.panel.statusMarquee}
+      >
+        <div style={styles.panel.statusContent}>
+          {message !== undefined ? (
+            <T
+              size="caption"
+              color={mutedText(t)}
+              style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+            >
+              {message}
+            </T>
+          ) : null}
+          {keys.length > 0 ? <ComposerHints hints={keys} /> : null}
+        </div>
+      </Marquee>
+    </div>
   );
 }
 
@@ -585,6 +710,7 @@ function ComposerField(props: {
   t: AdwaitaTheme;
   styles: ComposerStyles;
   fieldText: string;
+  fieldKey: string;
   placeholder: string;
   panelOpen: boolean;
   model?: string | null;
@@ -602,7 +728,7 @@ function ComposerField(props: {
   return (
     <div style={styles.fieldRow}>
       <textarea
-        key={props.panelOpen ? "field-in-panel" : "field-draft"}
+        key={props.fieldKey}
         value={props.fieldText}
         autoFocus
         ref={props.captureField}
@@ -612,9 +738,6 @@ function ComposerField(props: {
         theme={buildNativeTheme(t)}
         onChange={(e) => props.onText(e.value ?? "")}
         onSubmit={(e) => {
-          // An open panel owns Enter: it commits the highlighted row and closes
-          // the panel. A path completion never sends the draft — Enter takes the
-          // path, and a draft sends only once the suggestions are gone.
           if (props.panelOpen) {
             props.pickActive("commit");
             return;
@@ -672,6 +795,7 @@ function ComposerLayout(props: {
     );
   return (
     <div style={styles.root}>
+      {styles.ring?.map((plate, index) => <div key={index} style={plate} />)}
       <div style={styles.box}>
         {props.field}
         {props.panelOpen && list}
@@ -684,13 +808,17 @@ function ComposerLayout(props: {
 export function Composer(props: ComposerProps): JSX.Element {
   const t = useAdwaita();
   const { mode, panel } = props;
-  const { panelOpen, wideOpen } = panelStateOf(mode, panel);
-  const styles = composerStyles(
-    t,
-    props.tone ?? "idle",
-    props.style,
-    panel?.height,
-    contextRingOf(panelOpen, props.context ?? null),
+  const { panelOpen, panelFillsBand } = panelStateOf(mode, panel);
+
+  // The band's whole sheet: its box, the panel's chrome, the field, the status
+  // row, and the gradient of the context ring. Only these five things move it, so
+  // a paint that moved none of them — a streaming answer redrawing the log —
+  // takes the sheet it already had back instead of building another one.
+  const tone = props.tone ?? "idle";
+  const ring = contextRingOf(panelOpen, props.context ?? null);
+  const styles = useMemo(
+    () => composerStyles(t, tone, props.style, panel?.height, ring),
+    [t, tone, props.style, panel?.height, ring],
   );
   const maxVisible = panel?.maxVisible ?? PANEL_DEFAULT_VISIBLE;
   const { win, active } = rowWindowOf(panel, mode, maxVisible);
@@ -699,12 +827,13 @@ export function Composer(props: ComposerProps): JSX.Element {
     mode,
     panel,
     panelOpen,
-    wideOpen,
+    panelFillsBand,
     value: props.value,
     isStreaming: props.isStreaming,
     onChange: props.onChange,
     onMode: props.onMode,
     onAbort: props.onAbort,
+    onFollowUp: props.onFollowUp,
     onHistory: props.onHistory,
     onClear: props.onClear,
     onPaste: props.onPaste,
@@ -713,32 +842,27 @@ export function Composer(props: ComposerProps): JSX.Element {
 
   return (
     <ComposerLayout
-      wide={wideOpen}
+      wide={panelFillsBand}
       panelOpen={panelOpen}
       panel={panel}
       win={win}
       active={active}
       previewLines={
-        wideOpen
+        panelFillsBand
           ? []
           : previewLinesOf(
               panel?.preview,
-              maxVisible * ROW_HEIGHT,
+              panel?.previewRoom ?? maxVisible * ROW_HEIGHT,
               codeLineBox(t),
             )
       }
       styles={styles}
-      statusBar={
-        <ComposerStatusBar
-          panel={panel}
-          panelOpen={panelOpen}
-          styles={styles}
-        />
-      }
+      statusBar={<ComposerStatusBar panel={panel} styles={styles} />}
       field={
         <ComposerField
           t={t}
           styles={styles}
+          fieldKey={fieldKeyOf(mode)}
           fieldText={fieldTextOf(mode, props.value)}
           placeholder={fieldPlaceholderOf(panel, props.placeholder)}
           panelOpen={panelOpen}

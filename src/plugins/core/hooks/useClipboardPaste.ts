@@ -34,19 +34,28 @@ export function useClipboardPaste(effects: ClipboardEffects): {
       const events = effectsRef.current;
       try {
         const image = await readClipboardImage();
-        if (image !== null) {
-          events.attach(attachmentOf(image.data, image.mimeType));
+        if (image.value !== null) {
+          events.attach(attachmentOf(image.value.data, image.value.mimeType));
           events.notify(
-            `Image pasted · ${image.mimeType} · ${formatSize(image.data.length)}`,
+            `Image pasted · ${image.value.mimeType} · ${formatSize(image.value.data.length)}`,
           );
           return;
         }
+
         const text = await readClipboardText();
-        if (text === null || text.trim().length === 0) {
-          events.notify("Clipboard has no image to paste", "warning");
+        if (text.value !== null) {
+          events.appendText(text.value);
+          if (text.fromSelection) {
+            events.notify("Pasted the selection — the clipboard held nothing");
+          }
           return;
         }
-        events.appendText(text);
+        events.notify(
+          text.noTool
+            ? "No clipboard tool found — install wl-clipboard or xclip"
+            : "Clipboard has nothing to paste",
+          "warning",
+        );
       } catch (err: unknown) {
         events.system(`Paste failed: ${errMsg(err)}`);
       } finally {

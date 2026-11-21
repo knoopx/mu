@@ -1,36 +1,24 @@
-/**
- * The session the window is reading.
- *
- * One session is open at a time and it is opened once, for the life of the
- * window: its events are mapped onto transcript actions, its probe is wired to
- * the app, and its teardown is the cleanup of the effect that opened it. The
- * commands that ask it for something live in useChatSessionCommands; this hook
- * owns the session and the state around it.
- */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import { openChatSession, type ChatSession } from "../lib/session/chatSession";
 import { mapEvent } from "../lib/agent/eventMapper";
 import type { MapEventContext } from "../lib/agent/eventHandlers";
 import {
+  nextItemId,
   useTranscriptState,
   type TranscriptAction,
   type TranscriptItem,
 } from "../lib/agent/transcriptState";
-import { setChatProbe } from "../lib/agent/chatProbe";
-import { probeOf } from "../lib/agent/sessionProbe";
 import { errMsg } from "../lib/utils/errMsg";
-import type { ChatSessionEffects } from "../lib/session/sessionCommands";
+import type {
+  BashRunSink,
+  ChatSessionEffects,
+} from "../lib/session/sessionCommands";
 import {
   useChatSessionCommands,
   type ChatSessionCommands,
 } from "./useChatSessionCommands";
 
-/**
- * The session as the app holds it: the log, what it is doing, and the eight
- * commands the composer and the panels ask it for — which are exactly
- * `ChatSessionCommands`, stated once in the hook that builds them.
- */
 export interface ChatSessionState extends ChatSessionCommands {
   items: TranscriptItem[];
   isStreaming: boolean;
@@ -57,15 +45,40 @@ export function useChatSession(
   const sessionRef = useRef<ChatSession | null>(null);
   const effectsRef = useRef(effects);
   effectsRef.current = effects;
-  const itemsRef = useRef(items.length);
-  itemsRef.current = items.length;
-  const streamingRef = useRef(isStreaming);
-  streamingRef.current = isStreaming;
 
   const system = useCallback(
     (text: string): void => {
       dispatch({ type: "system", text });
     },
+    [dispatch],
+  );
+
+  // The path one command line moves the log through: a row opens when the line
+  // starts, the output the command writes lands on that row, and the answer the
+  // line gave closes it. The id the row was opened with ties the pieces to it, so
+  // two lines running at once keep their output apart.
+  const bashSink = useMemo<BashRunSink>(
+    () => ({
+      start: (command: string): string => {
+        const id = nextItemId("bash");
+        dispatch({ type: "bash_start", id, command, ts: Date.now() });
+        return id;
+      },
+
+      append: (id: string, piece: string): void =>
+        dispatch({ type: "bash_delta", id, delta: piece }),
+
+      finish: (id: string, run) =>
+        dispatch({
+          type: "bash_end",
+          id,
+          command: run.command,
+          output: run.output,
+          ...(run.exitCode === undefined ? {} : { exitCode: run.exitCode }),
+          ...(run.stopped === true ? { stopped: true } : {}),
+          ts: Date.now(),
+        }),
+    }),
     [dispatch],
   );
 
@@ -92,12 +105,9 @@ export function useChatSession(
         ts: Date.now(),
         ...(images === undefined || images.length === 0 ? {} : { images }),
       }),
+    bashSink,
     sessionStartedAt: setSessionStart,
   });
-
-  /** The probe is wired once, so it reads the commands through a reference. */
-  const commandsRef = useRef(commands);
-  commandsRef.current = commands;
 
   useEffect(() => {
     let cancelled = false;
@@ -115,20 +125,6 @@ export function useChatSession(
         unsubscribe = next.subscribe((event: AgentSessionEvent) => {
           for (const action of mapEvent(event, mapCtx)) dispatch(action);
         });
-        setChatProbe(
-          probeOf({
-            session: () => sessionRef.current,
-            dispatch,
-            system,
-            resume: (path) => {
-              void commandsRef.current.resume(path);
-            },
-            live: () => ({
-              streaming: streamingRef.current,
-              items: itemsRef.current,
-            }),
-          }),
-        );
         setSession(next);
         setSessionStart(Date.now());
         setReady(true);
@@ -139,7 +135,6 @@ export function useChatSession(
     return () => {
       cancelled = true;
       unsubscribe?.();
-      setChatProbe(null);
       const current = sessionRef.current;
       sessionRef.current = null;
       setSession(null);

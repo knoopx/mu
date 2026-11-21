@@ -7,13 +7,12 @@ import type { ComposerPanelRow } from "../components/composer/Composer";
 import {
   draftMode,
   pickMode,
-  transition,
-  type ComposerMode,
   type ComposerTarget,
   type PickIntent,
 } from "../lib/composer/mode";
 import {
   deletePanelRow,
+  descendIntoPanel,
   editPanelRow,
   openPanelRow,
   pickComposerRow,
@@ -21,6 +20,8 @@ import {
   submitThemeCommand,
   type ComposerActionContext,
 } from "../lib/composer/panelActions";
+import { HOST } from "../../registry";
+import { submitComposerDraft } from "../lib/composer/composeSubmit";
 import { draftIsBlank } from "../lib/composer/fieldRows";
 import { pathTokenOf, stripTrailingTab } from "../lib/composer/pathCompletion";
 import type { ToolImage } from "../lib/agent/content";
@@ -28,6 +29,7 @@ import type { SessionDeleteResult } from "../lib/agent/agentService";
 import type { FileDeleteResult } from "../lib/files/deleteFile";
 import type { FileOpenResult } from "../lib/files/openFile";
 import type { ChatSession } from "../lib/session/chatSession";
+import type { PromptDelivery } from "../lib/session/sessionCommands";
 import { useClipboardPaste } from "./useClipboardPaste";
 import type { ComposerState } from "./useComposerState";
 import type { ChatSessionState } from "./useChatSession";
@@ -53,70 +55,66 @@ export interface ChatComposerOptions {
   editFile(path: string): Promise<FileOpenResult>;
 
   composer: ComposerState;
+
+  revealLogEnd?(): void;
 }
 
 export interface ChatComposerActions {
   actions: ComposerActionContext;
 
-  onSubmit(value: string): void;
-
   /**
-   * A row picked in an open panel. The panel's own state travels with the call,
-   * because a panel that says what its rows mean is asked what the pick does.
+   * Enter in the composer. A draft composer hands its line to the panel that
+   * stands it; every other line is a prompt.
    */
+  onSubmit(
+    value: string,
+    panelState?: ReadonlyMap<ComposerTarget, unknown>,
+  ): void;
+
+  onFollowUp(): void;
+
   pickRow(
     row: ComposerPanelRow,
     intent: PickIntent,
     panelState: ReadonlyMap<ComposerTarget, unknown>,
   ): void;
 
-  /** What a panel's Enter takes: the token it names into the draft. */
   pickText(text: string): void;
 
-  /** Tab: open the path completion panel over the path the draft is typing. */
   completePath(): void;
 
-  /**
-   * The delete key: the panel under the cursor says what its row is, and the
-   * row is taken off the disk.
-   */
-  deleteRow(row: ComposerPanelRow): void;
+  deleteRow(
+    row: ComposerPanelRow,
+    panelState: ReadonlyMap<ComposerTarget, unknown>,
+  ): void;
 
-  /**
-   * The open key: the file panel's row is handed to the desktop's default app,
-   * and the panel stays where it was.
-   */
   openRow(row: ComposerPanelRow): void;
 
-  /**
-   * The edit key: the same row is handed to the user's editor, for the file
-   * they mean to change rather than just look at.
-   */
   editRow(row: ComposerPanelRow): void;
 
   runCommand(name: string): void;
 
   startNewSession(): void;
 
-  seedPrompt(text: string): void;
-
-  /**
-   * Sends text straight to the agent and follows the tail — what the changes
-   * panel hands an instruction it asked for, without touching the composer.
-   */
   sendInstruction(text: string): void;
 
-  onHistory(): void;
+  /** Runs a command line through the session, so its answer lands in the log. */
+  runBash(command: string): void;
 
-  onHover(mode: ComposerMode, index: number, count: number): void;
+  clearQuery(): void;
+
+  descend(target: ComposerTarget): void;
+
+  onHistory(): void;
 
   paste(): void;
 
   pasting: boolean;
 }
 
-const commandName = (text: string): string =>
-  text.replace(/^\/+/, "").split(/\s+/)[0] ?? "";
+// The command list answers the name it holds, and nothing else: the words go to
+// the agent as they stand, never as a line to be expanded.
+const commandName = (text: string): string => text.trim().split(/\s+/)[0] ?? "";
 
 export function useChatComposer(
   opts: ChatComposerOptions,
@@ -131,6 +129,7 @@ export function useChatComposer(
     openFile,
     editFile,
     composer,
+    revealLogEnd,
   } = opts;
   const {
     input,
@@ -139,29 +138,38 @@ export function useChatComposer(
     setAttachments,
     mode,
     setMode,
-    setFollowTail,
     clearComposer,
     appendPath,
   } = composer;
 
-  // A new session is a new conversation, not a new draft. Whatever is being
-  // typed — the text and the attachments — stays typed so it can go to the
-  // session that just opened; only the panel closes.
   const startNewSession = (): void => {
     setMode(draftMode());
     chat.newSession();
   };
 
+  const sendInstruction = (text: string): void => {
+    if (text.trim().length === 0) return;
+    revealLogEnd?.();
+    chat.send(text);
+  };
+
+  const runBash = (command: string): void => {
+    if (command.trim().length === 0) return;
+    revealLogEnd?.();
+    chat.runBash(command);
+  };
+
   const runCommand = (name: string): void =>
     runChatCommand(name, {
       setMode,
+      sendInstruction,
       compact: chat.compact,
       newSession: startNewSession,
       system: chat.system,
+      toast,
+      runBash,
     });
 
-  // The panel state travels with the pick rather than with this object: a pick is
-  // answered by the panel that made the state, and it is handed there.
   const actions: ComposerActionContext = {
     panelState: NO_PANEL_STATE,
     mode,
@@ -182,8 +190,6 @@ export function useChatComposer(
     setMode(draftMode());
   };
 
-  // Tab is inert unless the draft ends with something that reads like a path,
-  // so completing in prose does nothing at all — the way a shell behaves.
   const completePath = (): void => {
     const draft = stripTrailingTab(input);
     if (draft !== input) setInput(draft);
@@ -191,12 +197,26 @@ export function useChatComposer(
     setMode(pickMode("path", draft));
   };
 
-  // Enter on a blank draft is inert: no turn starts, no row lands in the log,
-  // and the draft keeps its characters. The one thing that makes a wordless
-  // draft a message is an attached image — a pasted picture is asked about on
-  // its own, with no words to ask it with.
-  const onSubmit = (value: string): void => {
-    if (draftIsBlank(value) && attachments.length === 0) return;
+  const submitDraft = (
+    value: string,
+    delivery: PromptDelivery,
+    panelState: ReadonlyMap<ComposerTarget, unknown> = NO_PANEL_STATE,
+  ): void => {
+    if (mode.kind === "compose") {
+      submitComposerDraft(mode.target, value, {
+        host: HOST,
+        mode,
+        panelState,
+        toast,
+        setMode,
+      });
+      return;
+    }
+
+    if (draftIsBlank(value) && attachments.length === 0) {
+      chat.resumeRun(delivery === "followUp" ? "chord" : "key");
+      return;
+    }
 
     const text = value.trim();
     const images = attachmentImages(attachments);
@@ -207,15 +227,22 @@ export function useChatComposer(
     }));
     clearComposer();
     setMode(draftMode());
-    setFollowTail(true);
+    revealLogEnd?.();
 
     if (submitThemeCommand(text, actions)) return;
     if (mode.kind === "commands") {
       runCommand(commandName(text));
       return;
     }
-    chat.send(text, images, userImages);
+    chat.send(text, images, userImages, delivery);
   };
+
+  const onSubmit = (
+    value: string,
+    panelState?: ReadonlyMap<ComposerTarget, unknown>,
+  ): void => submitDraft(value, "steer", panelState);
+
+  const onFollowUp = (): void => submitDraft(input, "followUp");
 
   const pickRow = (
     row: ComposerPanelRow,
@@ -223,10 +250,15 @@ export function useChatComposer(
     panelState: ReadonlyMap<ComposerTarget, unknown>,
   ): void => pickComposerRow(row, { ...actions, panelState }, intent);
 
-  const deleteRow = (row: ComposerPanelRow): void =>
+  const deleteRow = (
+    row: ComposerPanelRow,
+    panelState: ReadonlyMap<ComposerTarget, unknown>,
+  ): void =>
     deletePanelRow(row, {
       toast,
       mode,
+      setMode,
+      panelState,
       openSessionFile: () => session?.sessionFile(),
       removeSession,
       removeFile,
@@ -238,22 +270,15 @@ export function useChatComposer(
   const editRow = (row: ComposerPanelRow): void =>
     editPanelRow(row, { toast, mode, openFile, editFile });
 
-  const seedPrompt = (text: string): void => {
-    setInput(text);
-    setMode(draftMode());
-    toast("Prompt added to the composer");
+  const clearQuery = (): void => {
+    setInput("");
+    if (mode.kind !== "draft") setMode({ ...mode, query: "" });
   };
 
-  const sendInstruction = (text: string): void => {
-    if (text.trim().length === 0) return;
-    setFollowTail(true);
-    chat.send(text);
-  };
+  const descend = (target: ComposerTarget): void =>
+    descendIntoPanel(target, { mode, setMode });
 
   const onHistory = (): void => setMode(pickMode("tree"));
-
-  const onHover = (hover: ComposerMode, index: number, count: number): void =>
-    setMode(transition(hover, { type: "hover", index, count }));
 
   const { paste, pasting } = useClipboardPaste({
     attach: (attachment: ComposerAttachment) =>
@@ -272,6 +297,7 @@ export function useChatComposer(
   return {
     actions,
     onSubmit,
+    onFollowUp,
     pickRow,
     pickText,
     completePath,
@@ -280,10 +306,11 @@ export function useChatComposer(
     editRow,
     runCommand,
     startNewSession,
-    seedPrompt,
     sendInstruction,
+    runBash,
+    clearQuery,
+    descend,
     onHistory,
-    onHover,
     paste,
     pasting,
   };

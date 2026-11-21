@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
 import { useListFollow } from "adwaita-gpuix";
 import type { EventPayload } from "@gpuix/native";
@@ -20,6 +13,7 @@ import {
   indexRows,
   TREE_FILTER_LABEL,
   TREE_FILTERS,
+  treeCursorOf,
   type TreeFilter,
   type TreeModel,
   type TreeRow,
@@ -73,7 +67,11 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
   const ensureVisible = useListFollow(listRef, renderer, ROW_HEIGHT);
 
   const [filter, setFilterState] = useState<TreeFilter>(DEFAULT_TREE_FILTER);
-  const [sel, setSel] = useState(0);
+
+  // The point the cursor stands on, named rather than numbered: the rows are
+  // rebuilt whenever the session, the filter or the query changes, and a number
+  // means another row in the rows that came after it.
+  const [stoodOn, setStoodOn] = useState<string | null>(null);
 
   const snapshot = useMemo<TreeData>(() => {
     if (!enabled || data === null) return { tree: null, leafId: null };
@@ -89,49 +87,89 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
   );
 
   const rows = model.rows;
-  const rowsKey = `${rows.length}:${rows[0]?.id ?? ""}:${rows[rows.length - 1]?.id ?? ""}`;
 
-  const selectedIdRef = useRef<string | null>(null);
-  selectedIdRef.current = rows[sel]?.id ?? null;
+  // The cursor is read off these rows in the same render that draws them. It
+  // used to be placed by an effect once the rows were there, which committed
+  // one picture with the cursor on the first row and a second with it on the
+  // point the session stands on: opening the panel showed the cursor walk down.
+  const sel = treeCursorOf(rows, model.leafIndex, stoodOn);
 
-  useLayoutEffect(() => {
-    if (rows.length === 0) return;
-    const keep = rows.findIndex((row) => row.id === selectedIdRef.current);
-    const next = keep >= 0 ? keep : model.leafIndex;
-    setSel((prev) => (prev === next ? prev : next));
-  }, [rowsKey, model.leafIndex]);
+  // And the standing is written back in that same render, so that the next
+  // rebuild of the rows — a fresh answer, a filter, a query — is handed the
+  // point the cursor stands on rather than the point the session has since
+  // moved to. React runs the component again with what it was told during a
+  // render and draws nothing of the render that said so, so no picture is ever
+  // drawn before the cursor has its place; remembering it in an effect would
+  // draw one, and the person would watch the cursor walk to the next row.
+  const standing = rows[sel];
+  if (standing !== undefined && standing.id !== stoodOn)
+    setStoodOn(standing.id);
 
+  // Closing the panel forgets the point the cursor stood on, so opening it
+  // again opens it on the point the session stands on. The forgetting happens
+  // while no picture of the panel is being drawn.
   useEffect(() => {
-    if (rows.length > 0) ensureVisible(sel);
-  }, [sel, rowsKey, rows.length, ensureVisible]);
+    if (!enabled) setStoodOn(null);
+  }, [enabled]);
 
-  const select = useCallback((index: number): void => {
-    setSel(Math.max(0, index));
-  }, []);
+  // A list only says where it stands once it has been laid out, which is after
+  // the render that mounted it, so the renders before that one try again until
+  // the list can say its own height. Once it can, the try belongs to the cursor
+  // and not to the render: a scroll the list is carried by reports a range, the
+  // panel redraws the window of rows from that range, and the cursor then reads
+  // as off screen again, so the next render scrolls once more. Tried per render
+  // the scroll and the redraw chase each other for as long as the panel stands,
+  // and React stops the page with "maximum update depth exceeded".
+  const carried = useRef<string | null>(null);
+  useEffect(() => {
+    if (rows.length === 0) return;
+    const id = listRef.current?.id;
+    const anchor = id === undefined ? null : renderer.getListScrollTop?.(id);
+    // No list, or a list nobody has measured yet: there is no view to carry the
+    // cursor into, and a later render will be told the height.
+    if (anchor === null || anchor === undefined || !(anchor[2] ?? 0)) return;
+    // The list's id stands in the figure so that a panel closed and opened
+    // again, with the cursor on the same point, carries it in once more.
+    const stand = `${String(id)}:${String(rows.length)}:${String(sel)}`;
+    if (carried.current === stand) return;
+    carried.current = stand;
+    ensureVisible(sel);
+  });
+
+  const select = useCallback(
+    (index: number): void => {
+      const row = rows[index];
+      if (row !== undefined) setStoodOn(row.id);
+    },
+    [rows],
+  );
 
   const move = useCallback(
     (delta: number): boolean => {
       if (rows.length === 0) return false;
-      setSel((prev) => (prev + delta + rows.length) % rows.length);
+      select((sel + delta + rows.length) % rows.length);
       return true;
     },
-    [rows.length],
+    [rows.length, sel, select],
   );
 
   const page = useCallback(
     (delta: number): boolean => {
       if (rows.length === 0) return false;
-      setSel((prev) => clamp(prev + delta * PAGE_ROWS, rows.length - 1));
+      select(clamp(sel + delta * PAGE_ROWS, rows.length - 1));
       return true;
     },
-    [rows.length],
+    [rows.length, sel, select],
   );
 
-  const jump = useCallback((index: number | undefined): boolean => {
-    if (index === undefined) return false;
-    setSel(index);
-    return true;
-  }, []);
+  const jump = useCallback(
+    (index: number | undefined): boolean => {
+      if (index === undefined) return false;
+      select(index);
+      return true;
+    },
+    [select],
+  );
 
   const setFilter = useCallback((next: TreeFilter): void => {
     setFilterState(next);
@@ -144,10 +182,6 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
     );
   }, []);
 
-  // The branch keys walk the model's parent links; the model is built once, so
-  // the walk reads an index built once with it rather than rebuilding a map of
-  // every row on each keypress. The walks themselves are the model's own and live
-  // with the index they read, where a test can put a cursor on a row and ask.
   const index = useMemo(() => indexRows(rows), [rows]);
 
   const descend = useCallback(
@@ -160,7 +194,6 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
     [index, jump, rows, sel],
   );
 
-  /** Enter hands the row under the cursor to whoever opened the tree. */
   const jumpHere = useCallback((): boolean => {
     const row = rows[sel];
     if (row === undefined) return false;
@@ -168,8 +201,6 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
     return true;
   }, [onNavigate, rows, sel]);
 
-  /** A key that is not the cursor's is one of the view's five filters; pressing
-   *  the one already showing turns it off again. */
   const pickFilter = useCallback(
     (id: string): boolean => {
       const next = TREE_FILTER_ACTION[id] as TreeFilter | undefined;
@@ -180,7 +211,6 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
     [filter],
   );
 
-  /** What each of the tree's keys does to the cursor. */
   const keyActions = useMemo<Record<string, () => boolean>>(
     () => ({
       up: () => move(-1),
@@ -196,7 +226,7 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
         return true;
       },
       jump: jumpHere,
-      // Escape is the window's to answer, not the tree's.
+
       close: () => false,
     }),
     [ascend, cycleFilter, descend, jump, jumpHere, move, page, rows.length],
@@ -213,18 +243,35 @@ export function useSessionTree(options: SessionTreeOptions): SessionTreeApi {
     [enabled, keyActions, pickFilter, rows.length],
   );
 
-  return {
-    ...model,
-    filter,
-    filterLabel: TREE_FILTER_LABEL[filter],
-    tree: snapshot.tree ?? [],
-    leafId: snapshot.leafId,
-    sel,
-    selected: rows[sel] ?? null,
-    listRef,
-    select,
-    setFilter,
-    cycleFilter,
-    onKey,
-  };
+  // The panel's whole state as one object: the composer band is built out of it,
+  // and a fresh object on every paint of the window says the tree moved when the
+  // tree did not.
+  return useMemo(
+    () => ({
+      ...model,
+      filter,
+      filterLabel: TREE_FILTER_LABEL[filter],
+      tree: snapshot.tree ?? [],
+      leafId: snapshot.leafId,
+      sel,
+      selected: rows[sel] ?? null,
+      listRef,
+      select,
+      setFilter,
+      cycleFilter,
+      onKey,
+    }),
+    [
+      model,
+      filter,
+      snapshot.tree,
+      snapshot.leafId,
+      sel,
+      rows,
+      select,
+      setFilter,
+      cycleFilter,
+      onKey,
+    ],
+  );
 }

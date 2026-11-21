@@ -6,7 +6,13 @@ import {
   type StyleDesc,
 } from "@gpuix/react";
 import { clamp } from "../../../../utils/clamp";
-import { mixHex, mutedText, withAlpha } from "../../lib/ui/theme";
+import {
+  composerFill,
+  mixHex,
+  mutedText,
+  plateOver,
+  withAlpha,
+} from "../../lib/ui/theme";
 import { PILL_HEIGHT } from "../../lib/ui/tokens";
 
 const PILL_LABEL_MAX_WIDTH = 240;
@@ -15,27 +21,15 @@ export const CONTEXT_RING_WIDTH = 1;
 
 const CONTEXT_RING_ANGLE = 90;
 
-/** The soft leading edge of the fill, as a share of the box's width.
- *
- * What has been travelled stays solid and only the head fades. A fade that spans
- * the whole fill dims the travelled length and leaves its end invisible, so the
- * ring reads as a fraction of the fraction and a full context still leaves the
- * finish line unpainted. */
+export const CONTEXT_RING_LEAD = 16;
+
 const CONTEXT_RING_FADE = 0.1;
 
-/** Where the ring's ink is half green and half yellow: half the context spent. */
-const CONTEXT_WARN_FRACTION = 0.5;
+const CONTEXT_WARN_FROM = 0.35;
+const CONTEXT_WARN_TO = 0.55;
 
-/** And half yellow and half red: a tenth short of the whole window. */
-const CONTEXT_DANGER_FRACTION = 0.9;
-
-/** How much of the context one colour change costs, as a share of the window.
- *
- * Each functional colour is reached — and left — over this span, centred on the
- * fraction named above, so the ring never flips on one frame: it is already
- * warming at 45% and already reddening at 85%. A threshold that changes the ink
- * all at once reads as a switch that was thrown, not as a window filling up. */
-const CONTEXT_BLEND_FRACTION = 0.2;
+const CONTEXT_DANGER_FROM = 0.6;
+const CONTEXT_DANGER_TO = 0.8;
 
 function pillBox(t: AdwaitaTheme): StyleDesc {
   return {
@@ -57,7 +51,7 @@ function pillBox(t: AdwaitaTheme): StyleDesc {
 }
 
 function pillFill(t: AdwaitaTheme): string {
-  return t.color.surface.raised;
+  return plateOver(t, composerFill(t));
 }
 
 function pillText(t: AdwaitaTheme): StyleDesc {
@@ -89,54 +83,55 @@ export function ComposerPill(props: ComposerPillProps): JSX.Element {
   );
 }
 
-export const contextFraction = (used: number, total: number): number =>
-  total > 0 ? clamp(used / total, 1) : 0;
+export interface MeterInks {
+  success: string;
+  warning: string;
+  destructive: string;
+}
 
-/** Where the fill ends along the gradient line. */
-const contextRingEdge = (fraction: number): number => clamp(fraction, 1);
+export const usableContext = (total: number, reserve: number = 0): number =>
+  Math.max(0, total - Math.max(0, reserve));
 
-/** How far the blend centred on `center` has travelled at `fraction`. */
-const contextBlend = (fraction: number, center: number): number =>
-  clamp((fraction - center) / CONTEXT_BLEND_FRACTION + 0.5, 1);
+export const contextFraction = (
+  used: number,
+  total: number,
+  reserve: number = 0,
+): number => {
+  const room = usableContext(total, reserve);
+  if (room > 0) return clamp(used / room, 1);
+  return used > 0 ? 1 : 0;
+};
 
-/** The ring says how much of the context is spent, so it wears the theme's three
- * functional colours rather than its accent: green while there is room, yellow
- * around half, red in the last tenth. The accent would say "the app's colour", not
- * "how close the window is to compacting".
- *
- * It blends between those three rather than picking one: the ink of a ring at 90%
- * is halfway from yellow to red, and the colour is a reading of the whole window
- * instead of which band the last token landed in. */
-const contextRingColor = (t: AdwaitaTheme, fraction: number): string => {
-  const spent = contextRingEdge(fraction);
+const meterEdge = (fraction: number): number => clamp(fraction, 1);
+
+const meterRamp = (fraction: number, from: number, to: number): number =>
+  clamp((fraction - from) / (to - from), 1);
+
+export const meterInk = (fraction: number, inks: MeterInks): string => {
+  const spent = meterEdge(fraction);
   const warm = mixHex(
-    t.color.functional.success,
-    t.color.functional.warning,
-    contextBlend(spent, CONTEXT_WARN_FRACTION),
+    inks.success,
+    inks.warning,
+    meterRamp(spent, CONTEXT_WARN_FROM, CONTEXT_WARN_TO),
   );
   return mixHex(
     warm,
-    t.color.functional.destructive,
-    contextBlend(spent, CONTEXT_DANGER_FRACTION),
+    inks.destructive,
+    meterRamp(spent, CONTEXT_DANGER_FROM, CONTEXT_DANGER_TO),
   );
 };
 
-/** Where that fill's fade begins: one `CONTEXT_RING_FADE` behind the edge, and
- * never before the start of the line. */
-const contextRingTail = (fraction: number): number =>
-  Math.max(0, contextRingEdge(fraction) - CONTEXT_RING_FADE);
+const meterTail = (fraction: number): number =>
+  Math.max(0, meterEdge(fraction) - CONTEXT_RING_FADE);
 
-const contextRingStops = (
-  t: AdwaitaTheme,
+export const meterStops = (
+  inks: MeterInks,
   fraction: number,
 ): [LinearGradientStop, LinearGradientStop] => {
-  const color = contextRingColor(t, fraction);
+  const color = meterInk(fraction, inks);
   const clear = withAlpha(color, 0);
-  const edge = contextRingEdge(fraction);
-  // Both ends of the scale stay a pair of *distinct* stops: a gradient whose two
-  // stops coincide has nothing to ramp between. An empty context paints nothing,
-  // and a full one closes the ring in one solid ink — the finish line is the last
-  // thing a fill has to reach, not the first thing a fade erases.
+  const edge = meterEdge(fraction);
+
   if (edge <= 0)
     return [
       { color: clear, position: 0 },
@@ -148,17 +143,38 @@ const contextRingStops = (
       { color, position: 1 },
     ];
   return [
-    { color, position: contextRingTail(fraction) },
+    { color, position: meterTail(fraction) },
     { color: clear, position: edge },
   ];
 };
 
-export const contextRingGradient = (
-  t: AdwaitaTheme,
+export interface ContextRingBands {
+  lead: LinearGradientBackground;
+
+  body: LinearGradientBackground;
+}
+
+export const contextRing = (
+  inks: MeterInks,
   fraction: number,
-): LinearGradientBackground => ({
-  type: "linear-gradient",
-  angle: CONTEXT_RING_ANGLE,
-  colorSpace: "srgb",
-  stops: contextRingStops(t, fraction),
-});
+): ContextRingBands | null => {
+  if (meterEdge(fraction) <= 0) return null;
+  const color = meterInk(fraction, inks);
+  return {
+    lead: {
+      type: "linear-gradient",
+      angle: CONTEXT_RING_ANGLE,
+      colorSpace: "srgb",
+      stops: [
+        { color: withAlpha(color, 0), position: 0 },
+        { color, position: 1 },
+      ],
+    },
+    body: {
+      type: "linear-gradient",
+      angle: CONTEXT_RING_ANGLE,
+      colorSpace: "srgb",
+      stops: meterStops(inks, fraction),
+    },
+  };
+};

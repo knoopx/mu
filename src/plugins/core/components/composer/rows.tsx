@@ -1,16 +1,16 @@
 import type { JSX, ReactNode } from "react";
 import {
   Icon,
-  rowHoverBg,
-  selectionBg,
+  KbdBinding,
   useAdwaita,
   type AdwaitaTheme,
   type IconName,
 } from "adwaita-gpuix";
 import type { StyleDesc } from "@gpuix/react";
 import { centerRow } from "../../lib/ui/layout";
-import { mutedText } from "../../lib/ui/theme";
-import { panelInset } from "../../lib/composer/chrome";
+import { figureInk, mutedText } from "../../lib/ui/theme";
+import { rowChip } from "../../lib/ui/chips";
+import { panelInset, panelRowPlate } from "../../lib/composer/chrome";
 import {
   INLINE_GLYPH,
   ROW_HEIGHT,
@@ -19,30 +19,19 @@ import {
   lineBox,
   lineBoxAt,
 } from "../../lib/ui/tokens";
+import { Marquee } from "../Marquee";
 import type { ComposerPanelRow, ComposerRowFigure } from "./Composer";
 
-function panelRowStyle(
+const rowFrame = (
   t: AdwaitaTheme,
   active: boolean,
   focused: boolean,
   height: number,
-  extra?: Partial<StyleDesc>,
-): StyleDesc {
-  return {
-    ...centerRow(t.space.sm, { height, ...extra }),
-    paddingLeft: panelInset(t),
-    paddingRight: panelInset(t),
-    borderRadius: t.radius.sm,
-    cursor: "pointer",
-    userSelect: "none",
-    backgroundColor: active ? selectionBg(t, focused) : "transparent",
-    hover: active ? undefined : { backgroundColor: rowHoverBg(t) },
-  };
-}
-/**
- * A row's own ink. `dimmed` is the ink of a row there to be read, not acted on:
- * it takes the row's meta ink, so the whole line reads at one quiet level.
- */
+): StyleDesc => ({
+  ...centerRow(t.space.sm, { height, flexShrink: 0, overflow: "hidden" }),
+  ...panelRowPlate(t, active, focused),
+});
+
 const label = (t: AdwaitaTheme, dimmed = false): StyleDesc => ({
   fontSize: t.type.caption,
   fontFamily: t.type.fontFamily,
@@ -82,18 +71,6 @@ export function composerPanelRowHeight(
   );
 }
 
-function optionRowStyle(
-  t: AdwaitaTheme,
-  active: boolean,
-  hasCaption: boolean,
-  focused = true,
-): StyleDesc {
-  return panelRowStyle(t, active, focused, optionRowHeight(t, hasCaption), {
-    flexShrink: 0,
-    overflow: "hidden",
-  });
-}
-
 function RowIcon({
   t,
   icon,
@@ -113,40 +90,52 @@ function RowIcon({
   );
 }
 
-function ComposerRow({
-  t,
-  style,
+export function ComposerRow({
   icon,
+  gutter,
   active,
+  focused = true,
+  height = ROW_HEIGHT,
   onClick,
-  onHover,
   children,
 }: {
-  t: AdwaitaTheme;
-  style: StyleDesc;
   icon?: IconName;
+
+  gutter?: ReactNode;
   active: boolean;
+
+  focused?: boolean;
+
+  height?: number;
+
+  /** The row answers a click, and nothing else: the pointer moving over it never moves the panel's cursor. */
   onClick: () => void;
-  onHover: () => void;
   children: ReactNode;
 }): JSX.Element {
+  const t = useAdwaita();
   return (
-    <div style={style} onClick={onClick} onMouseEnter={onHover}>
+    <div style={rowFrame(t, active, focused, height)} onClick={onClick}>
+      {gutter !== undefined ? <div style={gutterSlot(t)}>{gutter}</div> : null}
       {icon !== undefined && <RowIcon t={t} icon={icon} active={active} />}
       {children}
     </div>
   );
 }
 
-/** The name's column, and where it sits when the row says that. The table's own
- *  rule, kept here so the two renderers of one row agree: the place is the fluid
- *  column when it is there, and the name stands at its own width beside it. */
+const gutterSlot = (t: AdwaitaTheme): StyleDesc => ({
+  display: "flex",
+  flexDirection: "row",
+  alignItems: "center",
+  flexShrink: 0,
+  gap: t.space.sm,
+  pointerEvents: "none",
+});
+
 const textColumn = (t: AdwaitaTheme, fluid = true): StyleDesc => ({
   display: "flex",
   flexDirection: "column",
   justifyContent: "center",
-  // The row carries no width of its own: it takes what the row leaves it, and is
-  // the first to give room back when the row runs out.
+
   flexGrow: fluid ? 1 : 0,
   flexShrink: 1,
   minWidth: 0,
@@ -171,6 +160,13 @@ const rowLine = (t: AdwaitaTheme, size: number, lines: number): StyleDesc => ({
   textOverflow: "ellipsis",
 });
 
+const wholeLine = (t: AdwaitaTheme): StyleDesc => ({
+  flexShrink: 0,
+  lineHeight: lineBoxAt(t, "caption", t.type.caption),
+});
+
+const marqueeSlot = (): StyleDesc => ({ width: "100%", minWidth: 0 });
+
 const figureGroup = (t: AdwaitaTheme): StyleDesc => ({
   display: "flex",
   flexDirection: "row",
@@ -190,52 +186,65 @@ const figureCell = (t: AdwaitaTheme): StyleDesc => ({
   flexShrink: 0,
 });
 
-/** A figure's glyph stands beside caption text and takes its measure. */
 const figureGlyph = (t: AdwaitaTheme): number => glyphForText(t.type.caption);
 
-/** The air between one figure's glyph and the digits it labels. */
 const figureGlyphGap = (t: AdwaitaTheme): number => t.space.xs;
 
-const figureText = (t: AdwaitaTheme): StyleDesc => ({
+const figureText = (t: AdwaitaTheme, ink: string): StyleDesc => ({
   fontSize: t.type.caption,
   fontFamily: t.type.fontFamilyMono,
-  color: mutedText(t),
+  color: ink,
   whiteSpace: "nowrap",
   userSelect: "none",
   flexShrink: 0,
 });
 
+const figureChip = (t: AdwaitaTheme): StyleDesc => ({
+  ...figureCell(t),
+  ...rowChip(t),
+});
+
 function RowFigures({
   t,
   figures,
+  dimmed,
 }: {
   t: AdwaitaTheme;
   figures: readonly ComposerRowFigure[];
+  dimmed: boolean;
 }): JSX.Element {
   const glyph = figureGlyph(t);
-  const ink = mutedText(t);
   return (
     <div style={figureGroup(t)}>
-      {figures.map((figure, off) => (
-        <div key={`figure-${off}`} style={figureCell(t)}>
-          {figure.icon === undefined ? null : (
-            <Icon
-              name={figure.icon}
-              size={glyph}
-              color={figure.color ?? ink}
-              style={{ flexShrink: 0, userSelect: "none" }}
-            />
-          )}
-          {figure.text === "" ? null : (
-            <text style={figureText(t)}>{figure.text}</text>
-          )}
-        </div>
-      ))}
+      {figures.map((figure, off) => {
+        const ink = figure.color ?? figureInk(t, figure.ink, dimmed);
+        const mark = dimmed ? ink : (figure.glyphColor ?? ink);
+
+        if (figure.kbd !== undefined)
+          return <KbdBinding key={`figure-${off}`} binding={figure.kbd} />;
+        return (
+          <div
+            key={`figure-${off}`}
+            style={figure.chip === true ? figureChip(t) : figureCell(t)}
+          >
+            {figure.icon === undefined ? null : (
+              <Icon
+                name={figure.icon}
+                size={glyph}
+                color={mark}
+                style={{ flexShrink: 0, userSelect: "none" }}
+              />
+            )}
+            {figure.text === "" ? null : (
+              <text style={figureText(t, ink)}>{figure.text}</text>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-/** A row's trailing age: a mono figure, right-aligned in the row's own room. */
 const ageColumn = (t: AdwaitaTheme): StyleDesc => ({
   display: "flex",
   flexDirection: "column",
@@ -249,7 +258,6 @@ export interface ComposerOptionRowProps {
 
   caption?: string;
 
-  /** Where the name sits — see `panelTable`'s place column. */
   place?: string;
 
   description?: string;
@@ -259,11 +267,14 @@ export interface ComposerOptionRowProps {
   trailing?: ReactNode;
   icon?: IconName;
 
+  gutter?: ReactNode;
+
+  labelScrolls?: boolean;
+
   tabular?: boolean;
 
   picked: boolean;
 
-  /** A row there to be read, not acted on: an immutable change, a placeholder. */
   dimmed?: boolean;
 
   checkColumn?: boolean;
@@ -271,7 +282,6 @@ export interface ComposerOptionRowProps {
 
   focused?: boolean;
   onClick: () => void;
-  onHover: () => void;
 }
 
 export function ComposerOptionRow(props: ComposerOptionRowProps): JSX.Element {
@@ -284,29 +294,37 @@ export function ComposerOptionRow(props: ComposerOptionRowProps): JSX.Element {
       : undefined;
   return (
     <ComposerRow
-      t={t}
-      style={optionRowStyle(
-        t,
-        props.active,
-        caption !== undefined,
-        props.focused !== false,
-      )}
-      icon={props.icon}
       active={props.active}
+      focused={props.focused !== false}
+      height={optionRowHeight(t, caption !== undefined)}
+      icon={props.icon}
+      gutter={props.gutter}
       onClick={props.onClick}
-      onHover={props.onHover}
     >
       <div
         style={textColumn(t, props.place === undefined || props.place === "")}
       >
-        <text
-          style={{
-            ...label(t, props.dimmed === true),
-            ...rowLine(t, t.type.caption, 1),
-          }}
-        >
-          {props.label}
-        </text>
+        {props.labelScrolls === true ? (
+          <Marquee contentKey={props.label} style={marqueeSlot()}>
+            <text
+              style={{
+                ...label(t, props.dimmed === true),
+                ...wholeLine(t),
+              }}
+            >
+              {props.label}
+            </text>
+          </Marquee>
+        ) : (
+          <text
+            style={{
+              ...label(t, props.dimmed === true),
+              ...rowLine(t, t.type.caption, 1),
+            }}
+          >
+            {props.label}
+          </text>
+        )}
         {caption !== undefined && (
           <text
             style={{
@@ -324,7 +342,11 @@ export function ComposerOptionRow(props: ComposerOptionRowProps): JSX.Element {
         <text style={placeLine(t)}>{props.place}</text>
       )}
       {props.figures !== undefined && props.figures.length > 0 ? (
-        <RowFigures t={t} figures={props.figures} />
+        <RowFigures
+          t={t}
+          figures={props.figures}
+          dimmed={props.dimmed === true}
+        />
       ) : null}
       {props.trailing !== undefined
         ? props.trailing

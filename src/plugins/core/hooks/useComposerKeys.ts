@@ -29,13 +29,15 @@ export interface ComposerKeyOptions {
   panel?: ComposerPanelSpec;
 
   panelOpen: boolean;
-  wideOpen: boolean;
+
+  panelFillsBand: boolean;
   value: string;
   isStreaming: boolean;
 
   onChange(value: string): void;
   onMode(mode: ComposerMode): void;
   onAbort(): void;
+  onFollowUp?(): void;
 
   onHistory?(): void;
   onClear?(): void;
@@ -60,11 +62,10 @@ const rowUnderCursor = (
 
 export function useComposerKeys(opts: ComposerKeyOptions): ComposerKeyHandlers {
   const renderer = useGpuixRequired();
-  const { mode, panel, panelOpen, wideOpen } = opts;
+  const { mode, panel, panelOpen, panelFillsBand } = opts;
   const count = panel?.rows.length ?? 0;
   const maxVisible = panel?.maxVisible ?? PANEL_DEFAULT_VISIBLE;
-  // The completion panel's query is the draft, so every keystroke in it writes
-  // the draft too: closing the panel keeps what was typed.
+
   const draftIsQuery = isCompletionMode(mode);
 
   const send = (event: ComposerEvent): void => {
@@ -125,7 +126,7 @@ export function useComposerKeys(opts: ComposerKeyOptions): ComposerKeyHandlers {
   const keyCtx: ComposerKeyContext = {
     mode,
     panelOpen,
-    wideOpen,
+    panelFillsBand,
     isStreaming: opts.isStreaming,
     value: opts.value,
     count,
@@ -140,8 +141,11 @@ export function useComposerKeys(opts: ComposerKeyOptions): ComposerKeyHandlers {
     onClear: opts.onClear,
     onPaste: opts.onPaste,
     onAbort: opts.onAbort,
+    onFollowUp: opts.onFollowUp,
     onHistory: opts.onHistory,
     wideKey: panel?.wide?.onKey,
+    panelKey: panel?.onKey,
+    bandCursor: panel?.cursor,
     renderer,
     listOwnsFocus: () => ownsFocus(panelNode.current, renderer),
     fieldOwnsFocus: () => ownsFocus(fieldNode.current, renderer),
@@ -152,10 +156,7 @@ export function useComposerKeys(opts: ComposerKeyOptions): ComposerKeyHandlers {
   const globalKeyRef = useRef(onGlobalKey);
   globalKeyRef.current = onGlobalKey;
 
-  useEffect(
-    () => addInputListener((event) => void globalKeyRef.current(event)),
-    [],
-  );
+  useEffect(() => addInputListener((event) => globalKeyRef.current(event)), []);
 
   return {
     onText,

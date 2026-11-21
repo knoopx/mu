@@ -30,10 +30,15 @@ export function useUserMessages(
       ]),
     [folder.messages, items, sessionName],
   );
-  return {
-    messages,
-    loading: folder.loading,
-    error: folder.error,
-    reload: folder.reload,
-  };
+  // One object for one set of messages: the panels keep it, and a fresh one on
+  // every paint says the history moved when it did not.
+  return useMemo(
+    () => ({
+      messages,
+      loading: folder.loading,
+      error: folder.error,
+      reload: folder.reload,
+    }),
+    [messages, folder.loading, folder.error, folder.reload],
+  );
 }

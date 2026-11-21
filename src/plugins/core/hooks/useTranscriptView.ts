@@ -1,42 +1,26 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
+import { useGpuixRequired } from "@gpuix/react";
 import type { EventPayload } from "@gpuix/native";
 import type { PublicInstance } from "@gpuix/react";
-import {
-  conversationStats,
-  turnStatsById,
-  type ConversationStats,
-  type SessionClock,
-  type TurnStats,
-} from "../lib/agent/turnStats";
+import { turnStatsById, type TurnStats } from "../lib/agent/turnStats";
 import type { TranscriptItem } from "../lib/agent/transcriptState";
-import type { SessionPreviewData } from "../lib/session/sessionList";
+import {
+  logShownOf,
+  type SessionPreviewData,
+} from "../lib/session/sessionList";
 import type { ComposerMode } from "../lib/composer/mode";
 import { useListJump } from "../lib/ui/listJump";
+import { logStandsAtEnd } from "../lib/ui/logEnd";
 import {
-  transcriptLastRow,
+  pointRowAt,
   transcriptPointRows,
+  transcriptRowCount,
 } from "../lib/ui/transcriptPoints";
 
-/**
- * What the log is showing, and how to move through it.
- *
- * The window draws either the live session or the preview of a session picked
- * out of the list, and everything under the composer — the rows, the figures
- * in the status bar, the points Tab-style jumping walks between — is read from
- * whichever of the two is on screen. The figures are that session's own: its
- * turns, its tokens and its span, read at the clock the window keeps so the one
- * in flight keeps moving.
- */
 export interface TranscriptViewOptions {
   items: readonly TranscriptItem[];
 
   preview: SessionPreviewData | null;
-
-  sessionStart: number | undefined;
-
-  /** The moment the figures are read at, and whether a run is in flight to move
-   * them. A story pins the moment so a scene's numbers never drift. */
-  clock: SessionClock;
 
   mode: ComposerMode;
 
@@ -44,7 +28,13 @@ export interface TranscriptViewOptions {
 
   listRef: { current: PublicInstance | null };
 
-  followTail(follow: boolean): void;
+  /** The page the log scrolls in. */
+  pageRef: { current: PublicInstance | null };
+
+  /** The probe standing after the log's last row. */
+  tailRef: { current: PublicInstance | null };
+
+  endAsked: number;
 }
 
 export interface TranscriptView {
@@ -52,9 +42,15 @@ export interface TranscriptView {
 
   stats: Map<string, TurnStats>;
 
-  conversation: ConversationStats | null;
-
   pointRows: readonly number[];
+
+  revealAt(moment: number): boolean;
+
+  /** Ask the log to stand at its end again. */
+  toEnd(): void;
+
+  /** False once the page stands anywhere above the log's last message. */
+  followsEnd: boolean;
 
   onVisibleRange: (event: EventPayload) => void;
 }
@@ -62,68 +58,66 @@ export interface TranscriptView {
 export function useTranscriptView(
   options: TranscriptViewOptions,
 ): TranscriptView {
-  const {
-    items,
-    preview,
-    sessionStart,
-    clock,
-    mode,
-    askOpen,
-    listRef,
-    followTail,
-  } = options;
+  const { items, preview, mode, askOpen, listRef, pageRef, tailRef, endAsked } =
+    options;
+  const renderer = useGpuixRequired();
 
   const source: readonly TranscriptItem[] =
     preview === null ? items : preview.items;
 
   const stats = useMemo(() => turnStatsById(source), [source]);
-  const { now, running } = clock;
-  const conversation = useMemo(
-    () =>
-      conversationStats(
-        source,
-        { now, running },
-        preview?.startTs ?? sessionStart,
-      ),
-    [source, now, running, preview, sessionStart],
-  );
   const pointRows = useMemo(() => transcriptPointRows(source), [source]);
-  const lastRow = transcriptLastRow(source);
+  const rowCount = transcriptRowCount(source);
 
   const jump = useListJump({
     listRef,
     targets: pointRows,
-    lastRow,
-    enabled: jumpingIsOpen(mode, askOpen, pointRows.length, lastRow),
+    rowCount,
+    enabled: jumpingIsOpen(mode, askOpen, pointRows.length, rowCount),
     bindings: {
       prev: "transcript.prevPoint",
       next: "transcript.nextPoint",
       start: "transcript.start",
       end: "transcript.end",
     },
-    onJump: (_target, isEnd) => followTail(isEnd),
   });
+
+  useEffect(() => {
+    if (endAsked === 0) return;
+    jump.toEnd();
+  }, [endAsked]);
+
+  const revealAt = useCallback(
+    (moment: number): boolean => {
+      const row = pointRowAt(source, moment);
+      return row === null ? false : jump.reveal(row);
+    },
+    [jump.reveal, source],
+  );
+
+  // The answer is read off where the rows are painted, so it stands for the
+  // page as it is: any move the log made, by hand or by a jump, asks for it.
+  const followsEnd = useMemo(
+    () => logStandsAtEnd(renderer, pageRef, tailRef),
+    [renderer, pageRef, tailRef, jump.moves, rowCount, source],
+  );
 
   return {
     source,
     stats,
-    conversation,
     pointRows,
+    revealAt,
+    toEnd: jump.toEnd,
+    followsEnd,
     onVisibleRange: jump.onVisibleRange,
   };
 }
 
-/**
- * Jumping belongs to the log itself: a draft is being written (not a command
- * or a panel), no question is waiting in the composer slot, and the log has
- * somewhere to move — more than one point to walk between, or more than one row
- * to jump an end of.
- */
 function jumpingIsOpen(
   mode: ComposerMode,
   askOpen: boolean,
   pointCount: number,
-  lastRow: number,
+  rowCount: number,
 ): boolean {
-  return mode.kind === "draft" && !askOpen && (pointCount > 1 || lastRow > 0);
+  return mode.kind === "draft" && !askOpen && (pointCount > 1 || rowCount > 1);
 }

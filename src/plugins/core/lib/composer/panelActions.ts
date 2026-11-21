@@ -2,19 +2,30 @@ import { resolve } from "node:path";
 import type { ToastFn } from "adwaita-gpuix";
 import { truncateToWidth } from "../../../../utils/truncate";
 import { HOST } from "../../../registry";
-import { commandByName, panelPickFor } from "../plugin/surfaces";
+import {
+  commandByName,
+  panelDeleteFor,
+  paneServicesOf,
+  panelOwnsPane,
+  panelPickFor,
+} from "../plugin/surfaces";
 import {
   accentOfThemeRow,
   parseInvocation,
   schemeOfThemeRow,
 } from "../theme/themeRows";
 import {
+  ascendMode,
   draftMode,
+  panelDescendedFrom,
+  panelTarget,
   pickMode,
+  transition,
   type ComposerMode,
   type ComposerTarget,
   type PickIntent,
 } from "./mode";
+import type { PanelPickActions } from "../plugin/manifest";
 import { applyCompletion } from "./pathCompletion";
 import { asThinkingLevel } from "./options";
 import type { ComposerPanelRow } from "../../components/composer/Composer";
@@ -43,15 +54,10 @@ export interface ComposerActionContext {
   setThinking(level: ThinkingLevel): void;
   resumeSession(path: string, done: () => void): void;
 
-  /**
-   * The state each open panel built for itself, by target. A panel asked what a
-   * pick on its own row does is handed the state it made, and nothing else.
-   */
   panelState: ReadonlyMap<ComposerTarget, unknown>;
 }
 
 function pickThemeRow(row: ComposerPanelRow, a: ComposerActionContext): void {
-  a.setInput("");
   a.setMode(draftMode());
   if (a.mode.kind === "pick" && a.mode.target === "accent") {
     const accent = accentOfThemeRow(row);
@@ -64,15 +70,35 @@ function pickThemeRow(row: ComposerPanelRow, a: ComposerActionContext): void {
 
 function pickCommandRow(row: ComposerPanelRow, a: ComposerActionContext): void {
   if (row.kind !== "command") return;
-  // A command that names a panel opens it; one that does not is run as a command.
+
   const to = commandByName(HOST, row.name)?.target ?? null;
-  a.setInput("");
   if (to !== null) {
     a.setMode(pickMode(to));
     return;
   }
   a.setMode(draftMode());
   a.runCommand(row.name);
+}
+
+function answerActions(
+  a: {
+    mode: ComposerMode;
+    setMode(mode: ComposerMode): void;
+    toast: ToastFn;
+    panelState: ReadonlyMap<ComposerTarget, unknown>;
+  },
+  intent: PickIntent,
+): PanelPickActions {
+  return {
+    toast: a.toast,
+    close: () => a.setMode(ascendMode(a.mode)),
+    intent,
+    paneServices: paneServicesOf(
+      HOST,
+      panelDescendedFrom(a.mode)?.target ?? null,
+      a.panelState,
+    ),
+  };
 }
 
 function pickPanelRow(
@@ -99,10 +125,6 @@ function pickPanelRow(
       a.setMode(draftMode());
       break;
     case "path": {
-      // The query is the draft, so the completion is written over the path
-      // token. Tab completes and stays in the folder so the path can keep
-      // growing; Enter commits the path and dismisses the panel, and the draft
-      // is left holding it.
       const done = applyCompletion(a.mode.query, row.key);
       a.setInput(done.text);
       const completes = done.isDirectory && intent === "complete";
@@ -114,18 +136,22 @@ function pickPanelRow(
       a.setMode(draftMode());
       break;
     default: {
-      // A panel whose rows mean something of their own — arming a guardrail is a
-      // switch, not a choice — says what a pick does, and the composer's list
-      // routing stays out of it.
       const pick = panelPickFor(HOST, a.mode.target);
       if (pick === undefined) return;
-      pick(row, a.panelState.get(a.mode.target), {
-        toast: a.toast,
-        close: () => a.setMode(draftMode()),
-      });
+
+      pick(row, a.panelState.get(a.mode.target), answerActions(a, intent));
       break;
     }
   }
+}
+
+export function descendIntoPanel(
+  target: ComposerTarget,
+  a: { mode: ComposerMode; setMode(mode: ComposerMode): void },
+): void {
+  const standing = panelTarget(a.mode);
+  if (panelOwnsPane(HOST, target, standing) === false) return;
+  a.setMode(transition(a.mode, { type: "descend", target }));
 }
 
 export function pickComposerRow(
@@ -146,18 +172,41 @@ export function pickComposerRow(
 
 export interface ChatCommandContext {
   setMode(mode: ComposerMode): void;
+
+  /** Sends the words to the agent as its own turn. */
+  sendInstruction(text: string): void;
+
   compact(): void;
   newSession(): void;
   system(text: string): void;
+  toast: ToastFn;
+
+  runBash(command: string): void;
 }
 
 export function runChatCommand(name: string, a: ChatCommandContext): void {
-  // The panel a command names is the command's whole meaning: `/changes` is the
-  // change stack, and the draft is left behind. A command that names no panel is
-  // an action on the session, and the commands that do that are core's own.
-  const target = commandByName(HOST, name)?.target;
+  const command = commandByName(HOST, name);
+  const target = command?.target;
   if (target !== undefined) {
     a.setMode(pickMode(target));
+    return;
+  }
+
+  const instruction = command?.instruction;
+  if (instruction !== undefined) {
+    a.sendInstruction(instruction);
+    return;
+  }
+
+  const run = command?.run;
+  if (run !== undefined) {
+    a.runBash(run);
+    return;
+  }
+
+  const act = command?.act;
+  if (act !== undefined) {
+    act(a.toast);
     return;
   }
   if (name === "compact") {
@@ -214,23 +263,29 @@ export interface DeleteFileContext {
 export interface OpenFileContext {
   toast: ToastFn;
 
-  /** Hand the file to the desktop's default app; the answer waits for it to start. */
   openFile(path: string): Promise<FileOpenResult>;
 
-  /** Hand the file to the user's editor; the answer waits for the editor to start. */
   editFile(path: string): Promise<FileOpenResult>;
 }
 
-/**
- * What one delete key is handed: the panel under the cursor decides what its
- * row is, so a session row and a file row answer with their own remove.
- */
 export type PanelDeleteContext = DeleteSessionContext &
   DeleteFileContext & {
     mode: ComposerMode;
+    setMode(mode: ComposerMode): void;
+
+    panelState: ReadonlyMap<ComposerTarget, unknown>;
   };
 
-/** Every panel answers a failed delete the same way, with the reason it got. */
+export const toastPress =
+  <S>(say: (state: S, key: string) => string) =>
+  (
+    row: { key: string },
+    state: S,
+    actions: { toast(message: string): void },
+  ): void => {
+    actions.toast(say(state, row.key));
+  };
+
 function deleteFailed(a: { toast: ToastFn }, error?: string): void {
   a.toast(`Delete failed: ${error ?? "unknown error"}`, {
     type: "destructive",
@@ -263,12 +318,6 @@ function deleteSessionRow(
   );
 }
 
-/**
- * Delete the file the row names, off the project and out of the list.
- *
- * The toast names the file rather than the folder it sat in: the row already
- * said the path, and the list that no longer holds it is the proof.
- */
 function deleteFileRow(row: ComposerPanelRow, a: DeleteFileContext): void {
   if (row.kind !== "option") return;
   const result = a.removeFile(row.key);
@@ -284,6 +333,12 @@ export function deletePanelRow(
   a: PanelDeleteContext,
 ): void {
   if (a.mode.kind !== "pick") return;
+
+  const own = panelDeleteFor(HOST, a.mode.target);
+  if (own !== undefined) {
+    own(row, a.panelState.get(a.mode.target), answerActions(a, "commit"));
+    return;
+  }
   if (a.mode.target === "session") {
     deleteSessionRow(row, a);
     return;
@@ -291,14 +346,6 @@ export function deletePanelRow(
   if (a.mode.target === "file") deleteFileRow(row, a);
 }
 
-/**
- * Hand the file the row names to a program, and say which one it went to.
- *
- * The panel stays open and the cursor stays put: a file is opened to be read,
- * and the list it was picked from is how the next one is picked. The toast is
- * the whole notice — the answer waits for the program to actually start, so a
- * launcher that is not on the road is reported instead of promised.
- */
 function handFileRow(
   row: ComposerPanelRow,
   take: (path: string) => Promise<FileOpenResult>,
@@ -317,13 +364,11 @@ export type PanelOpenContext = OpenFileContext & {
   mode: ComposerMode;
 };
 
-/** `o`: the desktop's own answer to the file's type. */
 export function openPanelRow(row: ComposerPanelRow, a: PanelOpenContext): void {
   if (a.mode.kind !== "pick") return;
   if (a.mode.target === "file") handFileRow(row, a.openFile, a, "default app");
 }
 
-/** `e`: the editor the user asked for. */
 export function editPanelRow(row: ComposerPanelRow, a: PanelOpenContext): void {
   if (a.mode.kind !== "pick") return;
   if (a.mode.target === "file") handFileRow(row, a.editFile, a, "editor");

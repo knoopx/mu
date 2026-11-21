@@ -1,5 +1,8 @@
 import { AgentBridge, type ThinkingLevel } from "../agent/agentService";
-import type { SlashCommand } from "../../../../autocomplete";
+import type { CommandSurface } from "../plugin/manifest";
+import { commandChordOf } from "../plugin/surfaces";
+import { HOST } from "../../../registry";
+import { getKeybindings } from "../../../../keybindings/manager";
 import type { ComposerPanelRow } from "../../components/composer/Composer";
 import type { ComposerTarget } from "./mode";
 
@@ -58,10 +61,6 @@ const PANEL_PLACEHOLDER: Record<
   ComposerTarget | "commands",
   string | undefined
 > = {
-  // A placeholder names what the field holds; it is never the sentence that
-  // teaches the panel. Every one of these panels already prints its keys in the
-  // hint bar under the list and its own figures in the status line, so the field
-  // only has to say what to type — the way `Search` beats `Search anything...`.
   commands: "Command",
   model: "Model",
   thinking: "Thinking level",
@@ -75,15 +74,23 @@ const PANEL_PLACEHOLDER: Record<
   accent: "Accent",
   userMessageHistory: "Search your messages",
   guardrails: "Filter domains",
-  // The figures on a plugin row are a glyph and a count, so the placeholder says
-  // what the six columns are, in order — the one place in the panel with room for
-  // the words.
-  plugins:
-    "Filter plugins — figures: tools · panels · commands · surfaces · extensions · blocks",
-  // A terminal draws a screen, not a list to narrow, so it has nothing to ask the
-  // draft for.
-  terminal: undefined,
+
+  todo: "Filter todos",
+
+  plugins: "Filter plugins",
+
+  shell: "Type a command line",
   projects: "Filter projects",
+
+  symbols: "Filter definitions",
+
+  skills: "Search the pages",
+
+  memories: "Search what this window remembers",
+
+  revset: "Revset — type your own",
+  bookmark: "Bookmark name",
+  fileFilter: "Filter — a word, or an extension like md",
 };
 
 export const panelPlaceholder = (
@@ -104,7 +111,15 @@ const PANEL_NOUNS: Record<string, [string, string]> = {
   accent: ["accent colour", "accent colours"],
   userMessageHistory: ["user message", "user messages"],
   guardrails: ["guardrail row", "guardrail rows"],
+  shell: ["command", "commands"],
   projects: ["project", "projects"],
+  symbols: ["definition", "definitions"],
+  skills: ["skill", "skills"],
+  memories: ["memory", "memories"],
+
+  revset: ["revset", "revsets"],
+  bookmark: ["bookmark", "bookmarks"],
+  fileFilter: ["filter", "filters"],
 };
 
 const panelNoun = (
@@ -124,7 +139,7 @@ export function panelStatusText(
   if (query.trim().length > 0)
     return total === undefined
       ? `${visible} ${panelNoun(panel, visible)} match`
-      : `${visible} of ${total} ${panelNoun(panel, visible)}`;
+      : `${visible} of ${total} ${panelNoun(panel, total)}`;
   return total === undefined
     ? `${visible} ${panelNoun(panel, visible)}`
     : `${total} ${panelNoun(panel, total)}`;
@@ -139,22 +154,29 @@ export function cappedPanelStatusText(
   belowCapTail: string,
 ): string {
   if (query.trim().length > 0)
-    return `${visible} of ${total} ${panelNoun(panel, visible)}`;
+    return `${visible} of ${total} ${panelNoun(panel, total)}`;
   const count = `${total} ${panelNoun(panel, total)}`;
   return total >= cap ? `${count} · newest first` : `${count} ${belowCapTail}`;
 }
 
-const commandRow = (command: SlashCommand): ComposerPanelRow => ({
-  kind: "command" as const,
-  key: command.name,
-  name: command.name,
-  args: command.args,
-  description: command.description,
-  icon: command.icon,
-});
+const commandRow = (command: CommandSurface): ComposerPanelRow => {
+  const chord = commandChordOf(HOST, command);
+  return {
+    kind: "command" as const,
+    key: command.name,
+    name: command.name,
+    description: command.description,
+    icon: command.icon,
+
+    figures:
+      chord === null
+        ? undefined
+        : [{ text: "", kbd: getKeybindings().chord(chord) }],
+  };
+};
 
 export function commandRows(
-  commands: readonly SlashCommand[],
+  commands: readonly CommandSurface[],
   filter = "",
 ): ComposerPanelRow[] {
   return commands

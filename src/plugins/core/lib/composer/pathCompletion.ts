@@ -5,41 +5,28 @@ import { fuzzyFilter } from "../../../../fuzzy";
 import type { ComposerPanelRow } from "../../components/composer/Composer";
 import { iconForFile } from "../files/fileIcons";
 
-/**
- * Path completion: the draft's trailing token becomes a directory listing.
- *
- * A token completes when it reads like a path — `~`, `~/x`, `/x`, `./x`, `../x`,
- * `@x`, or anything with a `/` in it — so Tab stays inert in prose. Listing is a
- * shell's: prefix matches, directories first, hidden names only once you type a
- * dot. A completed directory keeps its trailing `/`, which is how the panel knows
- * to stay open and keep completing inside it.
- */
-
 const MAX_COMPLETIONS = 200;
 
 const URL_LIKE = /^[a-z][a-z0-9+.-]*:\/\//i;
 
 export interface PathToken {
-  /** The text being completed, e.g. `~/src/pl`. */
   token: string;
-  /** Where the token starts in the draft. */
+
   start: number;
 }
 
 export interface PathCompletion {
-  /** What the token becomes: `~/src/plugins/`, `@src/plugins/`, `README.md`. */
   value: string;
-  /** The name alone, as the row labels it. */
+
   name: string;
   isDirectory: boolean;
 }
 
 export interface CompletionResult {
-  /** The draft with the token replaced: the panel's query when completing continues. */
   query: string;
-  /** The draft to keep: a completed file is followed by a space, a directory is not. */
+
   text: string;
-  /** True when the completion is a directory, so completion continues inside it. */
+
   isDirectory: boolean;
 }
 
@@ -57,7 +44,6 @@ function isPathToken(token: string): boolean {
   return bare.includes("/");
 }
 
-/** The path-like token a draft ends with: its trailing run of non-space characters. */
 export function pathTokenOf(text: string): PathToken | null {
   let start = text.length;
   while (start > 0 && !isSpace(text[start - 1])) start--;
@@ -67,16 +53,14 @@ export function pathTokenOf(text: string): PathToken | null {
 
 const isDirectoryCompletion = (value: string): boolean => value.endsWith("/");
 
-/** The editor can take the same Tab press as an inserted tab; a draft never wants one. */
 export const stripTrailingTab = (text: string): string =>
   text.replace(/\t+$/, "");
 
 interface Target {
-  /** The absolute directory to list. */
   dir: string;
-  /** The name filter inside it. */
+
   prefix: string;
-  /** The text a completion is written after, in the shape it was typed. */
+
   head: string;
 }
 
@@ -200,8 +184,6 @@ export function pathCompletionRows(
   cwd: string,
   home?: string,
 ): ComposerPanelRow[] {
-  // Every row comes from the same directory, so the row is just the name: the
-  // status line under the panel is what says which directory is being listed.
   return pathCompletions(text, cwd, home).completions.map((item) => ({
     kind: "option" as const,
     key: item.value,
@@ -217,7 +199,6 @@ export function pathStatusText(text: string, total: number): string {
   return `${total} ${total === 1 ? "path" : "paths"} match ${token.token}`;
 }
 
-/** Write a completion over the token the draft is typing. */
 export function applyCompletion(text: string, value: string): CompletionResult {
   const token = pathTokenOf(text);
   const at = token === null ? text.length : token.start;
@@ -226,7 +207,6 @@ export function applyCompletion(text: string, value: string): CompletionResult {
   return { query, text: isDirectory ? query : `${query} `, isDirectory };
 }
 
-/** One folder's own summary, for the preview pane while a folder is highlighted. */
 export function directorySummary(
   value: string,
   cwd: string,
@@ -239,7 +219,6 @@ export function directorySummary(
   return `folder · ${names} ${names === 1 ? "name" : "names"}`;
 }
 
-/** The absolute path a completion names, for reading a preview of it. */
 export function completionPathOf(
   value: string,
   cwd: string,

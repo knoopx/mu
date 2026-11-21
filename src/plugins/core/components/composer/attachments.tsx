@@ -12,7 +12,8 @@ import {
 import { useState, type JSX } from "react";
 import type { StyleDesc } from "@gpuix/react";
 
-import type { ToolImage } from "../../lib/agent/content";
+import type { ImageBlock, ToolImage } from "../../lib/agent/content";
+import { byteSizeOf } from "../../lib/agent/content";
 import { row } from "../../lib/ui/layout";
 import { mediaKind } from "../../lib/ui/media";
 import { HAIRLINE } from "../../lib/ui/tokens";
@@ -44,20 +45,33 @@ function baseType(mimeType: string): string {
   return (mimeType.split(";")[0] ?? mimeType).trim().toLowerCase();
 }
 
+export function attachmentOfBase64(
+  data: string,
+  mimeType: string,
+): ComposerAttachment {
+  const type = baseType(mimeType);
+  const bytes = byteSizeOf(data);
+  return {
+    id: randomUUID(),
+    data,
+    src: `data:${type};base64,${data}`,
+    mimeType: type,
+    bytes,
+    label: shortLabel(type, bytes),
+  };
+}
+
 export function attachmentOf(
   data: Buffer,
   mimeType: string,
 ): ComposerAttachment {
-  const b64 = data.toString("base64");
-  const type = baseType(mimeType);
-  return {
-    id: randomUUID(),
-    data: b64,
-    src: `data:${type};base64,${b64}`,
-    mimeType: type,
-    bytes: data.length,
-    label: shortLabel(type, data.length),
-  };
+  return attachmentOfBase64(data.toString("base64"), mimeType);
+}
+
+export function attachmentsOfBlocks(
+  blocks: readonly ImageBlock[],
+): ComposerAttachment[] {
+  return blocks.map((block) => attachmentOfBase64(block.data, block.mimeType));
 }
 export function attachmentImages(
   attachments: readonly ComposerAttachment[],
@@ -68,10 +82,9 @@ export function attachmentImages(
     mimeType: attachment.mimeType,
   }));
 }
-/** An attachment's thumbnail: a square, bordered by a hairline, with a remove badge in its corner. */
+
 const ATTACHMENT_THUMB = 48;
 
-/** The badge a thumb wears in its corner, and the glyph that fills the badge. */
 const REMOVE_RATIO = 0.375;
 const REMOVE_GLYPH_RATIO = 0.55;
 
@@ -134,12 +147,6 @@ export interface AttachmentThumbsProps {
   size?: number;
 }
 
-/**
- * A sent message's pictures, in the order the message carried them. The row names
- * them by place because a message's images have no filenames: what was pasted in
- * arrives as pixels, and the only thing that tells them apart is which one the
- * message had first.
- */
 function messagePictures(images: readonly ToolImage[]): ViewerPicture[] {
   return images.map((image, i) => ({
     src: image.src,

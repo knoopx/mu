@@ -14,8 +14,20 @@ export type ComposerTarget =
   | "userMessageHistory"
   | "guardrails"
   | "plugins"
-  | "terminal"
-  | "projects";
+  | "shell"
+  | "projects"
+  | "symbols"
+  | "skills"
+  | "memories"
+  | "revset"
+  | "bookmark"
+  | "fileFilter"
+  | "todo";
+
+export const CORE_DELETABLE_TARGETS: ComposerTarget[] = ["session", "file"];
+
+export const coreAnswersDeleteFor = (target: ComposerTarget): boolean =>
+  CORE_DELETABLE_TARGETS.includes(target);
 
 const CYCLE_TARGETS: ComposerTarget[] = ["userMessageHistory"];
 
@@ -24,18 +36,46 @@ export function isCycleTarget(
 ): target is ComposerTarget {
   return target !== null && CYCLE_TARGETS.includes(target);
 }
+
+export interface PanelFrame {
+  target: ComposerTarget;
+
+  index: number;
+
+  query: string;
+}
+
+export interface PickMode {
+  kind: "pick";
+
+  target: ComposerTarget;
+
+  index: number;
+
+  query: string;
+
+  under: PanelFrame[];
+}
+
+// A composer of its own, standing where the root draft stands: no list, no
+// cursor, one fresh line the named panel answers. `under` holds the band that
+// stood before it, so the way back leads there and not to the draft.
+export interface ComposeMode {
+  kind: "compose";
+
+  target: ComposerTarget;
+
+  query: string;
+
+  under: PanelFrame[];
+}
+
 export type ComposerMode =
   | { kind: "draft" }
   | { kind: "commands"; index: number; query: string }
-  | { kind: "pick"; target: ComposerTarget; index: number; query: string };
+  | PickMode
+  | ComposeMode;
 
-/**
- * How a row under the cursor was taken.
- *
- * Tab completes and leaves the panel where it was, so the next segment can keep
- * growing; Enter commits the row and dismisses the panel. A panel with one
- * answer for both keys ignores the intent — only path completion splits them.
- */
 export type PickIntent = "complete" | "commit";
 
 export const draftMode = (): ComposerMode => ({ kind: "draft" });
@@ -46,20 +86,45 @@ export const commandsMode = (query = ""): ComposerMode => ({
   query,
 });
 
-export const pickMode = (target: ComposerTarget, query = ""): ComposerMode => ({
+export const pickMode = (
+  target: ComposerTarget,
+  query = "",
+  under: PanelFrame[] = [],
+): ComposerMode => ({
   kind: "pick",
   target,
   index: 0,
   query,
+  under,
+});
+
+// Every ask for a draft composer stands a new one: an empty line, whatever the
+// line held before.
+export const composeMode = (
+  target: ComposerTarget,
+  under: PanelFrame[] = [],
+): ComposeMode => ({
+  kind: "compose",
+  target,
+  query: "",
+  under,
 });
 
 export type ComposerEvent =
   | { type: "openCommands" }
   | {
+      type: "descend";
+      target: ComposerTarget;
+    }
+  | {
       type: "openPick";
       target: ComposerTarget;
       cycle?: boolean;
       count?: number;
+    }
+  | {
+      type: "openCompose";
+      target: ComposerTarget;
     }
   | { type: "openChanges" }
   | { type: "setQuery"; query: string }
@@ -67,12 +132,11 @@ export type ComposerEvent =
   | { type: "page"; delta: number; pageSize: number; count: number }
   | { type: "first"; count: number }
   | { type: "last"; count: number }
-  | { type: "hover"; index: number; count: number }
   | { type: "close" };
 
 type IndexEvent = Extract<
   ComposerEvent,
-  { type: "move" | "page" | "first" | "last" | "hover" }
+  { type: "move" | "page" | "first" | "last" }
 >;
 
 function retainedQuery(mode: ComposerMode, target: ComposerTarget): string {
@@ -90,8 +154,49 @@ function openPick(
     if (count === 0) return mode;
     return { ...mode, index: (mode.index + 1) % count };
   }
+
   return pickMode(target, alreadyOpen ? mode.query : "");
 }
+
+function openCompose(mode: ComposerMode, target: ComposerTarget): ComposeMode {
+  if (mode.kind === "compose" && mode.target === target)
+    return composeMode(target, mode.under);
+  if (mode.kind === "pick")
+    return composeMode(target, [...mode.under, frameOf(mode)]);
+  return composeMode(target);
+}
+
+function descendMode(mode: ComposerMode, target: ComposerTarget): ComposerMode {
+  if (mode.kind !== "pick" || mode.target === target) return mode;
+  return pushFrame(mode, target);
+}
+
+const frameOf = (mode: PickMode): PanelFrame => ({
+  target: mode.target,
+  index: mode.index,
+  query: mode.query,
+});
+
+const pushFrame = (mode: PickMode, target: ComposerTarget): PickMode => ({
+  kind: "pick",
+  target,
+  index: 0,
+  query: "",
+  under: [...mode.under, frameOf(mode)],
+});
+
+const popFrame = (mode: PickMode | ComposeMode): ComposerMode => {
+  const under = [...mode.under];
+  const top = under.pop();
+  if (top === undefined) return draftMode();
+  return {
+    kind: "pick",
+    target: top.target,
+    index: top.index,
+    query: top.query,
+    under,
+  };
+};
 
 function nextIndex(mode: { index: number }, event: IndexEvent): number {
   switch (event.type) {
@@ -109,13 +214,12 @@ function nextIndex(mode: { index: number }, event: IndexEvent): number {
       return 0;
     case "last":
       return Math.max(0, event.count - 1);
-    case "hover":
-      return clamp(event.index, event.count - 1);
   }
 }
 
 function navigate(mode: ComposerMode, event: IndexEvent): ComposerMode {
-  if (mode.kind === "draft" || event.count === 0) return mode;
+  if (mode.kind === "draft" || mode.kind === "compose") return mode;
+  if (event.count === 0) return mode;
   return { ...mode, index: nextIndex(mode, event) };
 }
 
@@ -126,6 +230,8 @@ export function transition(
   switch (event.type) {
     case "openCommands":
       return commandsMode(mode.kind === "commands" ? mode.query : "");
+    case "descend":
+      return descendMode(mode, event.target);
     case "openPick":
       return openPick(
         mode,
@@ -133,42 +239,63 @@ export function transition(
         event.cycle === true,
         event.count ?? 0,
       );
+    case "openCompose":
+      return openCompose(mode, event.target);
     case "openChanges":
       return pickMode("changes", retainedQuery(mode, "changes"));
     case "setQuery":
       if (mode.kind === "draft") return mode;
+      if (mode.kind === "compose") return { ...mode, query: event.query };
       return { ...mode, query: event.query, index: 0 };
     case "close":
-      return draftMode();
+      return ascendMode(mode);
     default:
       return navigate(mode, event);
   }
+}
+
+export function ascendMode(mode: ComposerMode): ComposerMode {
+  if (mode.kind !== "pick" && mode.kind !== "compose") return draftMode();
+  if (mode.under.length === 0) return draftMode();
+  return popFrame(mode);
+}
+
+// The target the composer stands on, whether it hands out rows or holds a
+// draft line of its own. Its chord is this target's, so one press closes what
+// it opened.
+export function standingTarget(mode: ComposerMode): ComposerTarget | null {
+  if (mode.kind !== "pick" && mode.kind !== "compose") return null;
+  return mode.target;
+}
+
+export function panelIsWorkedOn(
+  mode: ComposerMode,
+  target: ComposerTarget,
+): boolean {
+  if (mode.kind !== "pick" && mode.kind !== "compose") return false;
+  return (
+    mode.target === target ||
+    mode.under.some((frame) => frame.target === target)
+  );
+}
+
+export function panelDescendedFrom(mode: ComposerMode): PanelFrame | null {
+  if (mode.kind !== "pick") return null;
+  return mode.under.length === 0 ? null : mode.under[mode.under.length - 1];
+}
+
+// A band stands over the composer: rows to walk, and the field's keys answer
+// them. A draft composer is not a band — it is the composer itself.
+export function isBandMode(mode: ComposerMode): boolean {
+  return mode.kind === "pick" || mode.kind === "commands";
 }
 
 export function isPanelMode(mode: ComposerMode): boolean {
   return mode.kind !== "draft";
 }
 
-/**
- * The completion panel is the draft in another shape: its query is the whole
- * draft, so typing keeps editing the draft and Tab completes the path token the
- * draft ends with. Every other panel owns a query of its own.
- */
 export function isCompletionMode(mode: ComposerMode): boolean {
   return mode.kind === "pick" && mode.target === "path";
-}
-
-/**
- * The terminal panel is the draft's opposite: it has no query and takes no keys.
- *
- * Every other panel is a list the reader narrows by typing, so a keystroke is a
- * character of a query and Escape is the way out. The terminal's reader is a shell
- * on the other end of a pty: the same keystroke is a command, and Escape is what
- * an editor is left with. So the panel keeps its keys for the shell and gives up
- * only the chord that opened it.
- */
-export function isTerminalMode(mode: ComposerMode): boolean {
-  return mode.kind === "pick" && mode.target === "terminal";
 }
 
 export function panelQuery(mode: ComposerMode): string {
@@ -176,12 +303,12 @@ export function panelQuery(mode: ComposerMode): string {
 }
 
 export function panelIndex(mode: ComposerMode, count: number): number {
-  if (mode.kind === "draft" || count === 0) return 0;
+  if (mode.kind === "draft" || mode.kind === "compose" || count === 0) return 0;
   return Math.min(mode.index, count - 1);
 }
 
 export function panelTarget(mode: ComposerMode): ComposerTarget | null {
-  return mode.kind === "pick" ? mode.target : null;
+  return mode.kind === "pick" || mode.kind === "compose" ? mode.target : null;
 }
 
 export function windowRows<T>(

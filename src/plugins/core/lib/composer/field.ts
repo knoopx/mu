@@ -4,17 +4,6 @@ import { composerFieldSize, fieldLineBox, fieldPadY } from "./fieldRows";
 import { panelInset } from "./chrome";
 import { ROW_HEIGHT } from "../ui/tokens";
 
-/**
- * The draft field every panel of the composer slot types into — the composer's
- * own, the question panel's filter and its free-form answer.
- *
- * It starts at the same column as a row's label (`panelInset`) and breathes by
- * `fieldPadY`, the one measure that centres one line of it in a `ROW_HEIGHT`
- * row. A field of several rows keeps that same breathing: the pad belongs to the
- * field, not to how many rows it happens to hold.
- */
-
-/** The row the field stands in: the field, and the meta beside it. */
 export function composerFieldRow(t: AdwaitaTheme): StyleDesc {
   return {
     display: "flex",
@@ -47,7 +36,6 @@ function composerFieldStyle(t: AdwaitaTheme): StyleDesc {
   };
 }
 
-/** A field of exactly one line: `fieldPadY` centres it in a row's height. */
 export function composerFieldLineStyle(t: AdwaitaTheme): StyleDesc {
   return {
     ...composerFieldStyle(t),
@@ -56,7 +44,6 @@ export function composerFieldLineStyle(t: AdwaitaTheme): StyleDesc {
   };
 }
 
-/** A field that grows with its text: the same pad, no fixed height. */
 export function composerFieldBox(t: AdwaitaTheme): StyleDesc {
   return composerFieldStyle(t);
 }

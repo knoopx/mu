@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useCachedResource } from "./useCachedResource";
 import type { SessionDeleteResult } from "../lib/agent/agentService";
 import type {
@@ -66,5 +66,10 @@ export function useSessionList(
     previewRef.current = null;
   }, [cwd]);
 
-  return { rows: data, loading, error, preview, remove, reload };
+  // The list stands as one object: the panels keep it, and a fresh object on every
+  // paint says the sessions moved when they did not.
+  return useMemo(
+    () => ({ rows: data, loading, error, preview, remove, reload }),
+    [data, loading, error, preview, remove, reload],
+  );
 }
