@@ -1,4 +1,5 @@
 import { definePlugin, type PanelSurface } from "../core/lib/plugin/manifest";
+import { SYMBOLS_IDENTITY } from "./identity";
 import { listPanelView } from "../core/lib/composer/panelView";
 import { keyOf, modsOf } from "../core/lib/ui/keyEvents";
 import { useSymbolPanel } from "./hooks/useSymbolPanel";
@@ -18,12 +19,7 @@ import type { SymbolsPanelApi } from "./types";
 
 export const symbolsPlugin = definePlugin(
   "symbols",
-  {
-    title: "Symbols",
-    summary: "Finds every definition in the project and everywhere it is used.",
-    icon: PANEL_MARK,
-    category: "project",
-  },
+  SYMBOLS_IDENTITY,
   (app) => {
     app.tools.register(
       symbolsOutlineTool,

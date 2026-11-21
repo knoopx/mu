@@ -1,16 +1,12 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { INTERACTION_IDENTITY } from "./identity";
 import { askUserTool } from "./tools/askUser";
 import { AskResultRows, isAskTool } from "./components/AskResultRows";
 import { askToolPreviewOf } from "./lib/preview";
 
 export const interactionPlugin = definePlugin(
   "interaction",
-  {
-    title: "Questions",
-    summary: "Asks you a question with choices, and waits for your answer.",
-    icon: "forum",
-    category: "agent",
-  },
+  INTERACTION_IDENTITY,
   (app) => {
     app.tools.register(askUserTool);
 

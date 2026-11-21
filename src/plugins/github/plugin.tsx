@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { GITHUB_IDENTITY } from "./identity";
 import { githubCommitTool } from "./tools/githubCommit";
 import { githubFileTool } from "./tools/githubFile";
 import { githubIssueTool } from "./tools/githubIssue";
@@ -15,39 +16,29 @@ import {
 } from "./components/GithubToolRows";
 import { githubChipsOf, githubToolPreviewOf } from "./lib/toolView";
 
-export const githubPlugin = definePlugin(
-  "github",
-  {
-    title: "GitHub",
-    summary:
-      "Reads a repository, its files, pull requests, issues and commits.",
-    icon: "hub",
-    category: "project",
-  },
-  (app) => {
-    app.tools.register(
-      githubRepoTool,
-      githubFileTool,
-      githubTreeTool,
-      githubPrTool,
-      githubIssueTool,
-      githubReleaseTool,
-      githubCommitTool,
-      githubSearchTool,
-      githubUserTool,
-    );
+export const githubPlugin = definePlugin("github", GITHUB_IDENTITY, (app) => {
+  app.tools.register(
+    githubRepoTool,
+    githubFileTool,
+    githubTreeTool,
+    githubPrTool,
+    githubIssueTool,
+    githubReleaseTool,
+    githubCommitTool,
+    githubSearchTool,
+    githubUserTool,
+  );
 
-    app.log.rows({
-      key: "github",
-      owns: isGithubTool,
+  app.log.rows({
+    key: "github",
+    owns: isGithubTool,
 
-      body: (item) =>
-        githubHasBody(item) ? <GithubToolRows item={item} /> : null,
+    body: (item) =>
+      githubHasBody(item) ? <GithubToolRows item={item} /> : null,
 
-      frame: "page",
-      preview: githubToolPreviewOf,
+    frame: "page",
+    preview: githubToolPreviewOf,
 
-      chips: githubChipsOf,
-    });
-  },
-);
+    chips: githubChipsOf,
+  });
+});

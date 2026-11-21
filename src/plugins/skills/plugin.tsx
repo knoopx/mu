@@ -1,4 +1,5 @@
 import { definePlugin, type PanelSurface } from "../core/lib/plugin/manifest";
+import { SKILLS_IDENTITY } from "./identity";
 import { panelIndex } from "../core/lib/composer/mode";
 import { bandFactsOf, bandPanelView } from "../core/lib/composer/panelView";
 import { toastPress } from "../core/lib/composer/panelActions";
@@ -24,12 +25,7 @@ import { skillsWriteTool } from "./tools/skillsWrite";
 
 export const skillsPlugin = definePlugin(
   SKILLS_PLUGIN,
-  {
-    title: SKILLS_LABEL,
-    summary: "Shows the skills this build carries, and flags the stale ones.",
-    icon: SKILLS_ICON,
-    category: "agent",
-  },
+  SKILLS_IDENTITY,
   (app) => {
     const store = new SkillStore(app.skills.sources);
 

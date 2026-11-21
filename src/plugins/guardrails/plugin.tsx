@@ -1,4 +1,5 @@
 import { definePlugin, type PanelSurface } from "../core/lib/plugin/manifest";
+import { GUARDRAILS_IDENTITY } from "./identity";
 import { bandFactsOf, bandPanelView } from "../core/lib/composer/panelView";
 import { keyOf, modsOf } from "../core/lib/ui/keyEvents";
 import { GuardrailRulePane } from "./components/GuardrailRulePane";
@@ -26,12 +27,7 @@ import {
 
 export const guardrailsPlugin = definePlugin(
   "guardrails",
-  {
-    title: "Guardrails",
-    summary: "Stops a tool call before it runs, by the rules you arm.",
-    icon: "shield",
-    category: "safety",
-  },
+  GUARDRAILS_IDENTITY,
   (app) => {
     app.tools.register(
       guardrailsTestTool,

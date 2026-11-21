@@ -1,4 +1,5 @@
 import { definePlugin, type PanelSurface } from "../core/lib/plugin/manifest";
+import { PROJECTS_IDENTITY } from "./identity";
 import { panelHints } from "../core/lib/composer/shortcuts";
 import { useProjectsPanel } from "./hooks/useProjectsPanel";
 import {
@@ -11,12 +12,7 @@ import type { ProjectsPanelApi } from "./types";
 
 export const projectsPlugin = definePlugin(
   "projects",
-  {
-    title: "Projects",
-    summary: "Opens a new window for a folder you have worked in.",
-    icon: "folder",
-    category: "session",
-  },
+  PROJECTS_IDENTITY,
   (app) => {
     const panel: PanelSurface<ProjectsPanelApi> = {
       target: "projects",

@@ -1,19 +1,15 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { MARKDOWN_IDENTITY } from "./identity";
 import {
   MarkdownToolRows,
   markdownHasBody,
 } from "./components/MarkdownToolRows";
-import { MARKDOWN_ICON, MARKDOWN_PLUGIN } from "./constants";
+import { MARKDOWN_PLUGIN } from "./constants";
 import { documentPreviewOf, isMarkdownTool } from "./lib/view";
 
 export const markdownPlugin = definePlugin(
   MARKDOWN_PLUGIN,
-  {
-    title: "Markdown",
-    summary: "Draws the document a call wrote as a rendered page in the log.",
-    icon: MARKDOWN_ICON,
-    category: "surface",
-  },
+  MARKDOWN_IDENTITY,
   (app) => {
     app.log.rows({
       key: MARKDOWN_PLUGIN,

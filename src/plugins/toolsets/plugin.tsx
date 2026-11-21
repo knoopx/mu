@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { TOOLSETS_IDENTITY } from "./identity";
 import { TOOLSET_ICON, TOOLSET_LIST_TOOL } from "./constants";
 import {
   isToolsetTool,
@@ -9,12 +10,7 @@ import { toolsetsExtension } from "./lib/extension";
 
 export const toolsetsPlugin = definePlugin(
   "toolsets",
-  {
-    title: "Toolsets",
-    summary: "Lists the app's tools by group, for the model to reach.",
-    icon: TOOLSET_ICON,
-    category: "agent",
-  },
+  TOOLSETS_IDENTITY,
   (app) => {
     app.tools.mark(TOOLSET_LIST_TOOL, TOOLSET_ICON);
 

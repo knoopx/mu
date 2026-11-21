@@ -261,7 +261,9 @@ export interface PluginHostOptions {
 export interface PluginHost {
   readonly plugins: readonly PluginRegistration[];
 
-  readonly disarmed: readonly PluginRegistration[];
+  // The plugins the person switched off. Their modules were never fetched, so
+  // all the host knows of them is the name.
+  readonly disarmed: readonly string[];
 
   readonly slots: PluginSlots;
 
@@ -769,7 +771,6 @@ export function createPluginHost(
   });
 
   const loaded: PluginRegistration[] = [];
-  const skipped: PluginRegistration[] = [];
 
   for (const plugin of plugins) {
     const setup: PluginSetup = plugin.setup;
@@ -777,7 +778,6 @@ export function createPluginHost(
       throw new Error(`plugin ${plugin.name} has no setup to run`);
     if (off.has(plugin.name)) {
       contributionOf(plugin.name);
-      skipped.push(plugin);
       continue;
     }
     contributionOf(plugin.name);
@@ -785,14 +785,27 @@ export function createPluginHost(
     loaded.push(plugin);
   }
 
+  // A pane descends out of a panel another plugin took. With every plugin armed
+  // a pane whose panel is missing is a bug in this build and the boot stops on
+  // it. With a plugin switched off the person removed that panel on purpose: the
+  // pane loses its descent, so its Escape cannot walk to a target no plugin
+  // draws, and the window starts.
   for (const entry of descents) {
     const parent = slots.panels.find(
       (surface) => surface.target === entry.from,
     );
-    if (parent === undefined)
-      throw new Error(
-        `plugin ${entry.plugin}'s panel ${entry.target} descends out of ${JSON.stringify(entry.from)}, which no plugin took`,
+    if (parent === undefined) {
+      if (off.size === 0)
+        throw new Error(
+          `plugin ${entry.plugin}'s panel ${entry.target} descends out of ${JSON.stringify(entry.from)}, which no plugin took`,
+        );
+
+      const pane = slots.panels.find(
+        (surface) => surface.target === entry.target,
       );
+      if (pane !== undefined) pane.from = undefined;
+      continue;
+    }
 
     if (parent.paneServices === undefined)
       throw new Error(
@@ -800,19 +813,9 @@ export function createPluginHost(
       );
   }
 
-  if (
-    slots.lenses.length + slots.rules.length > 0 &&
-    !slots.rows.some((surface) => surface.claim === "shape")
-  ) {
-    const first = slots.lenses[0]?.plugin ?? slots.rules[0]?.plugin ?? "";
-    throw new Error(
-      `plugin ${first} registered a reader of an answer and no plugin claims the shape rows that draw it — the plugin that owns the lens table is switched off`,
-    );
-  }
-
   return {
     plugins: loaded,
-    disarmed: skipped,
+    disarmed: [...off],
     slots,
     contributionsFor: (name: string) => contributionOf(name),
   };

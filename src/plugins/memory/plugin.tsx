@@ -1,7 +1,8 @@
 import { definePlugin, type PanelSurface } from "../core/lib/plugin/manifest";
+import { MEMORY_IDENTITY } from "./identity";
 import { bandFactsOf, bandPanelView } from "../core/lib/composer/panelView";
 import { toastPress } from "../core/lib/composer/panelActions";
-import { MEMORY_ICON, MEMORY_LABEL, MEMORY_PLUGIN } from "./constants";
+import { MEMORY_ICON, MEMORY_PLUGIN } from "./constants";
 import {
   MemoryToolRows,
   memoryChipsFor,
@@ -27,12 +28,7 @@ import { memoryUpdateTool } from "./tools/memoryUpdate";
 
 export const memoryPlugin = definePlugin(
   MEMORY_PLUGIN,
-  {
-    title: MEMORY_LABEL,
-    summary: "Remembers what the project knows, between sessions.",
-    icon: MEMORY_ICON,
-    category: "project",
-  },
+  MEMORY_IDENTITY,
   (app) => {
     app.tools.register(
       memoryCatalogTool,

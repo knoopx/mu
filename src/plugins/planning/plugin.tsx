@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { PLANNING_IDENTITY } from "./identity";
 import { PlanToolRows, planToolPreviewOf } from "./components/PlanToolRows";
 import { PLAN_COMPACT_COMMAND, PLAN_COMPACT_ICON } from "./constants";
 import { isPlanTool } from "./lib/planCall";
@@ -8,12 +9,7 @@ import { planTool } from "./tools/plan";
 
 export const planningPlugin = definePlugin(
   "planning",
-  {
-    title: "Plans",
-    summary: "Writes the plan's steps down in order, and times each of them.",
-    icon: "checklist",
-    category: "agent",
-  },
+  PLANNING_IDENTITY,
   (app) => {
     app.tools.register(planTool);
 

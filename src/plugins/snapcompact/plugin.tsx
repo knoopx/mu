@@ -1,15 +1,10 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { SNAPCOMPACT_IDENTITY } from "./identity";
 import { snapcompactExtension } from "./lib/extension";
 
 export const snapcompactPlugin = definePlugin(
   "snapcompact",
-  {
-    title: "Snapcompact",
-    summary:
-      "Keeps an archived conversation as pages the model can read again.",
-    icon: "token",
-    category: "session",
-  },
+  SNAPCOMPACT_IDENTITY,
   (app) => {
     app.extensions.register(snapcompactExtension);
   },

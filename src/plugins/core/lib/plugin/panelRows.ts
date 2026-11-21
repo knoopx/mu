@@ -3,14 +3,27 @@ import type {
   ComposerPanelRow,
   ComposerRowFigure,
 } from "../../components/composer/Composer";
-import { HOST, PLUGINS } from "../../../registry";
-import type { PluginRegistration } from "./manifest";
+import {
+  HOST,
+  PLUGINS,
+  REFUSED_PLUGINS,
+  type PluginOrigin,
+} from "../../../registry";
+import type { PluginBrief } from "./manifest";
 import { PLUGIN_CATEGORY_LABEL } from "./manifest";
 import type { PluginContributions } from "./host";
 import { pluginArmFile, pluginArming } from "./store";
 import { panelInset } from "../composer/chrome";
 import { proportionalCharsFor, proportionalTextWidth } from "../ui/tokens";
 import { figuresRunWidthOf } from "../composer/panelColumns";
+
+// A plugin that is not part of this build came off a folder, and the row says
+// which one it answers to.
+const ORIGIN_WORD: Record<PluginOrigin, string | undefined> = {
+  "built-in": undefined,
+  config: "mu's settings",
+  project: "this folder",
+};
 
 const plural = (count: number, one: string, many = `${one}s`): string =>
   `${count} ${count === 1 ? one : many}`;
@@ -49,7 +62,7 @@ function pluginToolNames(name: string): string[] {
 
 export type PluginPanelRow = Extract<ComposerPanelRow, { kind: "option" }>;
 
-const searchable = (plugin: PluginRegistration, name: string): string =>
+const searchable = (plugin: PluginBrief, name: string): string =>
   [
     plugin.name,
     plugin.identity.title,
@@ -82,7 +95,7 @@ interface RowFit {
 function fitRow(
   t: AdwaitaTheme,
   band: number,
-  plugins: readonly PluginRegistration[],
+  plugins: readonly PluginBrief[],
   contributions: readonly PluginContributions[],
 ): RowFit {
   const gap = t.control.listRowGap;
@@ -144,6 +157,10 @@ export function pluginPanelRows(
       key: plugin.name,
       label: plugin.identity.title,
       icon: plugin.identity.icon,
+
+      // A plugin that is not part of this build came from a folder, and the row
+      // says which one it answers to.
+      caption: ORIGIN_WORD[plugin.origin],
       description:
         shape.chars >= SUMMARY_FLOOR
           ? clipSummary(plugin.identity.summary, shape.chars)
@@ -170,7 +187,18 @@ export function pluginStatusText(query: string, shown: number): string {
     query.trim() === ""
       ? `${plural(PLUGINS.length, "plugin")} · ${armed} armed`
       : `${plural(shown, "match")} of ${plural(PLUGINS.length, "plugin")}`;
-  return `${head}${off > 0 ? ` · ${plural(off, "plugin")} off` : ""} · switches apply at the next start · ${pluginArmFile()}`;
+
+  // A plugin folder the app could not take is the one thing in this panel the
+  // person did write by hand, so the reason stands where they can read it.
+  const trouble =
+    REFUSED_PLUGINS.length === 0
+      ? ""
+      : ` · ${plural(REFUSED_PLUGINS.length, "plugin folder", "plugin folders")}${
+          REFUSED_PLUGINS.length === 1
+            ? ` refused: ${REFUSED_PLUGINS[0]?.reason ?? ""}`
+            : " refused"
+        }`;
+  return `${head}${off > 0 ? ` · ${plural(off, "plugin")} off` : ""}${trouble} · switches apply at the next start · ${pluginArmFile()}`;
 }
 
 export function pluginsEmptyText(query: string): string {

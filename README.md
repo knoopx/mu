@@ -170,9 +170,11 @@ projects lists folders this app has worked in, each with name, where it is, and 
 
 ## plugins
 
-plugins lists what build is made of and what each part brings. Switch takes part out from next start. App itself is only part that always stays in, and agent cannot arm or remove part.
+plugins lists what build is made of and what each part brings. Switch takes part out from next start, and part that is out is never read: its tools, its panels and its dependencies cost nothing. App itself is only part that always stays in, and agent cannot arm or remove part.
 
 ![Parts of this build with what each registered, and a switch to turn one off](docs/screens/plugins.png)
+
+Parts are not only the ones written into build. A folder holding plugin.json and a module is taken as part, from settings folder at ~/.config/mu/plugins and from folder project carries at .mu/plugins, where project copy answers before settings copy. Such part is listed, switched and read same way, and it reaches app through same api as any other. Folder that states too little is left out and named by status line rather than stopping start. [The folder contract](docs/plugins.md) states what plugin.json says and what module answers with.
 
 ## theming
 

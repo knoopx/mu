@@ -146,6 +146,20 @@ const descentPlugin = (
     },
   );
 
+const stackPlugin = (name: string) =>
+  definePlugin(
+    name,
+    {
+      title: "Stack",
+      summary: "the panel a pane descends out of, for the arming test",
+      icon: "dashboard",
+      category: "surface",
+    },
+    (app) => {
+      app.composer.panel(stackPanel());
+    },
+  );
+
 describe("a pane that descends out of a panel", () => {
   test("a pane naming a list no plugin took is refused", () => {
     expect(() => createPluginHost([descentPlugin(null, revsetPane())])).toThrow(
@@ -178,6 +192,16 @@ describe("a pane that descends out of a panel", () => {
       "changes",
       "revset",
     ]);
+  });
+
+  test("a pane whose panel was switched off starts, and loses the descent", () => {
+    const host = createPluginHost(
+      [stackPlugin("the-stack"), descentPlugin(null, revsetPane())],
+      { disarmed: ["the-stack"] },
+    );
+
+    expect(host.slots.panels.map((panel) => panel.target)).toEqual(["revset"]);
+    expect(host.slots.panels[0]?.from).toBeUndefined();
   });
 });
 
@@ -717,10 +741,27 @@ describe("the readers of an answer a host will take", () => {
     expect(host.slots.rules[0]?.rule.tools).toEqual(["read"]);
   });
 
-  test("a reader with no shape row to draw it stops the boot", () => {
-    expect(() =>
-      createPluginHost([readerPlugin("vcs", { lens: {}, drawer: false })]),
-    ).toThrow(/no plugin claims the shape/);
+  test("a reader with no shape row to draw it starts, and prints nothing", () => {
+    const host = createPluginHost([
+      readerPlugin("vcs", { lens: {}, drawer: false }),
+    ]);
+
+    expect(host.slots.lenses.map((entry) => entry.lens.id)).toEqual(["patch"]);
+    expect(host.slots.rows).toEqual([]);
+  });
+
+  test("the plugin that draws the shape rows can be switched off alone", () => {
+    const host = createPluginHost(
+      [
+        readerPlugin("core", { lens: {}, drawer: false }),
+        readerPlugin("lenses", { lens: { id: "json", name: "json" } }),
+      ],
+      { disarmed: ["lenses"] },
+    );
+
+    expect(host.plugins.map((plugin) => plugin.name)).toEqual(["core"]);
+    expect(host.slots.lenses.map((entry) => entry.lens.id)).toEqual(["patch"]);
+    expect(host.slots.rows).toEqual([]);
   });
 
   test("the readers are read when asked, so a plugin loaded later is in the table", () => {

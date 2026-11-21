@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { CODE_QUALITY_IDENTITY } from "./identity";
 import { diagnosticsLens } from "./lenses/diagnostics";
 import { codeComplexityTool } from "./tools/codeComplexity";
 import { codeDeadCodeTool } from "./tools/codeDeadCode";
@@ -15,13 +16,7 @@ import {
 
 export const codeQualityPlugin = definePlugin(
   "code-quality",
-  {
-    title: "Code quality",
-    summary:
-      "Grades the project for hard-to-follow code, dead code and clones.",
-    icon: "analytics",
-    category: "project",
-  },
+  CODE_QUALITY_IDENTITY,
   (app) => {
     app.lenses.register(diagnosticsLens);
 

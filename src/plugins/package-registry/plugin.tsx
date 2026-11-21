@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { PACKAGE_REGISTRY_IDENTITY } from "./identity";
 import { isRegistryTool, REGISTRY_ROWS } from "./components/RegistryRows";
 import { npmFetchTool } from "./tools/npmFetch";
 import { npmSearchPackagesTool } from "./tools/npmSearchPackages";
@@ -7,12 +8,7 @@ import { pypiSearchPackagesTool } from "./tools/pypiSearchPackages";
 
 export const packageRegistryPlugin = definePlugin(
   "package-registry",
-  {
-    title: "Package registry",
-    summary: "Reads an npm or PyPI package for licence and dependencies.",
-    icon: "package",
-    category: "project",
-  },
+  PACKAGE_REGISTRY_IDENTITY,
   (app) => {
     app.tools.register(
       npmSearchPackagesTool,

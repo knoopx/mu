@@ -312,7 +312,7 @@ export const PLUGIN_CATEGORY_LABEL: Record<PluginCategory, string> = {
   session: "session",
 };
 
-const PLUGIN_CATEGORIES = Object.keys(PLUGIN_CATEGORY_LABEL) as [
+export const PLUGIN_CATEGORIES = Object.keys(PLUGIN_CATEGORY_LABEL) as [
   PluginCategory,
   ...PluginCategory[],
 ];
@@ -344,51 +344,53 @@ export interface PluginIdentity {
   category: PluginCategory;
 }
 
-export interface PluginRegistration {
+// What a plugin is, without the code that answers to it: enough for a panel to
+// list a plugin, and to switch it off, before its module is fetched at all.
+export interface PluginBrief {
   name: string;
 
   identity: PluginIdentity;
+}
 
+export interface PluginRegistration extends PluginBrief {
   setup(api: PluginApi): void;
 }
 
 export type PluginSetup = (api: PluginApi) => void;
+
+// The rules an identity answers to, spelled once so a plugin written inside
+// this tree and a plugin found in a folder are graded the same way. The answer
+// is the first thing wrong, or "" when the identity can stand in the panel.
+export function identityRefusal(
+  name: string,
+  identity: PluginIdentity,
+): string {
+  if (name.trim() === "")
+    return "a plugin must name itself — the name is the owner in every refusal";
+  const at = `plugin ${JSON.stringify(name)}`;
+  if (typeof identity?.title !== "string" || identity.title.trim() === "")
+    return `${at} declares no title — the panel has to say what it is listing`;
+  if (typeof identity.summary !== "string" || identity.summary.trim() === "")
+    return `${at} declares no summary — one line saying what the app gains from it`;
+  if (identity.summary.includes("\n"))
+    return `${at}'s summary is more than one line — the panel draws it beside one row`;
+  if (identity.summary.length > MAX_SUMMARY_CHARS)
+    return `${at}'s summary runs ${String(identity.summary.length)} characters — the row draws one clause of at most ${String(MAX_SUMMARY_CHARS)}, and the panel would cut the rest`;
+  if (restatesItsName(identity.summary, name, identity.title))
+    return `${at}'s summary opens by restating its own name — the row already prints the name beside it`;
+  if (typeof identity.icon !== "string" || identity.icon.trim() === "")
+    return `${at} declares no mark for itself`;
+  if (!PLUGIN_CATEGORIES.includes(identity.category))
+    return `${at} claims the category ${JSON.stringify(String(identity.category))} — it is one of ${PLUGIN_CATEGORIES.join(", ")}`;
+  return "";
+}
 
 export function definePlugin(
   name: string,
   identity: PluginIdentity,
   setup: (api: PluginApi) => void,
 ): PluginRegistration {
-  if (name.trim() === "")
-    throw new Error(
-      "a plugin must name itself — the name is the owner in every refusal",
-    );
-  const at = `plugin ${JSON.stringify(name)}`;
-  if (typeof identity?.title !== "string" || identity.title.trim() === "")
-    throw new Error(
-      `${at} declares no title — the panel has to say what it is listing`,
-    );
-  if (typeof identity.summary !== "string" || identity.summary.trim() === "")
-    throw new Error(
-      `${at} declares no summary — one line saying what the app gains from it`,
-    );
-  if (identity.summary.includes("\n"))
-    throw new Error(
-      `${at}'s summary is more than one line — the panel draws it beside one row`,
-    );
-  if (identity.summary.length > MAX_SUMMARY_CHARS)
-    throw new Error(
-      `${at}'s summary runs ${String(identity.summary.length)} characters — the row draws one clause of at most ${String(MAX_SUMMARY_CHARS)}, and the panel would cut the rest`,
-    );
-  if (restatesItsName(identity.summary, name, identity.title))
-    throw new Error(
-      `${at}'s summary opens by restating its own name — the row already prints the name beside it`,
-    );
-  if (typeof identity.icon !== "string" || identity.icon.trim() === "")
-    throw new Error(`${at} declares no mark for itself`);
-  if (!PLUGIN_CATEGORIES.includes(identity.category))
-    throw new Error(
-      `${at} claims the category ${JSON.stringify(String(identity.category))} — it is one of ${PLUGIN_CATEGORIES.join(", ")}`,
-    );
+  const refusal = identityRefusal(name, identity);
+  if (refusal !== "") throw new Error(refusal);
   return { name, identity, setup };
 }

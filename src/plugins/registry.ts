@@ -1,74 +1,22 @@
+// The app's plugin set: the plugins written into this build, plus the plugin
+// folders found beside mu's settings and inside the project. Only armed plugins
+// are fetched, so a switched-off plugin's code is never read and never run, and
+// a plugin folder that could not be taken is named by the panel listing plugins.
 import { createPluginHost } from "./core/lib/plugin/host";
-import type { PluginRegistration } from "./core/lib/plugin/manifest";
 import { pluginArming } from "./core/lib/plugin/store";
-import { browserPlugin } from "./browser/plugin";
-import { codeQualityPlugin } from "./code-quality/plugin";
-import { corePlugin } from "./core/plugin";
-import { duckdbPlugin } from "./duckdb/plugin";
-import { figuresPlugin } from "./figures/plugin";
-import { githubPlugin } from "./github/plugin";
-import { guardrailsPlugin } from "./guardrails/plugin";
-import { interactionPlugin } from "./interaction/plugin";
-import { huggingFacePlugin } from "./huggingface/plugin";
-import { lensesPlugin } from "./lenses/plugin";
-import { markdownPlugin } from "./markdown/plugin";
-import { packageRegistryPlugin } from "./package-registry/plugin";
-import { planningPlugin } from "./planning/plugin";
-import { projectsPlugin } from "./projects/plugin";
-import { refactorPlugin } from "./refactor/plugin";
-import { promptsPlugin } from "./prompts/plugin";
-import { memoryPlugin } from "./memory/plugin";
-import { typescriptPlugin } from "./typescript/plugin";
-import { snapcompactPlugin } from "./snapcompact/plugin";
-import { symbolsPlugin } from "./symbols/plugin";
-import { shellPlugin } from "./shell/plugin";
-import { skillsPlugin } from "./skills/plugin";
-import { todoPlugin } from "./todo/plugin";
-import { toolsetsPlugin } from "./toolsets/plugin";
-import { vcsPlugin } from "./vcs/plugin";
-import { webFetchPlugin } from "./web-fetch/plugin";
-import { webSearchPlugin } from "./web-search/plugin";
+import { loadPlugins, type PluginOrigin } from "./roster";
+import type { PluginRosterEntry } from "./roster";
+import type { RefusedPlugin } from "./discover";
 
-export const PLUGINS: PluginRegistration[] = [
-  corePlugin,
+export type { PluginOrigin };
 
-  lensesPlugin,
+const taken = await loadPlugins((name) => pluginArming.isOn(name));
 
-  toolsetsPlugin,
+export const PLUGINS: readonly PluginRosterEntry[] = taken.entries;
 
-  skillsPlugin,
+// Plugin folders the app could not take, each with the reason it was refused.
+export const REFUSED_PLUGINS: readonly RefusedPlugin[] = taken.refused;
 
-  planningPlugin,
-  interactionPlugin,
-  webSearchPlugin,
-  webFetchPlugin,
-  packageRegistryPlugin,
-  huggingFacePlugin,
-  githubPlugin,
-  guardrailsPlugin,
-  vcsPlugin,
-
-  browserPlugin,
-  codeQualityPlugin,
-  symbolsPlugin,
-  refactorPlugin,
-  duckdbPlugin,
-
-  markdownPlugin,
-
-  figuresPlugin,
-
-  projectsPlugin,
-
-  promptsPlugin,
-  typescriptPlugin,
-
-  memoryPlugin,
-  snapcompactPlugin,
-  shellPlugin,
-  todoPlugin,
-];
-
-export const HOST = createPluginHost(PLUGINS, {
-  disarmed: pluginArming.disabledNames(),
+export const HOST = createPluginHost(taken.registrations, {
+  disarmed: taken.switchedOff,
 });

@@ -3,6 +3,7 @@ import {
   type PanelSurface,
   type PanelView,
 } from "../core/lib/plugin/manifest";
+import { TODO_IDENTITY } from "./identity";
 import { bandFactsOf, bandPanelView } from "../core/lib/composer/panelView";
 import {
   DRAFT_PLACEHOLDER,
@@ -33,74 +34,64 @@ const draftView = (state: TodoPanelApi): PanelView => ({
   onKey: (event) => state.runKey(event),
 });
 
-export const todoPlugin = definePlugin(
-  TODO_PLUGIN,
-  {
-    title: TODO_LABEL,
-    summary:
-      "Holds the run's todos in one file, and writes a line on a keystroke.",
+export const todoPlugin = definePlugin(TODO_PLUGIN, TODO_IDENTITY, (app) => {
+  app.tools.register(todosTool, todoAddTool, todoDropTool);
+
+  // The list is the file: a line opening with a dash is a todo, and so is an
+  // annotation such as `FIX:`, and the panel writes into the same file the
+  // person reads.
+  const panel: PanelSurface<TodoPanelApi> = {
+    target: TODO_TARGET,
+    keybinding: TODO_PANEL_KEY,
+    open: { type: "openPick", target: TODO_TARGET },
+
+    choose: "work on",
+    deletes: "drop",
+
+    use: (ctx) => useTodoPanel(ctx),
+
+    compose: {
+      placeholder: DRAFT_PLACEHOLDER,
+      status: draftStatusText(),
+      keys: TODO_COMPOSE_HINTS,
+
+      submit: (text, state) => state.addTyped(text),
+    },
+
+    panel: (state, data) =>
+      data.mode.kind === "compose"
+        ? draftView(state)
+        : bandPanelView(bandFactsOf(state, TODO_TARGET), data, () => ({
+            placeholder: state.placeholder,
+
+            // The band answers its own `ctrl+n` by standing the draft
+            // composer, so the list never wears a draft row.
+            onKey: (event) => state.runKey(event),
+          })),
+
+    // One press sends the todo to the session and steps the list aside, so the
+    // person watches the work in the log instead of pressing Enter again.
+    pick: (row, state, actions) => {
+      const notice = state.work(row.key);
+      if (notice === "") {
+        actions.toast("that todo is no longer in the file");
+        return;
+      }
+
+      actions.toast(notice);
+      actions.close();
+    },
+
+    deleteRow: (row, state, actions) => {
+      void state.drop(row.key).then((notice) => actions.toast(notice));
+    },
+  };
+  app.composer.panel(panel);
+
+  app.composer.command({
+    name: "todos",
+    description: "Work the run's to-do list — one line per todo in TODO.md",
     icon: TODO_ICON,
-    category: "project",
-  },
-  (app) => {
-    app.tools.register(todosTool, todoAddTool, todoDropTool);
-
-    // The list is the file: a line opening with a dash is a todo, and so is an
-    // annotation such as `FIX:`, and the panel writes into the same file the
-    // person reads.
-    const panel: PanelSurface<TodoPanelApi> = {
-      target: TODO_TARGET,
-      keybinding: TODO_PANEL_KEY,
-      open: { type: "openPick", target: TODO_TARGET },
-
-      choose: "work on",
-      deletes: "drop",
-
-      use: (ctx) => useTodoPanel(ctx),
-
-      compose: {
-        placeholder: DRAFT_PLACEHOLDER,
-        status: draftStatusText(),
-        keys: TODO_COMPOSE_HINTS,
-
-        submit: (text, state) => state.addTyped(text),
-      },
-
-      panel: (state, data) =>
-        data.mode.kind === "compose"
-          ? draftView(state)
-          : bandPanelView(bandFactsOf(state, TODO_TARGET), data, () => ({
-              placeholder: state.placeholder,
-
-              // The band answers its own `ctrl+n` by standing the draft
-              // composer, so the list never wears a draft row.
-              onKey: (event) => state.runKey(event),
-            })),
-
-      // One press sends the todo to the session and steps the list aside, so the
-      // person watches the work in the log instead of pressing Enter again.
-      pick: (row, state, actions) => {
-        const notice = state.work(row.key);
-        if (notice === "") {
-          actions.toast("that todo is no longer in the file");
-          return;
-        }
-
-        actions.toast(notice);
-        actions.close();
-      },
-
-      deleteRow: (row, state, actions) => {
-        void state.drop(row.key).then((notice) => actions.toast(notice));
-      },
-    };
-    app.composer.panel(panel);
-
-    app.composer.command({
-      name: "todos",
-      description: "Work the run's to-do list — one line per todo in TODO.md",
-      icon: TODO_ICON,
-      target: TODO_TARGET,
-    });
-  },
-);
+    target: TODO_TARGET,
+  });
+});

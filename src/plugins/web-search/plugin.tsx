@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { WEB_SEARCH_IDENTITY } from "./identity";
 import {
   isSearchTool,
   searchHasBody,
@@ -16,12 +17,7 @@ import { googleNewsSearchTool } from "./tools/googleNewsSearch";
 
 export const webSearchPlugin = definePlugin(
   "web-search",
-  {
-    title: "Web search",
-    summary: "Searches the web and finds news about a subject.",
-    icon: "search",
-    category: "agent",
-  },
+  WEB_SEARCH_IDENTITY,
   (app) => {
     app.tools.register(duckduckgoSearchTool, googleNewsSearchTool);
 

@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { DUCKDB_IDENTITY } from "./identity";
 import {
   DuckdbToolRows,
   duckdbChipsFor,
@@ -7,29 +8,18 @@ import {
 } from "./components/DuckdbToolRows";
 import { duckdbExtension } from "./lib/duckdbExtension";
 import { duckdbTool } from "./tools/duckdb";
-import { DUCKDB_TOOL } from "./constants";
 
-export const duckdbPlugin = definePlugin(
-  "duckdb",
-  {
-    title: "DuckDB",
-    summary:
-      "Runs SQL against the session's database, which later calls reuse.",
-    icon: "database",
-    category: "project",
-  },
-  (app) => {
-    app.tools.register(duckdbTool);
+export const duckdbPlugin = definePlugin("duckdb", DUCKDB_IDENTITY, (app) => {
+  app.tools.register(duckdbTool);
 
-    app.extensions.register(duckdbExtension);
+  app.extensions.register(duckdbExtension);
 
-    app.log.rows({
-      key: "duckdb",
-      owns: isDuckdbTool,
-      body: (item) => <DuckdbToolRows item={item} />,
-      preview: duckdbPreviewOf,
-      chips: duckdbChipsFor,
-      tone: (item) => (item.status === "error" ? "failure" : "answer"),
-    });
-  },
-);
+  app.log.rows({
+    key: "duckdb",
+    owns: isDuckdbTool,
+    body: (item) => <DuckdbToolRows item={item} />,
+    preview: duckdbPreviewOf,
+    chips: duckdbChipsFor,
+    tone: (item) => (item.status === "error" ? "failure" : "answer"),
+  });
+});

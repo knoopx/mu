@@ -1,4 +1,5 @@
 import { definePlugin } from "../core/lib/plugin/manifest";
+import { BROWSER_IDENTITY } from "./identity";
 import { browserBookmarksTool } from "./tools/browserBookmarks";
 import { browserCloseTool } from "./tools/browserClose";
 import { browserEvalTool } from "./tools/browserEval";
@@ -12,12 +13,7 @@ import { browserTextTool } from "./tools/browserText";
 
 export const browserPlugin = definePlugin(
   "browser",
-  {
-    title: "Browser",
-    summary: "Drives the tabs of the browser the human is looking at.",
-    icon: "smartDisplay",
-    category: "agent",
-  },
+  BROWSER_IDENTITY,
   (app) => {
     app.tools.register(
       browserTabsTool,

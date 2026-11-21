@@ -1,0 +1,8 @@
+{
+  "name": "wordcount",
+  "title": "Word count",
+  "summary": "Counts the words of a file and states the count in the log.",
+  "icon": "text",
+  "category": "project",
+  "main": "plugin.ts"
+}
