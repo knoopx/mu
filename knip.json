@@ -1,6 +1,11 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["app.tsx", "src/extensions/codemode/worker.ts", "test/**/*.test.tsx"],
+  "entry": [
+    "app.tsx",
+    "src/extensions/codemode/worker.ts",
+    "test/**/*.test.tsx",
+    "src/plugins/*/test/**/*.test.tsx"
+  ],
   "project": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx"],
   "ignoreBinaries": ["trash", "jj"],
   "ignoreExportsUsedInFile": true

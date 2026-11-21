@@ -1,10 +1,15 @@
 {
   "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "resolveJsonModule": true
+  },
   "include": [
     "app.tsx",
     "src/**/*.ts",
     "src/**/*.tsx",
     "test/**/*.ts",
-    "test/**/*.tsx"
+    "test/**/*.tsx",
+    "screens/**/*.ts",
+    "screens/**/*.tsx"
   ]
 }

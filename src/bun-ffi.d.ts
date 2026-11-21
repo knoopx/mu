@@ -1,13 +1,3 @@
-/**
- * `bun:ffi`, declared for the one file that reads it.
- *
- * Bun ships no TypeScript declarations for its own FFI module, and the terminal
- * needs it: a PTY is `posix_openpt`, `grantpt`, `unlockpt`, `ptsname_r` and one
- * `ioctl`, and none of those are reachable from `node:fs`. The declaration is
- * kept to the shape the pty layer actually calls — a symbol table of functions
- * and the pointer/integer types a call carries — rather than a full port of the
- * module's surface.
- */
 declare module "bun:ffi" {
   export const FFIType: {
     readonly void: number;
@@ -27,7 +17,7 @@ declare module "bun:ffi" {
   export interface FFISignature {
     args: readonly number[];
     returns: number;
-    /** A C string return is read as a JS string rather than a pointer. */
+
     returnsString?: boolean;
   }
 
@@ -51,6 +41,5 @@ declare module "bun:ffi" {
     symbols: T,
   ): DLOpenHandle<T>;
 
-  /** A JS Buffer (or a pointer and offset) handed to a `ptr` argument. */
   export function ptr(value: BufferSource | FFIResult | number): FFIResult;
 }

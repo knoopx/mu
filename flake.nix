@@ -12,12 +12,12 @@
       lib = nixpkgs.lib;
       pkgs = nixpkgs.legacyPackages.${system};
 
-      # App source (cleaned: VCS dropped; the local node_modules is removed in
-      # the installPhase so the build assembles a fresh one).
+      
+      
       src = lib.cleanSource ./.;
 
-      # Runtime library path of the @gpuix/native .node (libxkbcommon + the
-      # dlopened wayland/EGL/Vulkan libraries).
+      
+      
       libs = lib.makeLibraryPath [
         pkgs.libxkbcommon
         pkgs.wayland
@@ -25,10 +25,17 @@
         pkgs.vulkan-loader
       ];
 
-      # XDG desktop entry, built declaratively: the app is a bun --compile
-      # binary, so there is no upstream .desktop file to install. Icon= is the
-      # icon id of the scalable mark in assets/net.knoopx.mu.svg, which the
-      # package installs under share/icons/hicolor/scalable/apps.
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
+      
       desktopEntry = pkgs.writeTextDir "share/applications/net.knoopx.mu.desktop" ''
         [Desktop Entry]
         Type=Application
@@ -41,28 +48,38 @@
         Terminal=false
         Categories=Development;TextEditor;Utility;
         Keywords=pi;agent;coding;ai;chat;gpuix;
-        StartupWMClass=mu
+        StartupWMClass=net.knoopx.mu
       '';
 
-      # adwaita-gpuix is a source-only repo (there is no npm tarball for it):
-      # fetch the source tree and copy it into node_modules as-is. Bump `rev`
-      # to move the pin (then update `hash` from the nix error it prints).
+      
+      
+      
       adwaitaSrc = pkgs.fetchFromGitHub {
         owner = "knoopx";
         repo = "adwaita-gpuix";
-        rev = "722a2c6c37b86e88307e4df43c06eb88d105f307";
-        hash = "sha256-+kYxWK8XR2njSqcZe1u9ruK1vmmyRI1C2wGVbAvO/8Q=";
+        rev = "46520773f075671d9140142bcbcc0ab0a56db74b";
+        hash = "sha256-Y59v46PPWxPQa2DUN1mUoRMjxt3Y9+JXuJUjXkUzGeo=";
       };
 
-      # Every npm (registry) dependency, direct and transitive, of the bundle
-      # bun build --compile resolves out of app.tsx — prefetched as a
-      # content-addressed tarball (substitutable FOD); the app build untars them
-      # offline. retry and google-logging-utils resolve in two versions, so the
-      # non-hoisted one is nested under its importer.
+      
+      
+      
+      
+      
       npmDeps = {
         anthropicAiSdk = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@anthropic-ai/sdk/-/sdk-0.129.0.tgz";
           hash = "sha256-2vuhMUcdL+mPrduu1/uNWQ76M03/iB/e5qDYpuHi37I=";
+        };
+        
+        
+        
+        
+        
+        
+        duckdbDuckdbWasm = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/@duckdb/duckdb-wasm/-/duckdb-wasm-1.32.0.tgz";
+          hash = "sha256-E8KdgIiLeVy0k7KBaF09Phc42y+tUNQZ4ohMZYV4lyI=";
         };
         earendilWorksPiAgentCore = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@earendil-works/pi-agent-core/-/pi-agent-core-1.3.0.tgz";
@@ -108,10 +125,10 @@
           url = "https://registry.npmjs.org/@iconify-json/material-symbols/-/material-symbols-1.2.98.tgz";
           hash = "sha256-FC1Qvyjn24U2J5W+M168KdrGEdc8QE/B5vxcwZjis9A=";
         };
-        # snapcompact: bitmap-frame compaction. The package is TypeScript source
-        # (no build step) and the renderer is @oh-my-pi/pi-natives, a native Rust
-        # addon split into a shim plus one platform package per OS/arch; mu pins
-        # the linux-x64 one, the only one the flake's platform needs.
+        
+        
+        
+        
         ohMyPiOmptype = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@oh-my-pi/omptype/-/omptype-18.18.1.tgz";
           hash = "sha256-yPlchQ/VqwVwSX9SrNQxab1PRHmgEH0nfcDin1DEyxQ=";
@@ -144,15 +161,11 @@
           url = "https://registry.npmjs.org/@oh-my-pi/snapcompact/-/snapcompact-18.18.1.tgz";
           hash = "sha256-N3frngmQ/ZHQq39Rm0XdQADbRC9jbkueIXSm5RpdTXg=";
         };
-        # OpenUI Lang: the parser the openui plugin is written against, and the
-        # one thing it pulls in — ci-info. The plugin defines its own component
-        # library and paints it with adwaita-gpuix, so the reference plugin's
-        # React renderer (react-lang, with its devtools hook and observability
-        # sink) is not part of this build.
-        openuiLangCore = pkgs.fetchurl {
-          url = "https://registry.npmjs.org/@openuidev/lang-core/-/lang-core-1.0.2.tgz";
-          hash = "sha256-FlWXwxtVH1Mhvgm+NtUhD1R6lDzwu2xhMriXTWzV2+A=";
-        };
+        
+        
+        
+        
+        
         silviaOdwyerPhotonNode = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@silvia-odwyer/photon-node/-/photon-node-0.3.4.tgz";
           hash = "sha256-WiMBXBzSw448SS3ZaSmYUke5L1LS/w+5SNKe3KUrxQo=";
@@ -161,9 +174,25 @@
           url = "https://registry.npmjs.org/@stablelib/base64/-/base64-1.0.1.tgz";
           hash = "sha256-ATBxHS4NP4dDbHgl2x81vWE0+6LtpksN9D14H5tqWWo=";
         };
+        
+        
+        
+        
+        swcHelpers = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/@swc/helpers/-/helpers-0.5.24.tgz";
+          hash = "sha256-K3HY5EISXLvQOs3kYSdnT742oiNYRA+WGB4sghPlDjI=";
+        };
         agentBase = pkgs.fetchurl {
           url = "https://registry.npmjs.org/agent-base/-/agent-base-7.1.4.tgz";
           hash = "sha256-fdSmFmippOjU6QPxolT5TVPa/T8xbyubWXxa2MectX4=";
+        };
+        apacheArrow = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/apache-arrow/-/apache-arrow-17.0.0.tgz";
+          hash = "sha256-NRf57yVunlv4GfkmUgKFRRMWYHhMaIGGBOkCXsZDsxc=";
+        };
+        arrayBack = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/array-back/-/array-back-3.1.0.tgz";
+          hash = "sha256-BRlrTqDgfwtmbfGPsDPamdhDPup7g/XfMf5E4CW+Vrs=";
         };
         balancedMatch = pkgs.fetchurl {
           url = "https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz";
@@ -189,10 +218,22 @@
           url = "https://registry.npmjs.org/chalk/-/chalk-6.0.0.tgz";
           hash = "sha256-hdDOJrimCY04JtnsF88Wx6kybfzj8lRezBEzWByYE5k=";
         };
-        # OpenUI Lang: lang-core's CI detection.
+        chalkTemplate = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/chalk-template/-/chalk-template-0.4.0.tgz";
+          hash = "sha256-XFGtlsJV68ciqGGZnkGrctvzerxcZYTXcEdWo9uqHco=";
+        };
+        
         ciInfo = pkgs.fetchurl {
           url = "https://registry.npmjs.org/ci-info/-/ci-info-4.4.0.tgz";
           hash = "sha256-kNyRQEry8DVPyK8eYZXt3D30oha5Su19pgIia0zaWR8=";
+        };
+        commandLineArgs = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/command-line-args/-/command-line-args-5.2.1.tgz";
+          hash = "sha256-HQMq3w9JRis0ZbtDbuYzdN3C9blbPkkdskB5qtVPESY=";
+        };
+        commandLineUsage = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/command-line-usage/-/command-line-usage-7.0.4.tgz";
+          hash = "sha256-5ldjoxVdVj3QhKr+7//sErQhemQ5DRaj7fnL0P0oqfc=";
         };
         crossSpawn = pkgs.fetchurl {
           url = "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz";
@@ -221,6 +262,14 @@
         fastSha256 = pkgs.fetchurl {
           url = "https://registry.npmjs.org/fast-sha256/-/fast-sha256-1.3.0.tgz";
           hash = "sha256-T4l+ollNyc+xJQ59TQ9ltPEFlSqAL/8tBpkL8dwshPY=";
+        };
+        findReplace = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/find-replace/-/find-replace-3.0.0.tgz";
+          hash = "sha256-RFF74tAMOeHzVtb+iTWEjSZA2uyV6gwnrBep3HyPMwk=";
+        };
+        flatbuffers = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/flatbuffers/-/flatbuffers-24.12.23.tgz";
+          hash = "sha256-NDZa3aaEmFnEnyM21rsr/f8lpI/YHXlK3hpKzl8hdFc=";
         };
         gaxios = pkgs.fetchurl {
           url = "https://registry.npmjs.org/gaxios/-/gaxios-7.3.1.tgz";
@@ -282,6 +331,10 @@
           url = "https://registry.npmjs.org/json-bigint/-/json-bigint-1.0.0.tgz";
           hash = "sha256-TE9QKVPPs2z+HGxJiWdr+bdomaJTI3/AIggUuI/5A7Y=";
         };
+        jsonBignum = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/json-bignum/-/json-bignum-0.0.3.tgz";
+          hash = "sha256-A+wHfhmws0Rb+/c9zf5iZghh6oIagy2pDTKJ+F6uFUI=";
+        };
         jwa = pkgs.fetchurl {
           url = "https://registry.npmjs.org/jwa/-/jwa-2.0.1.tgz";
           hash = "sha256-yLwM+fu9ydLxtvP5ernB9wEw7saxU/Kf1puqWmqoNB0=";
@@ -289,6 +342,10 @@
         jws = pkgs.fetchurl {
           url = "https://registry.npmjs.org/jws/-/jws-4.0.1.tgz";
           hash = "sha256-7TpfsCf4zhAGyOMKN+iOfNSYJNSHPvyodlMEsg/pLhI=";
+        };
+        lodashCamelcase = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/lodash.camelcase/-/lodash.camelcase-4.3.0.tgz";
+          hash = "sha256-UGLYNaGeEc9h4lW2R28jLodCONyH2+aM0swt2IvgZ00=";
         };
         lruCache = pkgs.fetchurl {
           url = "https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.3.tgz";
@@ -318,9 +375,9 @@
           url = "https://registry.npmjs.org/partial-json/-/partial-json-0.1.7.tgz";
           hash = "sha256-MOr+7W/cJfssok80w3eW2fmPC/XhVkUrmKLDVnYvYyI=";
         };
-        # Mermaid: the engine the `mermaid-render` tool draws diagrams with. It
-        # is pure JS — it measures text from its own metrics, so it needs no DOM,
-        # no canvas, and no runtime asset file to embed beside the binary.
+        
+        
+        
         pele = pkgs.fetchurl {
           url = "https://registry.npmjs.org/pele/-/pele-1.6.0.tgz";
           hash = "sha256-CUXL/1jUycSVmhXhix5nQ8dqtAUl3oVvxHj9xO2YmmM=";
@@ -381,14 +438,26 @@
           url = "https://registry.npmjs.org/standardwebhooks/-/standardwebhooks-1.1.1.tgz";
           hash = "sha256-0LyP7CgMnjDqPLyHb0T+cdVvRDrsor0r33RXGDCNSu0=";
         };
+        tableLayout = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/table-layout/-/table-layout-4.1.1.tgz";
+          hash = "sha256-imr6TNSH1VFBE2L8g8CDNDE55E41fCGX8SkgaoOuaKQ=";
+        };
+        tslib = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz";
+          hash = "sha256-ZvY11e6rrkSAdTSXaROhAs9hW5oEU2g1nJ95rm7iEZ4=";
+        };
         typebox = pkgs.fetchurl {
           url = "https://registry.npmjs.org/typebox/-/typebox-1.3.27.tgz";
           hash = "sha256-WiiLzT1o9EVn3oSxheBNIF731bU2AoRrw9sw/dIZ3aM=";
         };
-        # Guardrails: the tree-sitter core and the prebuilt grammars. The
-        # grammars must carry a `dylink.0` custom section, which only
-        # @vscode/tree-sitter-wasm's build ships (the prebuilt tree-sitter-wasms
-        # set carries the older `dylink` and is refused by the core).
+        typical = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/typical/-/typical-4.0.0.tgz";
+          hash = "sha256-+AYl7c8fDMb03Jk9g2i+8ESWE3Kn56nsw2KCesB3r60=";
+        };
+        
+        
+        
+        
         vscodeTreeSitterWasm = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@vscode/tree-sitter-wasm/-/tree-sitter-wasm-0.3.1.tgz";
           hash = "sha256-mFaEss++Xo+QSZqfNuN1GYh8fU4ml9BFfQ8ekjzlGEw=";
@@ -397,15 +466,15 @@
           url = "https://registry.npmjs.org/web-tree-sitter/-/web-tree-sitter-0.27.2.tgz";
           hash = "sha256-Cx0bLtzBR2x7FxCipFie75ypz0YbqlD4mVbVdTCWQ2I=";
         };
-        # Terminal: the VT engine behind the composer's terminal panel. Only the
-        # core is used — wterm renders terminal rows as DOM text and mu has no
-        # DOM, so the app paints the cells itself. Its Zig parser sits in a
-        # ~50 KB wasm binary that the package embeds as base64 in its own JS, so
-        # `bun build --compile` carries it and there is no asset to install
-        # beside the executable (unlike photon and quickjs).
-        wtermCore = pkgs.fetchurl {
-          url = "https://registry.npmjs.org/@wterm/core/-/core-0.5.9.tgz";
-          hash = "sha256-fPwVD6vwFzjL1CECT2yAD6qvd1fE1hLWE283W1QuUHY=";
+        
+        
+        
+        
+        
+        
+        wordwrapjs = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/wordwrapjs/-/wordwrapjs-5.1.1.tgz";
+          hash = "sha256-gyvxsXXClWB/bVuHoC8KnW41YETpnL9EcdUvnse5Hx8=";
         };
         which = pkgs.fetchurl {
           url = "https://registry.npmjs.org/which/-/which-2.0.2.tgz";
@@ -419,6 +488,43 @@
           url = "https://registry.npmjs.org/zod/-/zod-4.6.7.tgz";
           hash = "sha256-hO/RVb7ZMnAobnk/yVG+JwtTbL1bDusRHw+jlnIB1pg=";
         };
+        
+        
+        
+        
+        
+        fastXmlParser = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/fast-xml-parser/-/fast-xml-parser-5.12.1.tgz";
+          hash = "sha256-teG5iL8Sojg4tBq2yuPvKZP2+MNILrrBM6tV+jmDcBY=";
+        };
+        fastXmlBuilder = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/fast-xml-builder/-/fast-xml-builder-1.3.2.tgz";
+          hash = "sha256-HcfwxoPxKHWei923TVgiObVEYyZHtVADKdgZxcYa9GI=";
+        };
+        nodableEntities = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/@nodable/entities/-/entities-3.1.0.tgz";
+          hash = "sha256-O3y/5pb1cK2lffPraYH2xmhzeiFY7IilMTTyQ/nx244=";
+        };
+        isUnsafe = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/is-unsafe/-/is-unsafe-2.0.3.tgz";
+          hash = "sha256-4+I3TTSomZ8D8u2aqFwUPvFDsln+EwAygSrRVYPyijU=";
+        };
+        pathExpressionMatcher = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/path-expression-matcher/-/path-expression-matcher-1.6.2.tgz";
+          hash = "sha256-pQG1Lr+CNrImTpiyMADKZ+MNDWy7KBWgQeiywOOBijY=";
+        };
+        strnum = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/strnum/-/strnum-2.5.1.tgz";
+          hash = "sha256-ztZ93tS52BIikrxfQeDF5l/uN4xPuQLjaAeQq8sbkL0=";
+        };
+        anynum = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/anynum/-/anynum-1.0.1.tgz";
+          hash = "sha256-cF1cZ/BDhYit7Zlcb4j+5lSV0L9qeFpfosRIovsfNBo=";
+        };
+        xmlNaming = pkgs.fetchurl {
+          url = "https://registry.npmjs.org/xml-naming/-/xml-naming-0.3.0.tgz";
+          hash = "sha256-2gklhkvUwE7zOE6J711HdNgu1tn6JBUZsAPdvMDv+sg=";
+        };
       };
     in
     {
@@ -431,7 +537,7 @@
 
           nativeBuildInputs = [ pkgs.bun pkgs.makeBinaryWrapper ];
 
-          # Runtime shared-library deps of the embedded @gpuix/native .node.
+          
           propagatedBuildInputs = [
             pkgs.libxkbcommon
             pkgs.wayland
@@ -444,7 +550,7 @@
           meta = {
             description = "GPUix desktop app for the pi coding agent";
             mainProgram = "mu";
-            # @gpuix/native-linux-x64-gnu is the only prebuilt native lib.
+            
             platforms = [ system ];
           };
 
@@ -460,6 +566,7 @@
 
             # npm deps (direct + transitive): untar the prefetched tarballs.
             mkdir -p node_modules/@anthropic-ai/sdk && tar xzf ${npmDeps.anthropicAiSdk} -C node_modules/@anthropic-ai/sdk --strip-components=1
+            mkdir -p node_modules/@duckdb/duckdb-wasm && tar xzf ${npmDeps.duckdbDuckdbWasm} -C node_modules/@duckdb/duckdb-wasm --strip-components=1
             mkdir -p node_modules/@earendil-works/pi-agent-core && tar xzf ${npmDeps.earendilWorksPiAgentCore} -C node_modules/@earendil-works/pi-agent-core --strip-components=1
             mkdir -p node_modules/@earendil-works/pi-ai && tar xzf ${npmDeps.earendilWorksPiAi} -C node_modules/@earendil-works/pi-ai --strip-components=1
             mkdir -p node_modules/@earendil-works/pi-codemode && tar xzf ${npmDeps.earendilWorksPiCodemode} -C node_modules/@earendil-works/pi-codemode --strip-components=1
@@ -479,25 +586,31 @@
             mkdir -p node_modules/@oh-my-pi/pi-utils && tar xzf ${npmDeps.ohMyPiPiUtils} -C node_modules/@oh-my-pi/pi-utils --strip-components=1
             mkdir -p node_modules/@oh-my-pi/pi-wire && tar xzf ${npmDeps.ohMyPiPiWire} -C node_modules/@oh-my-pi/pi-wire --strip-components=1
             mkdir -p node_modules/@oh-my-pi/snapcompact && tar xzf ${npmDeps.ohMyPiSnapcompact} -C node_modules/@oh-my-pi/snapcompact --strip-components=1
-            mkdir -p node_modules/@openuidev/lang-core && tar xzf ${npmDeps.openuiLangCore} -C node_modules/@openuidev/lang-core --strip-components=1
             mkdir -p node_modules/@silvia-odwyer/photon-node && tar xzf ${npmDeps.silviaOdwyerPhotonNode} -C node_modules/@silvia-odwyer/photon-node --strip-components=1
             mkdir -p node_modules/@stablelib/base64 && tar xzf ${npmDeps.stablelibBase64} -C node_modules/@stablelib/base64 --strip-components=1
+            mkdir -p node_modules/@swc/helpers && tar xzf ${npmDeps.swcHelpers} -C node_modules/@swc/helpers --strip-components=1
             mkdir -p node_modules/@vscode/tree-sitter-wasm && tar xzf ${npmDeps.vscodeTreeSitterWasm} -C node_modules/@vscode/tree-sitter-wasm --strip-components=1
-            mkdir -p node_modules/@wterm/core && tar xzf ${npmDeps.wtermCore} -C node_modules/@wterm/core --strip-components=1
             mkdir -p node_modules/agent-base && tar xzf ${npmDeps.agentBase} -C node_modules/agent-base --strip-components=1
+            mkdir -p node_modules/apache-arrow && tar xzf ${npmDeps.apacheArrow} -C node_modules/apache-arrow --strip-components=1
+            mkdir -p node_modules/array-back && tar xzf ${npmDeps.arrayBack} -C node_modules/array-back --strip-components=1
             mkdir -p node_modules/balanced-match && tar xzf ${npmDeps.balancedMatch} -C node_modules/balanced-match --strip-components=1
             mkdir -p node_modules/base64-js && tar xzf ${npmDeps.base64Js} -C node_modules/base64-js --strip-components=1
             mkdir -p node_modules/bignumber.js && tar xzf ${npmDeps.bignumberJs} -C node_modules/bignumber.js --strip-components=1
             mkdir -p node_modules/brace-expansion && tar xzf ${npmDeps.braceExpansion} -C node_modules/brace-expansion --strip-components=1
             mkdir -p node_modules/buffer-equal-constant-time && tar xzf ${npmDeps.bufferEqualConstantTime} -C node_modules/buffer-equal-constant-time --strip-components=1
             mkdir -p node_modules/chalk && tar xzf ${npmDeps.chalk} -C node_modules/chalk --strip-components=1
+            mkdir -p node_modules/chalk-template && tar xzf ${npmDeps.chalkTemplate} -C node_modules/chalk-template --strip-components=1
             mkdir -p node_modules/ci-info && tar xzf ${npmDeps.ciInfo} -C node_modules/ci-info --strip-components=1
+            mkdir -p node_modules/command-line-args && tar xzf ${npmDeps.commandLineArgs} -C node_modules/command-line-args --strip-components=1
+            mkdir -p node_modules/command-line-usage && tar xzf ${npmDeps.commandLineUsage} -C node_modules/command-line-usage --strip-components=1
             mkdir -p node_modules/cross-spawn && tar xzf ${npmDeps.crossSpawn} -C node_modules/cross-spawn --strip-components=1
             mkdir -p node_modules/debug && tar xzf ${npmDeps.debug} -C node_modules/debug --strip-components=1
             mkdir -p node_modules/diff && tar xzf ${npmDeps.diff} -C node_modules/diff --strip-components=1
             mkdir -p node_modules/ecdsa-sig-formatter && tar xzf ${npmDeps.ecdsaSigFormatter} -C node_modules/ecdsa-sig-formatter --strip-components=1
             mkdir -p node_modules/eventsource-parser && tar xzf ${npmDeps.eventsourceParser} -C node_modules/eventsource-parser --strip-components=1
             mkdir -p node_modules/extend && tar xzf ${npmDeps.extend} -C node_modules/extend --strip-components=1
+            mkdir -p node_modules/find-replace && tar xzf ${npmDeps.findReplace} -C node_modules/find-replace --strip-components=1
+            mkdir -p node_modules/flatbuffers && tar xzf ${npmDeps.flatbuffers} -C node_modules/flatbuffers --strip-components=1
             mkdir -p node_modules/fast-sha256 && tar xzf ${npmDeps.fastSha256} -C node_modules/fast-sha256 --strip-components=1
             mkdir -p node_modules/gaxios && tar xzf ${npmDeps.gaxios} -C node_modules/gaxios --strip-components=1
             mkdir -p node_modules/gcp-metadata && tar xzf ${npmDeps.gcpMetadata} -C node_modules/gcp-metadata --strip-components=1
@@ -514,8 +627,10 @@
             mkdir -p node_modules/isexe && tar xzf ${npmDeps.isexe} -C node_modules/isexe --strip-components=1
             mkdir -p node_modules/jiti && tar xzf ${npmDeps.jiti} -C node_modules/jiti --strip-components=1
             mkdir -p node_modules/json-bigint && tar xzf ${npmDeps.jsonBigint} -C node_modules/json-bigint --strip-components=1
+            mkdir -p node_modules/json-bignum && tar xzf ${npmDeps.jsonBignum} -C node_modules/json-bignum --strip-components=1
             mkdir -p node_modules/jwa && tar xzf ${npmDeps.jwa} -C node_modules/jwa --strip-components=1
             mkdir -p node_modules/jws && tar xzf ${npmDeps.jws} -C node_modules/jws --strip-components=1
+            mkdir -p node_modules/lodash.camelcase && tar xzf ${npmDeps.lodashCamelcase} -C node_modules/lodash.camelcase --strip-components=1
             mkdir -p node_modules/lru-cache && tar xzf ${npmDeps.lruCache} -C node_modules/lru-cache --strip-components=1
             mkdir -p node_modules/marked && tar xzf ${npmDeps.marked} -C node_modules/marked --strip-components=1
             mkdir -p node_modules/minimatch && tar xzf ${npmDeps.minimatch} -C node_modules/minimatch --strip-components=1
@@ -538,11 +653,23 @@
             mkdir -p node_modules/shebang-regex && tar xzf ${npmDeps.shebangRegex} -C node_modules/shebang-regex --strip-components=1
             mkdir -p node_modules/signal-exit && tar xzf ${npmDeps.signalExit} -C node_modules/signal-exit --strip-components=1
             mkdir -p node_modules/standardwebhooks && tar xzf ${npmDeps.standardwebhooks} -C node_modules/standardwebhooks --strip-components=1
+            mkdir -p node_modules/table-layout && tar xzf ${npmDeps.tableLayout} -C node_modules/table-layout --strip-components=1
+            mkdir -p node_modules/tslib && tar xzf ${npmDeps.tslib} -C node_modules/tslib --strip-components=1
             mkdir -p node_modules/typebox && tar xzf ${npmDeps.typebox} -C node_modules/typebox --strip-components=1
+            mkdir -p node_modules/typical && tar xzf ${npmDeps.typical} -C node_modules/typical --strip-components=1
             mkdir -p node_modules/web-tree-sitter && tar xzf ${npmDeps.webTreeSitter} -C node_modules/web-tree-sitter --strip-components=1
             mkdir -p node_modules/which && tar xzf ${npmDeps.which} -C node_modules/which --strip-components=1
+            mkdir -p node_modules/wordwrapjs && tar xzf ${npmDeps.wordwrapjs} -C node_modules/wordwrapjs --strip-components=1
             mkdir -p node_modules/yaml && tar xzf ${npmDeps.yaml} -C node_modules/yaml --strip-components=1
             mkdir -p node_modules/zod && tar xzf ${npmDeps.zod} -C node_modules/zod --strip-components=1
+            mkdir -p node_modules/fast-xml-parser && tar xzf ${npmDeps.fastXmlParser} -C node_modules/fast-xml-parser --strip-components=1
+            mkdir -p node_modules/fast-xml-builder && tar xzf ${npmDeps.fastXmlBuilder} -C node_modules/fast-xml-builder --strip-components=1
+            mkdir -p node_modules/@nodable/entities && tar xzf ${npmDeps.nodableEntities} -C node_modules/@nodable/entities --strip-components=1
+            mkdir -p node_modules/is-unsafe && tar xzf ${npmDeps.isUnsafe} -C node_modules/is-unsafe --strip-components=1
+            mkdir -p node_modules/path-expression-matcher && tar xzf ${npmDeps.pathExpressionMatcher} -C node_modules/path-expression-matcher --strip-components=1
+            mkdir -p node_modules/strnum && tar xzf ${npmDeps.strnum} -C node_modules/strnum --strip-components=1
+            mkdir -p node_modules/anynum && tar xzf ${npmDeps.anynum} -C node_modules/anynum --strip-components=1
+            mkdir -p node_modules/xml-naming && tar xzf ${npmDeps.xmlNaming} -C node_modules/xml-naming --strip-components=1
 
             # codemode's worker is a second entrypoint, not an import: in a
             # bun --compile binary pi spawns it at the literal path
@@ -594,7 +721,11 @@
 
             # XDG icon and desktop entry: the scalable mark (μι) and the
             # generated .desktop file, in the hicolor layout a desktop
-            # environment scans out of $XDG_DATA_DIRS.
+            # environment scans out of $XDG_DATA_DIRS. They ride in the package's
+            # own share tree rather than only in the wrapper's XDG_DATA_DIRS:
+            # nothing but mu runs under that wrapper, so a taskbar or a launcher
+            # sees the entry and the mark only through the profile that installs
+            # mu, which links share/applications and share/icons with bin.
             mkdir -p $out/share/icons/hicolor/scalable/apps
             cp assets/net.knoopx.mu.svg $out/share/icons/hicolor/scalable/apps/
             cp -r ${desktopEntry}/share/applications $out/share/applications
@@ -617,14 +748,17 @@
             # loaderEnv.ts`); only mu itself ever sees either.
             # The terminal panel starts its shell under `setsid -c` so the shell
             # becomes a session leader with the pty as its controlling terminal
-            # (job control, Ctrl+C, a pager's screen). A wrapped binary sees the
-            # host's PATH, but a Nix-built mu must not depend on the host having
-            # util-linux, so put this package's setsid on the PATH first.
+            # (job control, Ctrl+C, a pager's screen). The notify plugin hands its
+            # desktop copy to `notify-send`, the client of the notification spec;
+            # it talks to the session bus it inherits, so nothing here has to name
+            # a daemon. A wrapped binary sees the host's PATH, but a Nix-built mu
+            # must not depend on the host having util-linux or libnotify, so put
+            # this package's own setsid and notify-send on the PATH first.
             makeWrapper $out/lib/mu $out/bin/mu \
               --set LD_LIBRARY_PATH "${libs}" \
               --set NAPI_RS_NATIVE_LIBRARY_PATH "$out/lib/mu-native/gpuix-native.linux-x64-gnu.node" \
               --set NODE_PATH "$out/lib/node_modules" \
-              --prefix PATH : "${pkgs.util-linux}/bin" \
+              --prefix PATH : "${lib.makeBinPath [pkgs.util-linux pkgs.libnotify]}" \
               --prefix XDG_DATA_DIRS : "$out/share"
           '';
         };
@@ -634,12 +768,14 @@
         program = "${self.packages.${system}.default}/bin/mu";
       };
 
-      # mkShell puts packages bin dirs on PATH only; the .node dlopen needs the
-      # library path set explicitly (as the package wrapper does), so that
-      # bun dev works inside nix develop.
+      
+      
+      
       devShells.${system}.default = pkgs.mkShell {
-        # util-linux: the terminal panel's `setsid`.
-        packages = [ pkgs.bun pkgs.util-linux ];
+        
+        
+        
+        packages = [ pkgs.bun pkgs.util-linux pkgs.libnotify ];
         LD_LIBRARY_PATH = libs;
       };
     };
