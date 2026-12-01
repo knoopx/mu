@@ -6,7 +6,7 @@
 // key, a record walked with its keys beside its values. They sit beside the
 // shaping ones rather than in them because they are the ones a snippet reaches for
 // when a command's answer is almost the shape it wanted.
-import { NuError, type NuCommand } from "./api";
+import { NuError, type NuCall, type NuCommand, type NuParam } from "./api";
 import { asked, on, one, stated } from "./define";
 import {
   columnsOf,
@@ -86,6 +86,51 @@ function setField(row: NuRecord, column: string, value: NuValue): NuRecord {
   const entries = [...row.entries];
   entries[at] = [column, value];
   return recordOf(entries);
+}
+
+/** The two words every column write asks for: the column, and what fills it. */
+const writeParams = (columnWords: string): NuParam[] => [
+  one("columns", "cell-path", true, columnWords),
+  one(
+    "replacement",
+    "any | closure",
+    true,
+    "the value, or a closure over the row",
+  ),
+];
+
+/**
+ * The column write `insert`, `update` and `upsert` share: the column and the
+ * replacement are read from the call, and the write goes over a record input or
+ * over the rows. `onlyWhenHeld` holds the write back from a column the record
+ * does not already carry, which is all that parts `update` from the two
+ * commands that add one.
+ */
+async function writeColumn(
+  call: NuCall,
+  onlyWhenHeld: boolean,
+): Promise<NuValue> {
+  const column = String(call.at(0, "a column name"));
+  const by = call.at(1, "a value or a closure");
+  const put = async (row: NuValue, index: number): Promise<NuValue> =>
+    isRecord(row) &&
+    (onlyWhenHeld === false || fieldOf(row, column) !== undefined)
+      ? setField(row, column, await written(by, row, index))
+      : row;
+
+  if (isRecord(call.input)) {
+    const made = await put(call.input, 0);
+    if (onlyWhenHeld && made === call.input)
+      throw new NuError(
+        `no record column named ${JSON.stringify(column)} to update`,
+        `the columns are: ${columnsOf(call.input).join(", ")}`,
+      );
+    return made;
+  }
+
+  return listOf(
+    await Promise.all(rowsOf(call.input).map((row, i) => put(row, i))),
+  );
 }
 
 export const ROW_COMMANDS: readonly NuCommand[] = [
@@ -433,89 +478,24 @@ export const ROW_COMMANDS: readonly NuCommand[] = [
     name: "insert",
     family: "filters",
     summary: "add a column, keeping the rows",
-    params: [
-      one("columns", "cell-path", true, "the column to add"),
-      one(
-        "replacement",
-        "any | closure",
-        true,
-        "the value, or a closure over the row",
-      ),
-    ],
-    run: async (call) => {
-      const column = String(call.at(0, "a column name"));
-      const by = call.at(1, "a value or a closure");
-      const put = async (row: NuValue, index: number): Promise<NuValue> =>
-        isRecord(row)
-          ? setField(row, column, await written(by, row, index))
-          : row;
-      if (isRecord(call.input)) return await put(call.input, 0);
-      return listOf(
-        await Promise.all(rowsOf(call.input).map((row, i) => put(row, i))),
-      );
-    },
+    params: writeParams("the column to add"),
+    run: (call) => writeColumn(call, false),
   }),
 
   stated({
     name: "update",
     family: "filters",
     summary: "change one column of the rows that hold it",
-    params: [
-      one("columns", "cell-path", true, "the column to change"),
-      one(
-        "replacement",
-        "any | closure",
-        true,
-        "the value, or a closure over the row",
-      ),
-    ],
-    run: async (call) => {
-      const column = String(call.at(0, "a column name"));
-      const by = call.at(1, "a value or a closure");
-      const change = async (row: NuValue, index: number): Promise<NuValue> =>
-        isRecord(row) && fieldOf(row, column) !== undefined
-          ? setField(row, column, await written(by, row, index))
-          : row;
-      if (isRecord(call.input)) {
-        const made = await change(call.input, 0);
-        if (made === call.input)
-          throw new NuError(
-            `no record column named ${JSON.stringify(column)} to update`,
-            `the columns are: ${columnsOf(call.input).join(", ")}`,
-          );
-        return made;
-      }
-      return listOf(
-        await Promise.all(rowsOf(call.input).map((row, i) => change(row, i))),
-      );
-    },
+    params: writeParams("the column to change"),
+    run: (call) => writeColumn(call, true),
   }),
 
   stated({
     name: "upsert",
     family: "filters",
     summary: "update a column, or add it where the row has none",
-    params: [
-      one("columns", "cell-path", true, "the column to write"),
-      one(
-        "replacement",
-        "any | closure",
-        true,
-        "the value, or a closure over the row",
-      ),
-    ],
-    run: async (call) => {
-      const column = String(call.at(0, "a column name"));
-      const by = call.at(1, "a value or a closure");
-      const write = async (row: NuValue, index: number): Promise<NuValue> =>
-        isRecord(row)
-          ? setField(row, column, await written(by, row, index))
-          : row;
-      if (isRecord(call.input)) return await write(call.input, 0);
-      return listOf(
-        await Promise.all(rowsOf(call.input).map((row, i) => write(row, i))),
-      );
-    },
+    params: writeParams("the column to write"),
+    run: (call) => writeColumn(call, false),
   }),
 ];
 

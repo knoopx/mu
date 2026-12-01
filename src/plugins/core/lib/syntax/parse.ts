@@ -1,8 +1,8 @@
 import type { DiffToken } from "adwaita-gpuix";
 
 import type { SourceLanguage } from "../languages/languages";
-import { parseWithinBudget, parserFor } from "../languages/runtime";
-import { linesOf, paintCodes } from "./paint";
+import { codesFor } from "./codes";
+import { linesOf } from "./paint";
 import type { PaintAnswer, PaintAsk } from "./paintThread";
 
 export const MAX_DOC_CHARS = 24_000;
@@ -66,7 +66,7 @@ function painterOf(): Worker | null {
  * The kinds of one document, or null when its language has no grammar.
  *
  * `undefined` answers that there is no painter to ask, which is the one case the
- * reading is done here instead.
+ * reading goes through `codesFor` instead.
  */
 async function codesOf(
   text: string,
@@ -84,22 +84,6 @@ async function codesOf(
   });
 }
 
-async function codesHere(
-  text: string,
-  language: SourceLanguage,
-): Promise<Uint8Array | null> {
-  const parser = await parserFor(language);
-  if (parser === null) return null;
-
-  const parsed = parseWithinBudget(parser, text);
-  const tree = parsed.tree;
-  if (tree === null) return null;
-
-  const codes = paintCodes(text, tree.rootNode);
-  tree.delete();
-  return codes;
-}
-
 export async function highlightLines(
   text: string,
   language: SourceLanguage,
@@ -111,7 +95,7 @@ export async function highlightLines(
   if (hit !== undefined) return hit;
 
   const asked = await codesOf(text, language);
-  const codes = asked === undefined ? await codesHere(text, language) : asked;
+  const codes = asked === undefined ? await codesFor(text, language) : asked;
   if (codes === null) return null;
 
   const lines = linesOf(text, codes);

@@ -1,6 +1,4 @@
-import { parseWithinBudget, parserFor } from "../languages/runtime";
-import type { SourceLanguage } from "../languages/languages";
-import { paintCodes } from "./paint";
+import { codesFor } from "./codes";
 import type { PaintAnswer, PaintAsk } from "./paintThread";
 
 /**
@@ -20,24 +18,8 @@ interface PainterThread {
 
 const thread = globalThis as unknown as PainterThread;
 
-async function codesOf(
-  text: string,
-  language: SourceLanguage,
-): Promise<Uint8Array | null> {
-  const parser = await parserFor(language);
-  if (parser === null) return null;
-
-  const parsed = parseWithinBudget(parser, text);
-  const tree = parsed.tree;
-  if (tree === null) return null;
-
-  const codes = paintCodes(text, tree.rootNode);
-  tree.delete();
-  return codes;
-}
-
 async function answer(ask: PaintAsk): Promise<void> {
-  const codes = await codesOf(ask.text, ask.language).catch((): null => null);
+  const codes = await codesFor(ask.text, ask.language).catch((): null => null);
   thread.postMessage({ id: ask.id, codes });
 }
 

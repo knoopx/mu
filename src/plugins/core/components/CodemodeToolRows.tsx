@@ -14,9 +14,8 @@ import { formatSize } from "@earendil-works/pi-coding-agent";
 import type { ToolTranscriptItem } from "../lib/agent/transcriptState";
 import type { PrintedAnswerSurface } from "../lib/plugin/manifest";
 import { printedAnswerOf } from "../lib/plugin/surfaces";
-import { ToolBand } from "./ToolBand";
 import { ZoomImage } from "./ZoomImage";
-import { ToolCaptionLine } from "./ToolCaptionLine";
+import { QuietLine, ToolCardStack, type ToolCard } from "./ToolCardStack";
 import { codemodeArgsOf } from "../lib/codemode/args";
 import type { CodemodeCallLine, CodemodeView } from "../lib/codemode/toolView";
 import {
@@ -36,7 +35,6 @@ import { codemodePictureOf } from "../lib/codemode/picture";
 import { buildNativeTheme, mutedText } from "../lib/ui/theme";
 import {
   previewLineHeight,
-  type ToolBandTone,
 } from "../lib/ui/transcriptLayout";
 import {
   PREVIEW_IMAGE_HEIGHT,
@@ -46,7 +44,6 @@ import {
   monoTextWidth,
 } from "../lib/ui/tokens";
 import {
-  toolPlateStack,
   toolToneColor,
   type ToolRowTone,
 } from "../lib/ui/toolRowPaint";
@@ -245,12 +242,6 @@ function CallLine({
   );
 }
 
-function QuietLine({ text }: { text: string }): JSX.Element | null {
-  const t = useAdwaita();
-  if (text === "") return null;
-  return <ToolCaptionLine color={mutedText(t)} text={text} />;
-}
-
 export const CodemodeToolRows = memo(function CodemodeToolRows({
   item,
   answers,
@@ -288,7 +279,7 @@ export const CodemodeToolRows = memo(function CodemodeToolRows({
 
   const failed = item.status === "error";
 
-  const cards: CodemodeCard[] = [];
+  const cards: ToolCard[] = [];
   if (hasScript)
     cards.push({
       key: "script",
@@ -358,50 +349,8 @@ export const CodemodeToolRows = memo(function CodemodeToolRows({
       notes: [],
     });
 
-  const blocks: JSX.Element[] = [];
-  cards.forEach((card, index) => {
-    blocks.push(
-      card.column === true ? (
-        <div key={card.key} style={cardBand(t, index === 0)}>
-          {card.body}
-        </div>
-      ) : (
-        <ToolBand
-          key={card.key}
-          tone={card.tone}
-          style={cardBand(t, index === 0)}
-        >
-          {card.body}
-        </ToolBand>
-      ),
-    );
-    for (const note of card.notes) if (note !== null) blocks.push(note);
-  });
-
-  return (
-    <div style={toolPlateStack(t)}>
-      {blocks}
-      <QuietLine text={took} />
-    </div>
-  );
+  return <ToolCardStack cards={cards} tail={<QuietLine text={took} />} />;
 });
-
-const cardBand = (t: AdwaitaTheme, first: boolean): Partial<StyleDesc> => ({
-  flexShrink: 0,
-  marginTop: first ? 0 : t.space.sm,
-});
-
-interface CodemodeCard {
-  key: "script" | "calls" | "output" | "picture";
-
-  tone?: ToolBandTone;
-
-  column?: boolean;
-
-  body: JSX.Element;
-
-  notes: (JSX.Element | null)[];
-}
 
 /** A call line's mono runs: a name, a bill, a duration. None of them ever
  *  breaks onto a second line — a squeezed line loses payload characters, not a

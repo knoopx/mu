@@ -8,7 +8,7 @@
 // Every one of them takes a string or a list of strings, and refuses a row that is
 // neither by what it is, so `lines` on a table says so instead of answering with
 // `"[object Object]"`.
-import { NuError, type NuCommand } from "./api";
+import { NuError, type NuCommand, type NuParam } from "./api";
 import { asked, on, one, stated } from "./define";
 import { textOf } from "../lib/render";
 import {
@@ -45,6 +45,30 @@ const eachText = (
   const texts = textsOf(call.input, name);
   const made = texts.map(answer);
   return wasList ? listOf(made) : (made[0] ?? null);
+};
+
+/** The two words a comparison against one needle asks for. */
+const findParams = (findWords: string): NuParam[] => [
+  one("find", "string", true, findWords),
+  on("ignore-case", "read the letters as they come, upper or lower", "i"),
+];
+
+/**
+ * The shape `str contains`, `str starts-with` and `str ends-with` share: the word
+ * asked for is read from the call and held against every text, both sides
+ * lowercased when `--ignore-case` stands.
+ */
+const againstFind = (
+  call: Parameters<NuCommand["run"]>[0],
+  name: string,
+  wanted: string,
+  holds: (text: string, find: string) => boolean,
+): NuValue => {
+  const find = String(call.at(0, wanted));
+  const loose = asked(call, "ignore-case", "i");
+  return eachText(call, name, (text) =>
+    loose ? holds(text.toLowerCase(), find.toLowerCase()) : holds(text, find),
+  );
 };
 
 /** A needle asked for as text, matched as text or as a pattern. */
@@ -179,57 +203,42 @@ export const STRING_COMMANDS: readonly NuCommand[] = [
     name: "str contains",
     family: "strings",
     summary: "whether the text holds a word",
-    params: [
-      one("find", "string", true, "the word to look for"),
-      on("ignore-case", "read the letters as they come, upper or lower", "i"),
-    ],
-    run: (call) => {
-      const find = String(call.at(0, "a word to look for"));
-      const loose = asked(call, "ignore-case", "i");
-      return eachText(call, "str contains", (text) =>
-        loose
-          ? text.toLowerCase().includes(find.toLowerCase())
-          : text.includes(find),
-      );
-    },
+    params: findParams("the word to look for"),
+    run: (call) =>
+      againstFind(
+        call,
+        "str contains",
+        "a word to look for",
+        (text, find) => text.includes(find),
+      ),
   }),
 
   stated({
     name: "str starts-with",
     family: "strings",
     summary: "whether the text starts with a word",
-    params: [
-      one("find", "string", true, "the words it has to start with"),
-      on("ignore-case", "read the letters as they come, upper or lower", "i"),
-    ],
-    run: (call) => {
-      const find = String(call.at(0, "a word"));
-      const loose = asked(call, "ignore-case", "i");
-      return eachText(call, "str starts-with", (text) =>
-        loose
-          ? text.toLowerCase().startsWith(find.toLowerCase())
-          : text.startsWith(find),
-      );
-    },
+    params: findParams("the words it has to start with"),
+    run: (call) =>
+      againstFind(
+        call,
+        "str starts-with",
+        "a word",
+        (text, find) => text.startsWith(find),
+      ),
   }),
 
   stated({
     name: "str ends-with",
     family: "strings",
     summary: "whether the text ends with a word",
-    params: [
-      one("find", "string", true, "the words it has to end with"),
-      on("ignore-case", "read the letters as they come, upper or lower", "i"),
-    ],
-    run: (call) => {
-      const find = String(call.at(0, "a word"));
-      const loose = asked(call, "ignore-case", "i");
-      return eachText(call, "str ends-with", (text) =>
-        loose
-          ? text.toLowerCase().endsWith(find.toLowerCase())
-          : text.endsWith(find),
-      );
-    },
+    params: findParams("the words it has to end with"),
+    run: (call) =>
+      againstFind(
+        call,
+        "str ends-with",
+        "a word",
+        (text, find) => text.endsWith(find),
+      ),
   }),
 
   stated({

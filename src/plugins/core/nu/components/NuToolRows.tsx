@@ -3,8 +3,7 @@ import { memo, useMemo, type JSX } from "react";
 import type { StyleDesc } from "@gpuix/react";
 import { GridTable } from "../../components/GridTable";
 import { PrintedOutput } from "../../components/ToolPrintedOutput";
-import { ToolBand } from "../../components/ToolBand";
-import { ToolCaptionLine } from "../../components/ToolCaptionLine";
+import { QuietLine, ToolCardStack, type ToolCard } from "../../components/ToolCardStack";
 import {
   ToolRunning,
   ToolStatusNote,
@@ -14,11 +13,9 @@ import type { ToolTranscriptItem } from "../../lib/agent/transcriptState";
 import { toolNoteOf } from "../../lib/agent/toolPreview";
 import {
   previewLineHeight,
-  type ToolBandTone,
 } from "../../lib/ui/transcriptLayout";
 import { mutedText } from "../../lib/ui/theme";
 import {
-  toolPlateStack,
   toolToneColor,
   type ToolRowTone,
 } from "../../lib/ui/toolRowPaint";
@@ -51,14 +48,6 @@ const STATUS_ICONS: Readonly<Record<string, IconName>> = {
   ok: "check",
   failed: "dialog-warning",
 };
-
-/** One plate of the band, and the quiet lines printed under it. */
-interface NuCard {
-  key: "snippet" | "stages" | "answer" | "refusal";
-  tone?: ToolBandTone;
-  body: JSX.Element;
-  notes: (JSX.Element | null)[];
-}
 
 /** The pipeline, in the face a program answer is printed in. The words ride
  * with the call, so this card stands while the model is still writing them,
@@ -125,12 +114,6 @@ function StageLine({ stage }: { stage: NuStage }): JSX.Element {
   );
 }
 
-function QuietLine({ text }: { text: string }): JSX.Element | null {
-  const t = useAdwaita();
-  if (text === "") return null;
-  return <ToolCaptionLine color={mutedText(t)} text={text} />;
-}
-
 /** A value with no columns: a number, a word, a bool, a page of text. It is
  * printed by the same component that prints a shell run answer, so no tool
  * draws program text its own way. */
@@ -185,7 +168,7 @@ export const NuToolRows = memo(function NuToolRows({
   const stages = figure?.stages ?? [];
   const cells = figure?.cells ?? [];
   const text = figure?.text ?? "";
-  const cards: NuCard[] = [];
+  const cards: ToolCard[] = [];
 
   if (snippet.trim() !== "")
     cards.push({
@@ -255,19 +238,8 @@ export const NuToolRows = memo(function NuToolRows({
   // fills rather than printing a band of nothing.
   if (cards.length === 0) return <ToolRunning rows={2} />;
 
-  const blocks: JSX.Element[] = [];
-  cards.forEach((card, at) => {
-    blocks.push(
-      <ToolBand key={card.key} tone={card.tone} style={cardPlate(t, at === 0)}>
-        {card.body}
-      </ToolBand>,
-    );
-    for (const note of card.notes) if (note !== null) blocks.push(note);
-  });
-
-  return (
-    <div style={toolPlateStack(t)}>
-      {blocks}
+  const tail = (
+    <>
       {refusal === null ? (
         <ToolStatusNote
           status={figure?.status ?? "ok"}
@@ -277,15 +249,10 @@ export const NuToolRows = memo(function NuToolRows({
         />
       ) : null}
       <QuietLine text={tookOf(item)} />
-    </div>
+    </>
   );
-});
 
-/** The plates stand one under the next, the way the codemode band spaces its
- * script, its call lines and its output. */
-const cardPlate = (t: AdwaitaTheme, first: boolean): Partial<StyleDesc> => ({
-  flexShrink: 0,
-  marginTop: first ? 0 : t.space.sm,
+  return <ToolCardStack cards={cards} tail={tail} />;
 });
 
 const stageColumn = (t: AdwaitaTheme): StyleDesc => ({

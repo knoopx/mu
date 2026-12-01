@@ -580,25 +580,39 @@ export class MemoryStore {
     );
   }
 
+  /**
+   * The name one write asked for, checked the way `update` and `forget` check
+   * it: a built-in page is refused, a name holding no record is not found, and a
+   * version that no longer stands is a conflict. The record comes back held under
+   * `held`, so a caller only reads it once it knows its write may go.
+   */
+  private askedRecord(
+    name: string,
+    expectedVersion: number | undefined,
+  ): { held: Concept } | WriteOutcome {
+    const asked = name.trim().toLowerCase();
+    const current = this.get(asked, "all", false);
+
+    if (builtinPageNamed(asked, this.sources()))
+      return {
+        status: "rejected",
+        concept: current,
+        error: refusalOf(asked, pluginHolding(this.sources(), asked)),
+      };
+    if (current === null) return notStored(name);
+    if (expectedVersion !== undefined && expectedVersion !== current.version)
+      return versionClash(current, expectedVersion);
+
+    return { held: current };
+  }
+
   update(change: ConceptChange): WriteOutcome {
     const blocked = this.unreachable();
     if (blocked !== null) return blocked;
 
-    const asked = change.name.trim().toLowerCase();
-    if (builtinPageNamed(asked, this.sources()))
-      return {
-        status: "rejected",
-        concept: this.get(asked, "all", false),
-        error: refusalOf(asked, pluginHolding(this.sources(), asked)),
-      };
-
-    const current = this.get(asked, "all", false);
-    if (current === null) return notStored(change.name);
-    if (
-      change.expectedVersion !== undefined &&
-      change.expectedVersion !== current.version
-    )
-      return versionClash(current, change.expectedVersion);
+    const found = this.askedRecord(change.name, change.expectedVersion);
+    if (!("held" in found)) return found;
+    const current = found.held;
 
     if (nothingNamed(change))
       return {
@@ -704,18 +718,9 @@ export class MemoryStore {
     const blocked = this.unreachable();
     if (blocked !== null) return blocked;
 
-    const asked = name.trim().toLowerCase();
-    if (builtinPageNamed(asked, this.sources()))
-      return {
-        status: "rejected",
-        concept: this.get(asked, "all", false),
-        error: refusalOf(asked, pluginHolding(this.sources(), asked)),
-      };
-
-    const current = this.get(asked, "all", false);
-    if (current === null) return notStored(name);
-    if (expectedVersion !== undefined && expectedVersion !== current.version)
-      return versionClash(current, expectedVersion);
+    const found = this.askedRecord(name, expectedVersion);
+    if (!("held" in found)) return found;
+    const current = found.held;
 
     const why = textField("reason", reason, REASON_MAX, true);
     if (!why.ok) return { status: "rejected", concept: null, error: why.error };
