@@ -4,11 +4,7 @@
 // own name, which is what keeps a blank environment blank: an unsupported form
 // never falls through to something plausible, and the message names what the
 // snippet tried to do.
-import {
-  NuError,
-  type CommandSet,
-  type NuCommand,
-} from "../commands/api";
+import { NuError, type CommandSet, type NuCommand } from "../commands/api";
 import { callOf, longestName } from "../commands/set";
 import { cellFor, listOf, recordOf, type NuValue } from "./values";
 import { startExternal, type ProgramStarter } from "./program";
@@ -94,6 +90,27 @@ const OPERATORS = new Set([
 
 const named = (node: any): any[] =>
   node.children.filter((child: any) => child.isNamed);
+
+// A flag node spells itself out: its dashes, its name, and — when the snippet
+// wrote `--name=value` — an `=` and the value. The name is the identifier child,
+// never the last child: the last one is the value, and taking it for the flag
+// hands the command a switch named after what it should have been given.
+const flagNameOf = (node: any): string => {
+  const marker = node.children.find(
+    (child: any) =>
+      child.type === "long_flag_identifier" ||
+      child.type === "short_flag_identifier",
+  );
+  return marker === undefined ? "" : marker.text.trim();
+};
+
+// The value written after `=` inside a flag; null when the flag stands alone.
+const flagValueOf = (node: any): any | null => {
+  const at = node.children.findIndex((child: any) => child.type === "=");
+  if (at < 0) return null;
+  const value = node.children.slice(at + 1).find((child: any) => child.isNamed);
+  return value === undefined ? null : value;
+};
 
 // The parameter types that mean a switch: a flag that stands on its own.
 const SWITCH_TYPES = new Set(["bool", "boolean", "switch"]);
@@ -473,7 +490,12 @@ async function commandOf(
   // same tree, and its rule on a caret call refuses the snippet until the person
   // at the window stands that rule down for one call.
   if (node.children.some((child: any) => child.text === "^"))
-    return externalOf(words(head), kids.slice(kids.indexOf(head) + 1), scope, input);
+    return externalOf(
+      words(head),
+      kids.slice(kids.indexOf(head) + 1),
+      scope,
+      input,
+    );
 
   const rest = kids.slice(kids.indexOf(head) + 1);
   const bare: any[] = [];
@@ -513,7 +535,26 @@ async function commandOf(
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg.type === "long_flag" || arg.type === "short_flag") {
-      const flag = named(arg).at(-1)?.text.trim() ?? "";
+      const flag = flagNameOf(arg);
+      const written = flagValueOf(arg);
+      const spelled = arg.type === "short_flag" ? `-${flag}` : `--${flag}`;
+      // `--name=value` carries its value inside the flag, so nothing after it
+      // is swallowed. A switch written that way only answers true or false.
+      if (written !== null) {
+        if (standsAlone(flag)) {
+          const stated = written.text.trim();
+          if (stated !== "true" && stated !== "false") {
+            throw new NuError(
+              `${spelled} takes no value`,
+              `write ${spelled} on its own, or ${spelled}=true`,
+            );
+          }
+          flags.set(flag, stated === "true");
+        } else {
+          flags.set(flag, await expressionOf(written, scope, null));
+        }
+        continue;
+      }
       const next = args[index + 1];
       if (
         next !== undefined &&
@@ -546,7 +587,9 @@ async function commandOf(
 function isBareWord(node: any): boolean {
   return (
     node.type === "val_string" &&
-    !node.children.some((child: any) => child.type === '"' || child.type === "'")
+    !node.children.some(
+      (child: any) => child.type === '"' || child.type === "'",
+    )
   );
 }
 
@@ -611,7 +654,8 @@ async function externalOf(
       );
     argv.push(word);
   };
-  for (const arg of args) for (const word of await programWords(arg, scope)) push(word);
+  for (const arg of args)
+    for (const word of await programWords(arg, scope)) push(word);
   return startExternal(
     { command: name, args: argv },
     input ?? null,
@@ -641,7 +685,13 @@ async function whereOf(
       ? await expressionOf(predicate, scope, null)
       : await predicateClosure(predicate, scope);
   return await where.run(
-    callOf(input ?? null, [closure], new Map(), "where", scope.options.commands),
+    callOf(
+      input ?? null,
+      [closure],
+      new Map(),
+      "where",
+      scope.options.commands,
+    ),
   );
 }
 

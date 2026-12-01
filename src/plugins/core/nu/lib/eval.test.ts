@@ -6,9 +6,7 @@ import { describe, expect, test } from "vitest";
 import { commandsForSnippet, sourceOf } from "../commands/environment";
 import { runScript } from "./eval";
 import { parseNu } from "./grammar";
-import {
-  ProgramMissingError,
-} from "../../../../utils/runProgram";
+import { ProgramMissingError } from "../../../../utils/runProgram";
 import {
   type ProgramAnswer,
   type ProgramAsked,
@@ -234,6 +232,54 @@ describe("a flag that takes no value", () => {
     });
   });
 
+  test("a flag written with = carries the value inside it", async () => {
+    expect(await asked("probe-flags --limit=4")).toEqual({
+      flags: { limit: 4 },
+      words: [],
+    });
+  });
+
+  test("a value written with = keeps its own spaces", async () => {
+    expect(await asked('probe-flags --nope="two words"')).toEqual({
+      flags: { nope: "two words" },
+      words: [],
+    });
+  });
+
+  test("a flag written with = still leaves an argument after it", async () => {
+    expect(await asked("probe-flags --limit=4 x.json")).toEqual({
+      flags: { limit: 4 },
+      words: ["x.json"],
+    });
+  });
+
+  test("a switch written with = answers true or false", async () => {
+    expect(await asked("probe-flags --raw=true")).toEqual({
+      flags: { raw: true },
+      words: [],
+    });
+    expect(await asked("probe-flags --raw=false")).toEqual({
+      flags: { raw: false },
+      words: [],
+    });
+  });
+
+  test("a switch written with any other value is refused", async () => {
+    const failure = await asked("probe-flags --raw=4").then(
+      () => "it ran",
+      (cause: unknown) => String(cause),
+    );
+    expect(failure).toContain("--raw takes no value");
+  });
+
+  test("a one-letter switch refuses the same way", async () => {
+    const failure = await asked("probe-flags -r=4").then(
+      () => "it ran",
+      (cause: unknown) => String(cause),
+    );
+    expect(failure).toContain("-r takes no value");
+  });
+
   test("a flag the command never stated keeps the older rule", async () => {
     expect(await asked("probe-flags --nope x")).toEqual({
       flags: { nope: "x" },
@@ -339,12 +385,13 @@ describe("a caret call starts a program", () => {
   });
 
   test("the stage before the caret is written to stdin as words", async () => {
-    expect((await ran("\"hello\" | ^cat")).call.stdin).toBe("hello");
+    expect((await ran('"hello" | ^cat')).call.stdin).toBe("hello");
     expect((await ran("[1 2] | ^cat")).call.stdin).toBe("1\n2");
+    expect((await ran("{a: 1} | ^cat")).call.stdin).toBe('{"a":1}');
   });
 
   test("a value reaches the program as one word, spaces and all", async () => {
-    const { call } = await ran("let n = \"two words\"; ^echo $n \"one two\"");
+    const { call } = await ran('let n = "two words"; ^echo $n "one two"');
     expect(call.args).toEqual(["two words", "one two"]);
   });
 

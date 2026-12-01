@@ -28,7 +28,7 @@ import {
   MAX_PROGRAM_OUTPUT_CHARS,
   PROGRAM_TIMEOUT_MS,
 } from "../constants";
-import type { NuValue } from "./values";
+import { isList, plainOf, type NuValue } from "./values";
 
 /** What a program was asked with. */
 export interface ProgramAsked {
@@ -74,8 +74,10 @@ export function wordsOf(value: NuValue): string {
   if (typeof value === "string") return value;
   if (typeof value === "number" || typeof value === "boolean")
     return String(value);
-  if (Array.isArray(value)) return value.map(wordsOf).join("\n");
-  return JSON.stringify(value);
+  if (isList(value)) return value.items.map(wordsOf).join("\n");
+  // A record reaches the program as JSON of the data it carries, not as JSON of
+  // the tag the engine wraps it in.
+  return JSON.stringify(plainOf(value));
 }
 
 const cut = (text: string, max: number): string =>
@@ -91,7 +93,8 @@ export async function startExternal(
   starter: ProgramStarter = appStarter,
   signal?: AbortSignal,
 ): Promise<string> {
-  const stdin = input === null || input === undefined ? undefined : wordsOf(input);
+  const stdin =
+    input === null || input === undefined ? undefined : wordsOf(input);
   let answer: ProgramAnswer;
   try {
     answer = await starter({ ...asked, stdin }, signal);
