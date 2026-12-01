@@ -289,11 +289,9 @@ describe("a flag that takes no value", () => {
 });
 
 describe("what the interpreter refuses", () => {
-  test("string interpolation is refused, not run", async () => {
-    const error = await run('let who = "nu"; "hi ($who)"').catch(
-      (cause: unknown) => cause,
-    );
-    expect(String(error)).toContain("interpolation");
+  test("a plain string keeps its brackets; the dollar runs them", async () => {
+    expect((await run('let who = "nu"; "hi ($who)"')).value).toBe("hi ($who)");
+    expect((await run('let who = "nu"; $"hi ($who)"')).value).toBe("hi nu");
   });
 
   test("a keyword the grammar knows is refused as the name it is not", async () => {

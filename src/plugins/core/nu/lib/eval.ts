@@ -6,9 +6,42 @@
 // snippet tried to do.
 import { NuError, type CommandSet, type NuCommand } from "../commands/api";
 import { callOf, longestName } from "../commands/set";
-import { cellFor, listOf, recordOf, type NuValue } from "./values";
+import {
+  cellFor,
+  cellPathOf,
+  isList,
+  isRecord,
+  listOf,
+  recordOf,
+  rowsOf,
+  typeOf,
+  type NuValue,
+} from "./values";
 import { startExternal, type ProgramStarter } from "./program";
 import { MAX_PROGRAM_ARGS } from "../constants";
+import {
+  BreakForm,
+  ContinueForm,
+  assignmentOf,
+  contentText,
+  field,
+  forOf,
+  ifOf,
+  interpolatedOf,
+  loopOf,
+  matchOf,
+  mutOf,
+  named,
+  pathOf,
+  sameValue,
+  spreads,
+  tryOf,
+  unescapeText,
+  unaryOf,
+  variableName,
+  whileOf,
+  type FormHost,
+} from "./forms";
 
 export interface RunOptions {
   commands: CommandSet;
@@ -86,10 +119,22 @@ const OPERATORS = new Set([
   "++",
   "like",
   "not-like",
+  "mod",
+  "in",
+  "not-in",
+  "has",
+  "not-has",
+  "starts-with",
+  "not-starts-with",
+  "ends-with",
+  "not-ends-with",
+  "xor",
+  "bit-or",
+  "bit-xor",
+  "bit-and",
+  "bit-shl",
+  "bit-shr",
 ]);
-
-const named = (node: any): any[] =>
-  node.children.filter((child: any) => child.isNamed);
 
 // A flag node spells itself out: its dashes, its name, and — when the snippet
 // wrote `--name=value` — an `=` and the value. The name is the identifier child,
@@ -116,6 +161,20 @@ const flagValueOf = (node: any): any | null => {
 const SWITCH_TYPES = new Set(["bool", "boolean", "switch"]);
 
 const words = (node: any): string => node.text.trim();
+
+/** What a form from forms.ts asks the interpreter for: the same stages, the
+ *  same step count, and the names the snippet holds. */
+const host: FormHost = {
+  of: (node, scope, input) => expressionOf(node, scope as Scope, input),
+  pipeline: (node, scope, input) => bodyOf(node, scope as Scope, input),
+  statement: (node, scope, input) => statementOf(node, scope as Scope, input),
+  binary: (node, left, right, operator) => binary(node, left, right, operator),
+  step: (scope) => step(scope as Scope),
+  limit: (scope) => (scope as Scope).options.maxItems,
+  bind: (scope, name, value) => (scope as Scope).locals.set(name, value),
+  bound: (scope, name) => (scope as Scope).locals.get(name),
+  unbind: (scope, name) => (scope as Scope).locals.delete(name),
+};
 
 export async function runScript(
   tree: any,
@@ -165,6 +224,14 @@ async function statementOf(
       scope.locals.set(words(name), await bodyOf(body, scope, null));
       return null;
     }
+    case "stmt_mut":
+      return mutOf(node, host, scope);
+    case "ctrl_for":
+      return forOf(node, host, scope, input);
+    case "ctrl_while":
+      return whileOf(node, host, scope, input);
+    case "ctrl_loop":
+      return loopOf(node, host, scope, input);
     case "decl_def":
       return defineOf(node, scope);
     case "ERROR":
@@ -179,7 +246,7 @@ async function statementOf(
     default:
       throw new NuError(
         `${JSON.stringify(node.type)} is not a form this environment runs`,
-        "this environment runs pipelines, let, and def",
+        "let, mut, def, if, try, for, while, loop, and match",
       );
   }
 }
@@ -216,13 +283,40 @@ async function bodyOf(
 ): Promise<NuValue> {
   if (node === undefined) return input;
   const stages = named(node);
+  // A value can wear a cell path after it — `[5 6].1`, `{a: {b: 1}}.a.b` — and the
+  // grammar hangs that path beside the value rather than inside it, so the walk
+  // is taken off the stage and put onto the value the stage left behind.
+  const paths = stages.filter((stage: any) => stage.type === "cell_path");
+  const held = stages.filter((stage: any) => stage.type !== "cell_path");
   if (node.type === "pipe_element") {
-    if (stages.length !== 1)
+    if (held.length !== 1)
       throw new NuError(`a stage holds ${stages.length} expressions`);
-    return expressionOf(stages[0], scope, input);
+    return walked(await expressionOf(held[0], scope, input), paths);
   }
   if (node.type === "pipeline") return pipelineOf(node, scope, input);
   return expressionOf(node, scope, input);
+}
+
+/** A value with the cell paths written after it, walked through one after the
+ * other. An optional step — `($row).a?` — gives nothing rather than a refusal. */
+function walked(value: NuValue, paths: readonly any[]): NuValue {
+  return paths.reduce((current, path) => cellFor(current, pathOf(path)), value);
+}
+
+/** The node types that read a cell path out of their own children: a variable
+ * reaches for a name and then walks, and `$.name` is the walk itself stated. */
+const WEARS_PATH_INSIDE = new Set(["val_variable", "val_cellpath"]);
+
+/** The column a bare word names: one `path` node, or the several the grammar
+ * splits a dotted word into — `size`, `size.wide`. */
+function columnSteps(node: any): string[] {
+  const written = node.children
+    .filter((child: any) => child.type === "path")
+    .map((child: any) => child.text)
+    .join("");
+  return (written === "" ? node.text : written)
+    .split(".")
+    .filter((step: string) => step !== "");
 }
 
 async function expressionOf(
@@ -231,6 +325,28 @@ async function expressionOf(
   input: NuValue,
 ): Promise<NuValue> {
   step(scope);
+  // A value can wear a cell path after it — `[5 6].1`, `{a: {b: 1}}.a.b` — and the
+  // grammar hangs that path beside the value rather than inside it. The value is
+  // read on its own first, then the path is walked through it. A variable, and a
+  // path spelled on its own, carry theirs inside, where their own reader reaches
+  // for it.
+  const worn = node.children.filter((child: any) => child.type === "cell_path");
+  if (worn.length > 0 && !WEARS_PATH_INSIDE.has(node.type))
+    return walked(
+      await expressionOf(
+        {
+          type: node.type,
+          text: node.text,
+          isNamed: true,
+          children: node.children.filter(
+            (child: any) => child.type !== "cell_path",
+          ),
+        },
+        scope,
+        input,
+      ),
+      worn,
+    );
   switch (node.type) {
     case "command":
     case "where_command":
@@ -245,8 +361,21 @@ async function expressionOf(
       return await binaryOf(node, scope, input);
     case "expr_parentheses":
       return bodyOf(named(node)[0], scope, input);
+    case "path":
+      // A column word standing inside a row condition reads that column of the
+      // row the condition stands on — `where size > 1mb`.
+      if (input === null || input === undefined)
+        throw new NuError(
+          "a column word stands outside a row",
+          "where { |row| $row.name }",
+        );
+      return cellFor(input, columnSteps(node));
+    case "where_predicate":
+      return await predicateValue(node, scope, input);
     case "val_number":
-      return Number(node.text);
+      // An underscore between digits is a separator Nushell allows, not part of
+      // the number the snippet means.
+      return Number(node.text.replace(/_/g, ""));
     case "val_filesize":
     case "val_duration":
       return unitOf(node);
@@ -258,17 +387,30 @@ async function expressionOf(
     case "val_string":
       return await stringOf(node, scope);
     case "val_variable":
-      return await variableOf(node, scope);
+      return await variableOf(node, scope, input);
     case "val_cellpath":
-      return cellFor(input, pathOf(node));
+      // `$.name` on its own is a path stated as a value — what `get`, `select` and
+      // `has` are handed, and what `has` weighs a row against. It walks nothing
+      // until a command or an operator walks it.
+      return cellPathOf(pathOf(node));
     case "val_list": {
       const items: NuValue[] = [];
       for (const child of named(node)
         .flatMap((child) =>
           child.type === "list_body" ? named(child) : [child],
         )
-        .filter((child) => child.type !== "val_comment"))
+        .filter((child) => child.type !== "val_comment")) {
+        // A spread empties a list into the one being written: `[...$rows 3]`.
+        // The grammar wears it as a variable whose dollar carries three dots.
+        const poured = named(child).find(
+          (inner: any) => inner.type === "val_variable" && spreads(inner),
+        );
+        if (poured !== undefined) {
+          items.push(...rowsOf(await valueOf(poured, scope, null)));
+          continue;
+        }
         items.push(await valueOf(child, scope, null));
+      }
       return listOf(items);
     }
     case "val_table": {
@@ -308,13 +450,30 @@ async function expressionOf(
       return recordOf(await recordEntries(node, scope));
     case "val_range":
       return rangeOf(node, scope);
+    case "val_interpolated":
+      return interpolatedOf(node, host, scope, input);
+    case "expr_parenthesized":
+      return walked(
+        await bodyOf(named(node)[0], scope, input),
+        node.children.filter((child: any) => child.type === "cell_path"),
+      );
+    case "ctrl_if":
+      return ifOf(node, host, scope, input);
+    case "ctrl_try":
+      return tryOf(node, host, scope, input);
+    case "ctrl_match":
+      return matchOf(node, host, scope, input);
+    case "expr_unary":
+      return unaryOf(node, host, scope, input);
+    case "assignment":
+      return assignmentOf(node, host, scope, input);
     case "val_entry":
     case "record_entry":
       return valueOf(named(node).at(-1), scope, input);
     default:
       throw new NuError(
         `${JSON.stringify(node.type)} is not a value this environment runs`,
-        "numbers, strings, bools, nothing, lists, records, ranges, closures",
+        "numbers, strings, bools, nothing, lists, records, ranges, closures, if, try, match",
       );
   }
 }
@@ -362,9 +521,14 @@ function unitOf(node: any): number {
 
 async function rangeOf(node: any, scope: Scope): Promise<NuValue> {
   const sides = named(node);
-  if (sides.length !== 2) throw new NuError("a range has a start and an end");
+  // A range of two sides counts by one; a middle number is the step.
+  if (sides.length !== 2 && sides.length !== 3) {
+    throw new NuError("a range has a start and an end", "`1..4`, or `1..2..9`");
+  }
   const first = Number(await expressionOf(sides[0], scope, null));
-  const last = Number(await expressionOf(sides[1], scope, null));
+  const step =
+    sides.length === 3 ? Number(await expressionOf(sides[1], scope, null)) : 1;
+  const last = Number(await expressionOf(sides.at(-1), scope, null));
   if (!Number.isFinite(first) || !Number.isFinite(last))
     throw new NuError(
       "a range counts between two numbers",
@@ -373,8 +537,14 @@ async function rangeOf(node: any, scope: Scope): Promise<NuValue> {
   // `1..4` holds four rows and `1..<4` holds three — the bare `..` is inclusive,
   // which is the opposite of the range operator most readers expect.
   const exclusive = node.children.some((child: any) => child.text === "..<");
+  const down = last < first;
+  const stride = step === 0 ? 1 : Math.abs(step);
   const items: NuValue[] = [];
-  for (let value = first; value <= last; value += 1) {
+  for (
+    let value = first;
+    down ? value >= last : value <= last;
+    value += down ? -stride : stride
+  ) {
     if (!Number.isFinite(value))
       throw new NuError("a range has to count in whole steps");
     if (items.length >= scope.options.maxItems)
@@ -421,7 +591,9 @@ async function closureOf(
       const outer = scope.locals;
       params.forEach((name, index) => outer.set(name, args[index] ?? null));
       try {
-        return bodyOf(body, scope, null);
+        // The row a block was handed is also its input, which is what an
+        // unwritten parameter reaches for.
+        return bodyOf(body, scope, args[0] ?? null);
       } finally {
         scope.locals = outer;
       }
@@ -431,12 +603,34 @@ async function closureOf(
 
 async function defineOf(node: any, scope: Scope): Promise<NuValue> {
   const head = named(node).find((child) => child.type === "cmd_identifier");
-  const params = named(node)
+  const declared = named(node)
     .filter((child) => child.type === "parameter_bracks")
     .flatMap((bracks) => named(bracks))
-    .filter((child) => child.type === "parameter")
-    .map((parameter) => named(parameter)[0]?.text.trim() ?? "")
-    .filter((name) => name !== "");
+    .filter((child) => child.type === "parameter");
+  // A parameter names itself, carries a default, or gathers what is left over:
+  // `def f [a, b = 2, ...rest] { … }`. A type the snippet states is read and
+  // let through: this environment types nothing it runs.
+  const paramName = (parameter: any): string => {
+    const stated = field(parameter, "param_name");
+    return stated === undefined ? "" : words(stated);
+  };
+  const restName = (parameter: any): string => {
+    const gathered = field(parameter, "param_rest");
+    if (gathered === undefined) return "";
+    const gatheredName =
+      field(gathered, "name") ??
+      gathered.children.find((inner: any) => inner.type === "identifier") ??
+      gathered;
+    return words(gatheredName).replace(/^.+/, "");
+  };
+  const params = declared.map(paramName).filter((name) => name !== "");
+  const rest = declared.map(restName).find((name: string) => name !== "");
+  const defaults = new Map<string, any>();
+  for (const parameter of declared) {
+    const name = paramName(parameter);
+    const written = field(parameter, "param_value");
+    if (name !== "" && written !== undefined) defaults.set(name, written);
+  }
   // A `def` body runs; a block handed to a command is a closure. Both are the
   // same node, so the definition reads the pipeline inside it and evaluates that.
   const block = named(node).find((child) => child.type === "block");
@@ -507,6 +701,9 @@ async function commandOf(
   const taken = longestName(wordsList, scope.defined);
   const name = taken.join(" ");
   const command = scope.defined.find(name);
+  // A loop word is not a command to look up: it ends or restarts the turn.
+  if (command === undefined && name === "break") throw new BreakForm();
+  if (command === undefined && name === "continue") throw new ContinueForm();
   if (command === undefined)
     throw new NuError(
       `there is no command named ${JSON.stringify(name)} in this environment`,
@@ -616,6 +813,8 @@ const PROGRAM_WORDS = new Set([
   "val_record",
   "val_range",
   "expr_parentheses",
+  "expr_parenthesized",
+  "val_interpolated",
 ]);
 
 /** The words a caret call hands its program. A value is read the way the snippet
@@ -695,41 +894,65 @@ async function whereOf(
   );
 }
 
-/** `where size > 1mb` becomes a closure over the row it is handed. */
-async function predicateClosure(node: any, scope: Scope): Promise<NuValue> {
-  const parts = node.children.filter(
-    (child: any) =>
-      child.type !== "where_predicate" && child.text.trim() !== "",
-  );
+/** `where size > 1mb` becomes a closure over the row it is handed. The row is the
+ * condition own input, and it answers to `$it` as well, which is how Nushell
+ * spells the row a shorthand condition reads. */
+function predicateClosure(node: any, scope: Scope): NuValue {
+  return {
+    kind: "closure",
+    params: ["$it"],
+    call: async ([row]) => {
+      const frame = new Map(scope.locals);
+      frame.set("$it", row ?? null);
+      return predicateValue(node, { ...scope, locals: frame }, row ?? null);
+    },
+  };
+}
+
+/** One row condition, weighed against the row it stands on. The shape `where"
+ * spells by hand — a column word, an operator, a value — is read here; anything
+ * else, from `not ($it > 1)` to `a >= 1 and a <= 9`, runs as an expression and
+ * has to answer true or false. */
+async function predicateValue(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  const parts = node.children.filter((child: any) => child.text.trim() !== "");
   const operator = parts.find((child: any) => OPERATORS.has(child.text.trim()));
-  if (operator === undefined)
+  if (operator === undefined) {
+    const only = parts.find((child: any) => child.isNamed);
+    if (only === undefined) throw new NuError("`where` states nothing to keep");
+    return Boolean(await expressionOf(only, scope, input));
+  }
+  const at = parts.indexOf(operator);
+  const before = parts.filter((child, index) => index < at && child.isNamed);
+  const after = parts.filter((child, index) => index > at && child.isNamed);
+  if (before.length === 0 || after.length !== 1)
     throw new NuError(
       "this `where` form is not one this environment runs",
       "where <column> <op> <value>, or where { |row| … }",
     );
-  const left = parts.find(
-    (child: any) =>
-      child.isNamed && parts.indexOf(child) < parts.indexOf(operator),
+  // A dotted column word arrives as several `path` siblings naming one path.
+  const held =
+    before.length === 1
+      ? before[0]
+      : {
+          type: "path",
+          text: before.map((child: any) => child.text).join(""),
+          isNamed: true,
+          children: before,
+        };
+  const compared = binary(
+    node,
+    await expressionOf(held, scope, input),
+    await expressionOf(after[0], scope, input),
+    operator.text.trim(),
   );
-  const right = parts.find(
-    (child: any) =>
-      child.isNamed && parts.indexOf(child) > parts.indexOf(operator),
-  );
-  const column = left?.text.trim() ?? "";
-  if (column === "") throw new NuError("`where` names no column");
-  return {
-    kind: "closure",
-    params: ["row"],
-    call: async ([row]) =>
-      binary(
-        { type: "expr_binary" },
-        cellFor(row as any, column.split(".")),
-        await expressionOf(right, scope, row ?? null),
-        operator.text.trim(),
-      ),
-  };
+  if (typeof compared !== "boolean")
+    throw new NuError("a row condition answers true or false");
+  return compared;
 }
-
 async function binaryOf(
   node: any,
   scope: Scope,
@@ -757,10 +980,24 @@ function binary(
 ): NuValue {
   switch (operator) {
     case "+":
+      // Text joins and a list takes what it is handed; a number wants a number.
+      if (typeof left === "string" && typeof right === "string")
+        return left + right;
+      if (isList(left) || isList(right))
+        return listOf([...rowsOf(left), ...rowsOf(right)]);
       return numberPair(node, left, right, (a, b) => a + b);
     case "-":
       return numberPair(node, left, right, (a, b) => a - b);
     case "*":
+      // Text and rows repeat by a count: `"ab" * 3`, and `[1 2] * 2`.
+      if (typeof left === "string" && typeof right === "number")
+        return right < 0 ? "" : left.repeat(right);
+      if (isList(left) && typeof right === "number") {
+        const rows = rowsOf(left);
+        return listOf(
+          Array.from({ length: Math.max(0, right) }, () => rows).flat(),
+        );
+      }
       return numberPair(node, left, right, (a, b) => a * b);
     case "/":
       return numberPair(node, left, right, (a, b) => a / b);
@@ -787,19 +1024,53 @@ function binary(
     case "!=":
       return !same(left, right);
     case "<":
-      return numberPair(node, left, right, (a, b) => a < b) as boolean;
+      return order(node, left, right, "<");
     case ">":
-      return numberPair(node, left, right, (a, b) => a > b) as boolean;
+      return order(node, left, right, ">");
     case "<=":
-      return numberPair(node, left, right, (a, b) => a <= b) as boolean;
+      return order(node, left, right, "<=");
     case ">=":
-      return numberPair(node, left, right, (a, b) => a >= b) as boolean;
+      return order(node, left, right, ">=");
     case "=~":
-    case "like":
       return typeof left === "string" && new RegExp(String(right)).test(left);
     case "!~":
-    case "not-like":
       return typeof left === "string" && !new RegExp(String(right)).test(left);
+    // The glob words: `?` stands for one character, `*` for any run, and a
+    // bracket holds a set of them.
+    case "like":
+      return typeof left === "string" && globMatch(String(right), left);
+    case "not-like":
+      return typeof left === "string" && !globMatch(String(right), left);
+    case "mod":
+      return numberPair(node, left, right, (a, b) => a % b);
+    case "xor":
+      return Boolean(left) !== Boolean(right);
+    case "in":
+      return hasMember(right, left);
+    case "not-in":
+      return !hasMember(right, left);
+    case "has":
+      return hasMember(left, right);
+    case "not-has":
+      return !hasMember(left, right);
+    case "starts-with":
+      return edgeOf(left, right, true);
+    case "not-starts-with":
+      return !edgeOf(left, right, true);
+    case "ends-with":
+      return edgeOf(left, right, false);
+    case "not-ends-with":
+      return !edgeOf(left, right, false);
+    case "bit-and":
+      return numberPair(node, left, right, (a, b) => a & b);
+    case "bit-or":
+      return numberPair(node, left, right, (a, b) => a | b);
+    case "bit-xor":
+      return numberPair(node, left, right, (a, b) => a ^ b);
+    case "bit-shl":
+      return numberPair(node, left, right, (a, b) => shifted(a, b, true));
+    case "bit-shr":
+      return numberPair(node, left, right, (a, b) => shifted(a, b, false));
     case "and":
       return Boolean(left) && Boolean(right);
     case "or":
@@ -807,6 +1078,44 @@ function binary(
     default:
       throw new NuError(`${operator} is not an operator this environment runs`);
   }
+}
+
+/** What stands inside a value: the rows of a list, the keys of a record, the
+ * characters of text. `in` weighs the right side against the left and `has` the
+ * other way round, which is the only difference between the two words. */
+function hasMember(haystack: NuValue, needle: NuValue): boolean {
+  if (isList(haystack))
+    return haystack.items.some((item) => same(item, needle));
+  if (isRecord(haystack))
+    return haystack.entries.some(([key]) => key === String(needle));
+  if (typeof haystack === "string") return haystack.includes(String(needle));
+  return false;
+}
+
+/** `starts-with` and `ends-with`, over text and over rows. */
+function edgeOf(left: NuValue, right: NuValue, fromStart: boolean): boolean {
+  if (typeof left === "string" && typeof right === "string")
+    return fromStart ? left.startsWith(right) : left.endsWith(right);
+  if (isList(left) && isList(right)) {
+    const held = fromStart
+      ? left.items
+      : left.items.slice(left.items.length - right.items.length);
+    return (
+      held.length >= right.items.length &&
+      right.items.every((item, index) => same(held[index] as NuValue, item))
+    );
+  }
+  throw new NuError(
+    "starts-with and ends-with weigh text or rows",
+    `got ${typeOf(left)} and ${typeOf(right)}`,
+  );
+}
+
+/** A bit shift counts whole places; a fraction of one is no shift at all. */
+function shifted(left: number, right: number, toTheLeft: boolean): number {
+  if (!Number.isInteger(left) || !Number.isInteger(right))
+    throw new NuError("a bit shift wants whole numbers", "1 bit-shl 3");
+  return toTheLeft ? left * 2 ** right : Math.trunc(left / 2 ** right);
 }
 
 function numberPair(
@@ -823,10 +1132,55 @@ function numberPair(
   return join(left, right) as NuValue;
 }
 
+/** A glob weighed against text: one character for `?`, an entire run for `*`,
+ *  and a bracket for a set of them. This is what `like` weighs by, and what a
+ *  bare `match` arm weighs by. */
+function globMatch(pattern: string, text: string): boolean {
+  let source = "^";
+  for (let at = 0; at < pattern.length; at += 1) {
+    const step = pattern[at];
+    if (step === "*") source += ".*";
+    else if (step === "?") source += ".";
+    else if (step === "[") {
+      const close = pattern.indexOf("]", at + 1);
+      if (close === -1) source += "\\[";
+      else {
+        const set = pattern.slice(at + 1, close);
+        const body = set.startsWith("!") ? "^" + set.slice(1) : set;
+        source += "[" + body.replace(/[\\\]^-]/g, (held) => "\\" + held) + "]";
+        at = close;
+      }
+    } else source += step.replace(/[^A-Za-z0-9 ]/g, (held) => "\\" + held);
+  }
+  return new RegExp(source + "$").test(text);
+}
+
+/** The order two values hold: numbers by value, text by its own order. */
+function order(
+  node: any,
+  left: NuValue,
+  right: NuValue,
+  operator: string,
+): NuValue {
+  if (typeof left === "string" && typeof right === "string") {
+    if (operator === "<") return left < right;
+    if (operator === "<=") return left <= right;
+    if (operator === ">") return left > right;
+    return left >= right;
+  }
+  if (typeof left !== "number" || typeof right !== "number")
+    throw new NuError(
+      `${JSON.stringify(operator)} compares two numbers or two strings`,
+      `got ${typeof left} and ${typeof right}`,
+    );
+  if (operator === "<") return left < right;
+  if (operator === "<=") return left <= right;
+  if (operator === ">") return left > right;
+  return left >= right;
+}
+
 function same(left: NuValue, right: NuValue): boolean {
-  if (typeof left === "object" || typeof right === "object")
-    return JSON.stringify(left) === JSON.stringify(right);
-  return left === right;
+  return sameValue(left, right);
 }
 
 async function stringOf(node: any, scope: Scope): Promise<string> {
@@ -844,55 +1198,34 @@ async function stringOf(node: any, scope: Scope): Promise<string> {
     return node.text.trim();
   const inner = node.children.filter((child: any) => child.type !== '"');
   if (inner.length === 0) return "";
-  // `"hi ($who)"` looks like text and is a program. Running it would mean a
-  // second evaluator inside a string, so it is refused by name instead.
-  const raw = node.text;
-  if (/\$\(|\(\s*[^()]*\$/.test(raw))
-    throw new NuError(
-      "string interpolation is not run in this environment",
-      `write the text out, or build it with a command: ${raw.slice(0, 40)}`,
-    );
+  // A plain double-quoted string holds text, and a bracketed expression inside
+  // it is text to this grammar — the same reading Nushell settled on. The
+  // string that runs a pipeline is its own node, spelled with a dollar in
+  // front of the quote, and interpolation lives there.
   let out = "";
   for (const child of inner) {
-    if (child.type === "string_content") out += contentText(child);
-    else if (child.type === "escape_sequence") out += unescape(child.text);
+    if (child.type === "string_content")
+      out += contentText(child, "escape_sequence");
+    else if (child.type === "escape_sequence") out += unescapeText(child.text);
     else out += stringify(await expressionOf(child, scope, null));
   }
   return out;
 }
 
-/** One run of a string's own words. The grammar hangs an `escape_sequence` node
- *  *inside* the content it belongs to, so the content's text still wears the
- *  backslash: taking it whole is how `"[{\"n\":1}]"` reached `from json` with
- *  the escapes uncooked. */
-function contentText(node: any): string {
-  // The content's text is the run as typed, escapes and all; the escape nodes
-  // inside it say where each escape stands. So the run is cooked in place:
-  // every escape node's own words replaced by what they mean.
-  let out = node.text;
-  for (const part of node.children.filter((child: any) => child.isNamed))
-    if (part.type === "escape_sequence")
-      out = out.replace(part.text, unescape(part.text));
-  return out;
-}
-
-function unescape(text: string): string {
-  return text
-    .replace("\\n", "\n")
-    .replace("\\t", "\t")
-    .replace('\\"', '"')
-    .replace("\\\\", "\\");
-}
-
-async function variableOf(node: any, scope: Scope): Promise<NuValue> {
+async function variableOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
   // `$env` and `$nu` are their own token in the grammar, not an identifier, and
   // the blank environment has neither: no process environment to read, no shell
   // to introspect. Naming them apart is the difference between "unknown name"
   // and the actual reason.
-  const name =
-    node.children
-      .find((child: any) => child.type !== "$" && child.type !== "cell_path")
-      ?.text.trim() ?? "";
+  const name = variableName(node);
+  // A dollar with no name after it, and the word in, both reach for the value
+  // the stage arrived with: the row a block was handed, the failure a catch was
+  // handed.
+  if (name === "" || name === "in") return input ?? null;
   if (name === "env" || name === "nu")
     throw new NuError(
       `there is no $${name} in this environment`,
@@ -903,22 +1236,11 @@ async function variableOf(node: any, scope: Scope): Promise<NuValue> {
   if (!scope.locals.has(name))
     throw new NuError(
       `there is no name $${name} in this environment`,
-      "let binds one; there is no $env and no $nu",
+      "let and mut bind one; there is no $env and no $nu",
     );
   const path = named(node).find((child) => child.type === "cell_path");
   const value = scope.locals.get(name) as NuValue;
   return path === undefined ? value : cellFor(value, pathOf(path));
-}
-
-function pathOf(node: any): string[] {
-  // The grammar carries each step as a `path` node whose text still wears its
-  // leading dot — `.name`, `.0` — so the dot is part of the node, not a
-  // separator to search for.
-  return node.children
-    .map((child: any) => child.text.trim())
-    .join("")
-    .split(".")
-    .filter((step: string) => step !== "");
 }
 
 function stringify(value: NuValue): string {
