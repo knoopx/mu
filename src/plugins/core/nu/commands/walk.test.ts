@@ -40,7 +40,9 @@ describe("rows taken by their place", () => {
   test("window slides, and its two words change what is left", async () => {
     expect(await ran("[1 2 3 4] | window 2 | length")).toBe(3);
     expect(await ran("[1 2 3 4] | window 2 | last | first")).toBe(3);
-    expect(await ran("[1 2 3 4 5] | window 3 | length")).toBe(1);
+    // Five rows taken three at a time leave three places to stand: 1 2 3, 2 3 4,
+    // 3 4 5.
+    expect(await ran("[1 2 3 4 5] | window 3 | length")).toBe(3);
     expect(
       await ran("[1 2 3 4 5] | window 3 --stride 3 --remainder | length"),
     ).toBe(2);

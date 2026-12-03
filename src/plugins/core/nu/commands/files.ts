@@ -159,7 +159,7 @@ export const fileCommands = (
             if (typeof carried !== "string")
               throw new NuError(
                 `save --raw writes text, and the input is ${typeOf(carried)}`,
-                "say to text first, or drop --raw and let the extension write the shape",
+                "drop --raw and let the extension write the shape, or hand it words",
               );
             return carried;
           })()

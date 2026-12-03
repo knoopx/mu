@@ -60,7 +60,6 @@ describe("standing up the interpreter", () => {
       "math sum",
       "group-by",
       "transpose",
-      "to csv",
       "from csv",
       "open",
       "save",

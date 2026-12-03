@@ -1,7 +1,7 @@
 // The set: commands looked up by name, and the call handed to one.
 //
 // Names are the only lookup, and the longest name the words start with wins, so
-// `to json` beats `to`. A name that resolves to nothing is the environment's
+// `from json` beats `from`. A name that resolves to nothing is the environment's
 // answer, and the refusal that follows names the commands that do exist.
 import {
   NuError,
@@ -33,7 +33,7 @@ export function createCommandSet(): CommandSet {
   };
 }
 
-/** The longest command name the words start with, so `to json` beats `to`. */
+/** The longest command name the words start with, so `from json` beats `from`. */
 export function longestName(
   words: readonly string[],
   set: CommandSet,

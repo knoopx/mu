@@ -18,11 +18,14 @@ import {
   type NuValue,
 } from "./values";
 import { startExternal, type ProgramStarter } from "./program";
-import { MAX_PROGRAM_ARGS } from "../constants";
+import { parseNu } from "./grammar";
+import { MAX_PROGRAM_ARGS, OUT_CONVERSION_NAMES } from "../constants";
 import {
   BreakForm,
   ContinueForm,
+  ReturnForm,
   assignmentOf,
+  blockOf,
   contentText,
   field,
   forOf,
@@ -294,6 +297,12 @@ async function bodyOf(
     return walked(await expressionOf(held[0], scope, input), paths);
   }
   if (node.type === "pipeline") return pipelineOf(node, scope, input);
+  // A block holds what a script holds: a binding, a loop, a branch. Those are
+  // statements and not values, so they run the way the script body runs them — a
+  // `let` written inside a closure is the same words as one at the top of the
+  // snippet, and reading it as a value names nothing the environment runs.
+  if (/^(stmt|ctrl)_/.test(String(node.type ?? "")))
+    return statementOf(node, scope, input);
   return expressionOf(node, scope, input);
 }
 
@@ -583,22 +592,65 @@ async function closureOf(
   params: string[],
   scope: Scope,
 ): Promise<NuValue> {
-  const body = named(node).find((child) => child.type === "pipeline");
+  // The body is every statement the block holds: they run in the order written,
+  // and the last one answers. A block that holds a `let` and a pipeline is not
+  // just the pipeline it ends with.
+  const body = statementsOf(node);
+  const written = scope.locals;
   return {
     kind: "closure",
     params,
     call: (args: NuValue[]) => {
-      const outer = scope.locals;
-      params.forEach((name, index) => outer.set(name, args[index] ?? null));
-      try {
-        // The row a block was handed is also its input, which is what an
-        // unwritten parameter reaches for.
-        return bodyOf(body, scope, args[0] ?? null);
-      } finally {
-        scope.locals = outer;
-      }
+      // The block runs in a frame opened over the names held where it was
+      // written: its parameters and the names its `let` binds belong to this
+      // call alone and go when it answers.
+      const frame = new Map(written);
+      params.forEach((name, index) => frame.set(name, args[index] ?? null));
+      // The row a block was handed is also its input, which is what an
+      // unwritten parameter reaches for.
+      return runBody(body, { ...scope, locals: frame }, args[0] ?? null);
     },
   };
+}
+
+/**
+ * The statements a block carries, in the order written. The pipes naming the
+ * parameters belong to the call that runs the block and are never run, and a
+ * block wrapped inside the closure node is opened to what it holds: run as a
+ * statement of its own, that node answers a closure instead of the rows.
+ */
+function statementsOf(node: any): any[] {
+  const held = named(node).filter((child: any) => child !== undefined);
+  const wrapped = held.find(
+    (child: any) => child.type === "block" || child.type === "val_closure",
+  );
+  if (wrapped !== undefined) return statementsOf(wrapped);
+  return held.filter((child: any) => child.type !== "parameter_pipes");
+}
+
+/** One block's statements, run in order in one frame; the last answers. */
+async function runBody(
+  statements: readonly any[],
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  let last: NuValue = input;
+  for (const statement of statements) last = await bodyOf(statement, scope, last);
+  return last;
+}
+
+/**
+ * A default read from the words the signature wrote for it: the words are parsed
+ * and run as the value they spell, the same reading a snippet of its own gets.
+ */
+async function readDefault(
+  text: string,
+  scope: Scope,
+  frame: Map<string, NuValue>,
+): Promise<NuValue> {
+  const { tree } = await parseNu(text);
+  const first = named(tree?.rootNode)[0] ?? tree?.rootNode;
+  return statementOf(first, { ...scope, locals: frame }, null);
 }
 
 async function defineOf(node: any, scope: Scope): Promise<NuValue> {
@@ -610,9 +662,16 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
   // A parameter names itself, carries a default, or gathers what is left over:
   // `def f [a, b = 2, ...rest] { … }`. A type the snippet states is read and
   // let through: this environment types nothing it runs.
+  // A parameter names itself, unless it gathers what is left over — the rest
+  // word belongs to `restName`, and binding it twice would hand it rows twice.
   const paramName = (parameter: any): string => {
+    if (field(parameter, "param_rest") !== undefined) return "";
     const stated = field(parameter, "param_name");
-    return stated === undefined ? "" : words(stated);
+    if (stated !== undefined) return words(stated);
+    const held = named(parameter).find(
+      (child: any) => child?.type === "identifier",
+    );
+    return held === undefined ? "" : words(held);
   };
   const restName = (parameter: any): string => {
     const gathered = field(parameter, "param_rest");
@@ -621,23 +680,63 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
       field(gathered, "name") ??
       gathered.children.find((inner: any) => inner.type === "identifier") ??
       gathered;
-    return words(gatheredName).replace(/^.+/, "");
+    return words(gatheredName).replace(/^\.\.\./, "");
   };
-  const params = declared.map(paramName).filter((name) => name !== "");
   const rest = declared.map(restName).find((name: string) => name !== "");
+  // Each parameter's default is read where the parameter stands, because the
+  // grammar may hang the value beside the name instead of inside it: `[a, b = 2]`
+  // is three words in the brackets and one node of its own in the name.
+  // A default is read where the `=` of it stands. The grammar may hold `b = 2`
+  // inside the parameter or spread it across the brackets beside it, so every
+  // node of the signature is looked through: what stands before the `=` is the
+  // name, what stands after it is the value.
   const defaults = new Map<string, any>();
-  for (const parameter of declared) {
-    const name = paramName(parameter);
-    const written = field(parameter, "param_value");
-    if (name !== "" && written !== undefined) defaults.set(name, written);
+  const readEquals = (holder: any): void => {
+    const held = (holder.children ?? []).filter(
+      (child: any) => String(child.text ?? "").trim() !== "",
+    );
+    for (let index = 1; index < held.length - 1; index += 1) {
+      if (String(held[index].text ?? "").trim() !== "=") continue;
+      const name = words(held[index - 1]).replace(/^\.\.\./, "");
+      if (name !== "") defaults.set(name, held[index + 1]);
+    }
+    for (const child of named(holder)) readEquals(child);
+  };
+  for (const bracks of named(node).filter(
+    (child) => child.type === "parameter_bracks",
+  ))
+    readEquals(bracks);
+  const params = declared.map(paramName).filter((name) => name !== "");
+  // A name the brackets state with a default on it can be a node of its own, and
+  // a call still has to fill it.
+  for (const name of defaults.keys())
+    if (!params.includes(name)) params.push(name);
+  // Failing every node reading of it, the signature's own words are read: the
+  // brackets are cut where the snippet wrote commas and an `=`, and what stands
+  // after the `=` is the default. A default holding a comma of its own — a list,
+  // a record — is past this reading and stays a parameter the call must fill.
+  const writtenDefaults = new Map<string, string>();
+  for (const bracks of named(node).filter(
+    (child) => child.type === "parameter_bracks",
+  )) {
+    const stated = String(bracks.text ?? "")
+      .replace(/^\s*\[/, "")
+      .replace(/\]\s*$/, "");
+    for (const part of stated.split(",")) {
+      const at = part.indexOf("=");
+      if (at < 0) continue;
+      const name = part.slice(0, at).trim().replace(/^\.\.\./, "");
+      const value = part.slice(at + 1).trim();
+      if (name !== "" && value !== "" && !defaults.has(name))
+        writtenDefaults.set(name, value);
+    }
   }
-  // A `def` body runs; a block handed to a command is a closure. Both are the
-  // same node, so the definition reads the pipeline inside it and evaluates that.
+  // A `def` body is a block: every statement it holds runs, in order, and the
+  // last one answers. What the body binds belongs to the call, so a definition
+  // leaves no name behind in the snippet that wrote it.
   const block = named(node).find((child) => child.type === "block");
-  const body =
-    block === undefined
-      ? undefined
-      : named(block).find((child) => child.type === "pipeline");
+  if (block === undefined)
+    throw new NuError("a definition holds no block of its own");
   if (head === undefined) throw new NuError("a definition names nothing");
   const name = words(head);
   if (scope.options.commands.find(name) !== undefined)
@@ -648,15 +747,39 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
   scope.defined = childSet(scope.defined, {
     name,
     summary: "defined by the snippet",
-    run: (call) => {
-      const outer = scope.locals;
-      params.forEach((parameter, index) =>
-        outer.set(parameter, call.positional[index] ?? call.input),
-      );
+    run: async (call) => {
+      const frame = new Map(scope.locals);
+      for (const [index, parameter] of params.entries()) {
+        const taken = call.positional[index];
+        const written = defaults.get(parameter) ?? writtenDefaults.get(parameter);
+        if (taken !== undefined) frame.set(parameter, taken);
+        else if (written !== undefined)
+          // A default is read where the call stands, so it can name a
+          // parameter written before it: `def f [a, b = ($a + 1)] { … }`.
+          frame.set(
+            parameter,
+            typeof written === "string"
+                ? await readDefault(written, scope, frame)
+                : await expressionOf(written, { ...scope, locals: frame }, null),
+          );
+        // A parameter left unfilled stands for the input the call was handed.
+        else frame.set(parameter, call.input);
+      }
+      // A rest parameter gathers what the named ones let go.
+      if (rest !== undefined && rest !== "")
+        frame.set(rest, listOf(call.positional.slice(params.length)));
       try {
-        return bodyOf(body, scope, call.input);
-      } finally {
-        scope.locals = outer;
+        return await blockOf(
+          block,
+          host,
+          { ...scope, locals: frame },
+          call.input,
+        );
+      } catch (cause) {
+        // `return` ends a definition and hands its value out: the definition
+        // is the one that catches it.
+        if (cause instanceof ReturnForm) return cause.value;
+        throw cause;
       }
     },
   });
@@ -704,11 +827,21 @@ async function commandOf(
   // A loop word is not a command to look up: it ends or restarts the turn.
   if (command === undefined && name === "break") throw new BreakForm();
   if (command === undefined && name === "continue") throw new ContinueForm();
-  if (command === undefined)
+  if (command === undefined) {
+    // A value is never converted out here, so a name from that family is
+    // refused under both of its words: the snippet is told which pair it
+    // reached for, not that `to` is missing.
+    const pair = `${name} ${wordsList[taken.length] ?? ""}`.trim();
+    if (OUT_CONVERSION_NAMES.includes(pair))
+      throw new NuError(
+        `there is no command named ${JSON.stringify(pair)} in this environment`,
+        "this environment reads a shape from its words — `from json`, `from csv` — and writes none: the answer comes back as rows",
+      );
     throw new NuError(
       `there is no command named ${JSON.stringify(name)} in this environment`,
       knownNames(scope),
     );
+  }
 
   const args = rest.slice(taken.length - 1);
   const positional: NuValue[] = [];
@@ -766,7 +899,14 @@ async function commandOf(
       }
       continue;
     }
-    positional.push(await expressionOf(arg, scope, null));
+    // A command that states a condition among its parameters is handed the words
+    // of that condition, not their reading: the row it is weighed against only
+    // exists once the command runs, and a shorthand like `where $it > 1` or
+    // `where size > 1mb` names that row. A block, a closure, or a value the
+    // snippet wrote outright is read where it stands.
+    if (wantsCondition(command) && readsAsCondition(arg))
+      positional.push(predicateClosure(arg, scope));
+    else positional.push(await expressionOf(arg, scope, null));
   }
 
   return command.run(
@@ -779,6 +919,34 @@ async function commandOf(
       scope.options.onRead,
     ),
   );
+}
+
+// The parameter types that say "a condition over the row", however the command
+// spells it.
+const CONDITION_TYPES = new Set(["condition", "row-condition", "closure"]);
+
+function wantsCondition(command: NuCommand): boolean {
+  return (command.params ?? []).some((param) =>
+    CONDITION_TYPES.has((param.type ?? "").trim().toLowerCase()),
+  );
+}
+
+// The words that speak of the row a condition weighs: a comparison, a negation, a
+// bare column word, the row's own name. A list, a string, a number is a value the
+// snippet wrote outright, and is read where it stands.
+const CONDITION_NODES = new Set([
+  "binary_expression",
+  "unary_expression",
+  "not_expression",
+  "parenthesized_expression",
+  "identifier",
+  "raw_identifier",
+  "implied_identifier",
+  "variable",
+]);
+
+function readsAsCondition(node: any): boolean {
+  return CONDITION_NODES.has(node.type ?? "");
 }
 
 function isBareWord(node: any): boolean {
@@ -926,8 +1094,12 @@ async function predicateValue(
     return Boolean(await expressionOf(only, scope, input));
   }
   const at = parts.indexOf(operator);
-  const before = parts.filter((child, index) => index < at && child.isNamed);
-  const after = parts.filter((child, index) => index > at && child.isNamed);
+  const before = parts.filter(
+    (child: any, index: number) => index < at && child.isNamed,
+  );
+  const after = parts.filter(
+    (child: any, index: number) => index > at && child.isNamed,
+  );
   if (before.length === 0 || after.length !== 1)
     throw new NuError(
       "this `where` form is not one this environment runs",
@@ -1190,7 +1362,7 @@ async function stringOf(node: any, scope: Scope): Promise<string> {
       .filter((child: any) => child.type !== "'")
       .map((child: any) => child.text)
       .join("");
-  // A bare word — `get name`, `to json`, `open x.json` — is its own text. It
+  // A bare word — `get name`, `from json`, `open x.json` — is its own text. It
   // reaches here with no children at all, so this test comes before the quoted
   // case: a bare word has no content node to read, and reading one is how every
   // unquoted argument silently became the empty string.

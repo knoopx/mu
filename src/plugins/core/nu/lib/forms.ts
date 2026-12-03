@@ -193,7 +193,14 @@ export async function blockOf(
   if (node.type !== "block") return host.pipeline(node, scope, input);
   let last: NuValue = null;
   for (const child of named(node)) {
-    if (child.type === "comment" || child.type === "val_comment") continue;
+    // A block written `{ |x| … }` carries its parameter pipes as a child: they
+    // name what the block takes, they are not a statement to run.
+    if (
+      child.type === "comment" ||
+      child.type === "val_comment" ||
+      child.type === "parameter_pipes"
+    )
+      continue;
     last = await host.statement(child, scope, last ?? null);
   }
   return last;
@@ -426,7 +433,10 @@ export async function matchOf(
     if (held === undefined) continue;
     // What a pattern named is bound for the arm, and for the guard standing
     // after it; a guard that fails takes those names back again.
-    const before = caught.map(([name]) => [name, host.bound(scope, name)]);
+    const before: [string, NuValue | undefined][] = caught.map(([name]) => [
+        name,
+        host.bound(scope, name),
+      ]);
     for (const [name, item] of caught) host.bind(scope, name, item);
     const weighed = guard === undefined ? undefined : named(guard)[0];
     if (weighed !== undefined && !truthy(await host.of(weighed, scope, value))) {

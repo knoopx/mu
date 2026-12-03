@@ -17,6 +17,23 @@ export const NU_REFUSAL_NOTE = "the snippet did not run";
 // interpreter reads that pipeline with is the one the painter colours it with.
 export const NU_SNIPPET_LANGUAGE = "nu";
 
+// Nushell converts a value out into a shape — `to json`, `to csv`, `to md`. This
+// environment does not: an answer comes back as rows and cells, and the only
+// conversion it holds reads a shape in (`from json`, `from csv`). The names are
+// stated so a snippet that reaches for one is refused under both of its words.
+export const OUT_CONVERSION_NAMES: readonly string[] = [
+  "to json",
+  "to csv",
+  "to tsv",
+  "to md",
+  "to html",
+  "to xml",
+  "to yaml",
+  "to toml",
+  "to nuon",
+  "to text",
+];
+
 // A snippet is a program, not a document. Reading a whole file is a tool call,
 // so the snippet that shapes it stays short.
 export const MAX_SNIPPET_CHARS = 4000;

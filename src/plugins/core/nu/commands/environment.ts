@@ -30,8 +30,21 @@ export function commandsForSnippet(
   sources?: readonly CommandSource[],
 ): CommandSet {
   const set = createCommandSet();
-  set.add(...shared.names().map((name) => shared.find(name) as NuCommand));
-  for (const source of sources ?? []) set.add(...source.commands());
+  const given = (sources ?? []).flatMap((source) => source.commands());
+  // A test that runs one family hands that family in beside the built-ins that
+  // already hold those names. The name arrives twice and means one command: the
+  // copy handed in is the one that runs, and the built-in of that name steps
+  // aside, so a stub gate is what a stub test reaches.
+  const handed = new Set(
+    given.map((command) => (command?.name ?? "").trim()),
+  );
+  set.add(
+    ...shared
+      .names()
+      .filter((name) => !handed.has(name))
+      .map((name) => shared.find(name) as NuCommand),
+  );
+  set.add(...given);
   return set;
 }
 

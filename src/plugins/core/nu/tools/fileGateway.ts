@@ -81,17 +81,31 @@ function listing(path: string, maxRows: number): FileListing {
   const named = path.trim() === "" ? "." : path.trim();
   const target = pathOf(named);
   try {
-    if (!lstatSync(target).isDirectory())
+    // What matters is the folder the path reaches, not the kind of entry the path
+    // itself is: a package folder under node_modules is a link in every pnpm
+    // layout, and the folder on the far side of it is a folder to list.
+    if (!statSync(target).isDirectory())
       return {
         path: target,
         entries: [],
         error: `${JSON.stringify(target)} is not a folder: open reads a file`,
       };
   } catch (error: unknown) {
+    // The read that follows links fails for two different absent things, and
+    // each says so by itself: a name that is nothing, and a link whose far end
+    // was moved away.
+    let link = false;
+    try {
+      link = lstatSync(target).isSymbolicLink();
+    } catch {
+      link = false;
+    }
     return {
       path: target,
       entries: [],
-      error: `that folder is not there: ${whyOf(error)}`,
+      error: link
+        ? `${JSON.stringify(target)} is a link whose far end is not there: the folder it points at is gone`
+        : `that folder is not there: ${whyOf(error)}`,
     };
   }
 

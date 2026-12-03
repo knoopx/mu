@@ -90,9 +90,18 @@ const cut = (text: string, max: number): string =>
 export async function startExternal(
   asked: ProgramAsked,
   input: NuValue,
-  starter: ProgramStarter = appStarter,
+  starter?: ProgramStarter,
   signal?: AbortSignal,
 ): Promise<string> {
+  // Nothing here starts a program on its own. The environment that runs a snippet
+  // hands over the starter, and the app hands over the one that stands behind the
+  // guardrail on a caret call; without one, a caret names a program that is not
+  // there to be had.
+  if (starter === undefined)
+    throw new NuError(
+      "external commands are not available",
+      "the app starts a caret program only through the guard it stands on the call",
+    );
   const stdin =
     input === null || input === undefined ? undefined : wordsOf(input);
   let answer: ProgramAnswer;

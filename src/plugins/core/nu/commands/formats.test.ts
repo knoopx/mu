@@ -1,38 +1,44 @@
-// The format commands: a value as the text of a file, and a file's text as a value.
+// The format commands: a file's text as a value.
 //
 // These are tested as snippets, because the stage that matters is the one in the
-// middle: `open x.csv | get size | math sum` only works if `from csv` answers rows of
-// numbers and `to csv` writes the same shape back.
+// middle: `open x.csv | get size | math sum` only works if `from csv` answers rows
+// of numbers. The other direction is not a stage a snippet writes at all — `save`
+// turns a value into the shape its file name says — so `writtenOf` is read here
+// only to show that the writing did not go missing with the `to` commands.
 import { describe, expect, test } from "vitest";
-
-import { FORMAT_COMMANDS } from "./formats";
+import { FORMAT_COMMANDS, writtenOf } from "./formats";
 import { SHAPING_COMMANDS } from "./shaping";
+import { listOf, recordOf } from "../lib/values";
 import { answered, refusedWith } from "../test/snippets";
 
 const here = [...FORMAT_COMMANDS, ...SHAPING_COMMANDS];
-
 const ran = (snippet: string) => answered(snippet, here);
 const refused = (snippet: string) => refusedWith(snippet, here);
 
-describe("rows as delimited text", () => {
-  test("to csv writes one header line and one row per record", async () => {
-    expect(await ran('[[a, b]; [1, "x,y"]] | to csv')).toBe('a,b\n1,"x,y"');
+describe("the way in is a name, and the way out is a file", () => {
+  test("the format commands are the readers, and no `to` name is one", () => {
+    expect(FORMAT_COMMANDS.map((command) => command.name)).toEqual([
+      "from json",
+      "from csv",
+      "from tsv",
+    ]);
   });
 
-  test("to tsv cuts on a tab, and needs no quoting for a comma", async () => {
-    expect(await ran('[[a, b]; [1, "x,y"]] | to tsv')).toBe("a\tb\n1\tx,y");
+  test("no `to` name is a command a snippet can write", async () => {
+    expect(await refused("{a: 1} | to json")).toContain("json");
+    expect(await refused("[1 2] | to text")).toContain("text");
+    expect(await refused("[[a]; [1]] | to csv")).toContain("csv");
+    expect(await refused("[[a]; [1]] | to nuon")).toContain("nuon");
   });
+});
 
-  test("a row that carries a list keeps it as JSON in one cell", async () => {
-    expect(await ran("[[a]; [{b: 1}]] | to csv")).toBe('a\n"{""b"":1}"');
-  });
-
+describe("rows read from delimited text", () => {
   test("from csv reads the header as the columns, and a number as a number", async () => {
     expect(await ran('"a,b\\n1,2.5" | from csv')).toEqual([{ a: 1, b: 2.5 }]);
   });
 
-  test("a quoted cell with a separator inside it survives the round trip", async () => {
-    expect(await ran('[[a, b]; [1, "x,y"]] | to csv | from csv')).toEqual([
+  test("a quoted cell with a separator inside it reads back whole", async () => {
+    expect(await ran('"a,b\\n1,\\"x,y\\"" | from csv')).toEqual([
       { a: 1, b: "x,y" },
     ]);
   });
@@ -52,41 +58,26 @@ describe("rows as delimited text", () => {
   });
 });
 
-describe("rows as words a person reads", () => {
-  test("to md draws a Markdown table", async () => {
-    expect(await ran("[[a, b]; [1, 2]] | to md")).toBe(
-      "| a | b |\n| --- | --- |\n| 1 | 2 |",
-    );
-  });
-
-  test("to md on rows with no columns answers the value's own words", async () => {
-    expect(await ran("[a b] | to md")).toBe("a\nb");
-  });
-
-  test("to nuon writes the shape back, quoted where a word would read wrong", async () => {
-    expect(await ran('{a: "x y", b: [1 2]} | to nuon')).toBe(
-      '{a: "x y", b: [1, 2]}',
-    );
-    expect(await ran('{a: "1"} | to nuon')).toBe('{a: "1"}');
-    expect(await ran("[a b] | to nuon")).toBe("[a, b]");
-  });
-
-  test("to json is indented, and one line with --raw", async () => {
-    expect(await ran("{a: 1} | to json")).toBe('{\n  "a": 1\n}');
-    expect(await ran("{a: 1} | to json --raw")).toBe('{"a":1}');
-  });
-
-  test("to text is the value's own words", async () => {
-    expect(await ran("{a: 1, b: 2} | to text")).toBe("a: 1\nb: 2");
-    expect(await ran("[a b] | to text")).toBe("a\nb");
-  });
-});
-
 describe("text back as a value", () => {
   test("from json reads an object, and refuses a value that is not text", async () => {
     expect(await ran('"{\\"a\\": 1}" | from json')).toEqual({ a: 1 });
     expect(await refused("[1 2] | from json")).toContain(
       "from json reads text",
     );
+  });
+});
+
+describe("the writing `save` does by a file's name", () => {
+  test("rows become delimited text, one header line", () => {
+    // The value is what `save` hands the writer: an engine value, not a plain
+    // object standing in for one.
+    expect(writtenOf(listOf([recordOf([["a", 1], ["b", "x,y"]])]), "csv")).toBe(
+      'a,b\n1,"x,y"',
+    );
+    expect(writtenOf(listOf([recordOf([["a", 1]])]), "tsv")).toBe("a\n1");
+  });
+
+  test("a value becomes JSON, indented", () => {
+    expect(writtenOf(recordOf([["a", 1]]), "json")).toBe('{\n  "a": 1\n}');
   });
 });

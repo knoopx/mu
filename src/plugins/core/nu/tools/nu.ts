@@ -50,8 +50,8 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
     "`get`, `select`, `sort-by`, `group-by`, `uniq-by`, `zip`, `wrap`, `insert`, " +
     "`update`, `transpose`, `compact`, `enumerate`), the strings (`lines`, `split row`, " +
     "`split column`, `str join`, `str replace`, `str contains`), the math (`length`, " +
-    "`math sum`, `math avg`, `math min`, `math max`), the formats (`to json`, `to csv`, " +
-    "`to tsv`, `to md`, `to nuon`, `from json`, `from csv`, `from tsv`), the viewer " +
+    "`math sum`, `math avg`, `math min`, `math max`), the formats (`from json`, " +
+    "`from csv`, `from tsv`), the viewer " +
     "(`table`), and the files (`open`, `save`, `ls`, `path exists`). A file name with no " +
     "folder in it is read beside the folder mu runs in, an absolute path is taken as " +
     "written, and `open` answers the shape its name says — `.json`, `.jsonl`, `.csv`, " +

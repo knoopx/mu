@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { beforeEach, expect, test } from "bun:test";
 
 import { noteGuardRelease, takeGuardRelease } from "../lib/guardRelease";
 import type { ProgramAnswer, ProgramStarter } from "../lib/program";
@@ -7,6 +7,12 @@ import { programStarterFor } from "../tools/programGateway";
 // The interpreter only starts a program the guard cleared for this call. These
 // cases stand in a runner, so nothing reaches the machine.
 const started: ProgramAnswer[] = [];
+
+// Each case counts the programs *it* started, so the tally a runner keeps does
+// not carry from one case into the next.
+beforeEach(() => {
+  started.length = 0;
+});
 
 const runner: ProgramStarter = async (asked) => {
   const answer: ProgramAnswer = {

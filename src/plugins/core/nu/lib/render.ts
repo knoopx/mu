@@ -50,9 +50,9 @@ function tableOf(
 
 /**
  * The value as the words it reads as: a list one row per line, a record one
- * `key: value` per column, a scalar its own text. This is what `to text` answers,
- * and what the formats write for a file whose shape carries no shape of its own, so
- * the text a snippet writes to disk is the text a band draws for the same value.
+ * `key: value` per column, a scalar its own text. This is what `save` writes for a
+ * file whose name carries no shape of its own, so the text a snippet writes to
+ * disk is the text a band draws for the same value.
  */
 export function textOf(value: NuValue): string {
   if (value === null) return "";

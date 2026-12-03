@@ -3,16 +3,15 @@
 //
 // These are the two directions every other command has to go through — a command
 // answers text and the snippet says `from json`, or the snippet has rows and says
-// `save rows.csv`, which writes them as `to csv` would. So the reader is written
-// once here, and `open` uses it by extension rather than keeping a parser of its
-// own.
+// `save rows.csv`, which writes them by the name the file wears. So the reading
+// is written once here, and `open` uses it by extension rather than keeping a
+// parser of its own.
 //
 // The names are Nushell's, and so is the rule that a format is asked for by name:
 // text never changes shape because it looked like one.
 import { NuError, type NuCommand } from "./api";
-import { on, stated } from "./define";
+import { stated } from "./define";
 import { textOf } from "../lib/render";
-import { asked } from "./define";
 import {
   fieldOf,
   isList,
@@ -133,11 +132,6 @@ function fromDelimited(text: string, separator: string, name: string): NuValue {
   );
 }
 
-// A bare Nuon word has to read back as the same string it was written from, so a
-// word holding a space, a bracket or a quote is quoted, and so is one that would
-// read back as a number, a bool or nothing.
-const NUON_UNSAFE = /[\s{}[\]",:|#'`\\]/;
-const NUON_NUMBERISH = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 
 /** A cell read back as the value its words say: a number, or the words. */
 const NUMBERISH = /^-?(?:\d+|\d*\.\d+)(?:[eE][-+]?\d+)?$/;
@@ -148,6 +142,12 @@ function cellValue(cell: string): NuValue {
     return Number(trimmed);
   return cell;
 }
+
+// A bare Nuon word holds only what a bare word may hold: a space, a bracket, a
+// quote, a dollar, or a backslash means the string is written quoted. A word that
+// reads as a number is quoted too, so it comes back as the text it was written as.
+const NUON_UNSAFE = /[\s"'`[\]{}(),;|$#\\]/;
+const NUON_NUMBERISH = /^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
 /** A value as Nuon: the shape Nushell writes, and reads back. */
 function nuonText(value: NuValue): string {
@@ -175,74 +175,6 @@ function nuonText(value: NuValue): string {
 }
 
 export const FORMAT_COMMANDS: readonly NuCommand[] = [
-  stated({
-    name: "to json",
-    family: "formats",
-    summary: "the value as JSON text",
-    params: [on("raw", "one line, with no indentation", "r")],
-    run: (call) =>
-      JSON.stringify(
-        // `plainOf` first: JSON.stringify of the value as it is held here would
-        // write the engine's own record shape, with `kind` and `entries` in it.
-        plainOf(call.input),
-        null,
-        asked(call, "raw", "r") ? 0 : 2,
-      ),
-  }),
-
-  stated({
-    name: "to text",
-    family: "formats",
-    summary: "the value as plain text",
-    run: (call) => textOf(call.input),
-  }),
-
-  stated({
-    name: "to csv",
-    family: "formats",
-    summary: "the rows as comma-separated text, one header line",
-    run: (call) => delimited(rowsOf(call.input), ","),
-  }),
-
-  stated({
-    name: "to tsv",
-    family: "formats",
-    summary: "the rows as tab-separated text, one header line",
-    run: (call) => delimited(rowsOf(call.input), "\t"),
-  }),
-
-  stated({
-    name: "to md",
-    family: "formats",
-    summary: "the rows as a Markdown table",
-    run: (call) => {
-      const rows = rowsOf(call.input);
-      const columns = columnsOfRows(rows);
-      if (columns.length === 0)
-        // No row carries a column, so there is no table to draw: the value's own
-        // words are the answer, which is what a list of scalars reads as.
-        return textOf(call.input);
-      const cell = (row: NuValue, column: string) =>
-        cellOf(isRecord(row) ? (fieldOf(row, column) ?? null) : null).replace(
-          /\|/g,
-          "\\|",
-        );
-      const line = (cells: readonly string[]) => `| ${cells.join(" | ")} |`;
-      return [
-        line(columns),
-        line(columns.map(() => "---")),
-        ...rows.map((row) => line(columns.map((column) => cell(row, column)))),
-      ].join("\n");
-    },
-  }),
-
-  stated({
-    name: "to nuon",
-    family: "formats",
-    summary: "the value as Nushell object notation",
-    run: (call) => nuonText(call.input),
-  }),
-
   stated({
     name: "from json",
     family: "formats",
@@ -319,5 +251,8 @@ export function writtenOf(value: NuValue, format: string): string {
       .join("\n");
   if (format === "csv") return delimited(rowsOf(value), ",");
   if (format === "tsv") return delimited(rowsOf(value), "\t");
+  // A .nuon file holds the shape Nushell writes and reads back, so the value is
+  // spelled out rather than rendered as words.
+  if (format === "nuon") return nuonText(value);
   return textOf(value);
 }

@@ -21,6 +21,7 @@ import {
   type NuClosure,
   type NuList,
   type NuRecord,
+  pathText,
   type NuValue,
 } from "../lib/values";
 
@@ -57,7 +58,7 @@ async function keyOf(
     const answer = await (by as NuClosure).call([row, index]);
     return answer === null ? "" : String(answer);
   }
-  const column = String(by);
+  const column = pathText(by);
   if (isRecord(row)) {
     const value = fieldOf(row, column);
     if (value === undefined)
@@ -110,7 +111,7 @@ async function writeColumn(
   call: NuCall,
   onlyWhenHeld: boolean,
 ): Promise<NuValue> {
-  const column = String(call.at(0, "a column name"));
+  const column = pathText(call.at(0, "a column name"));
   const by = call.at(1, "a value or a closure");
   const put = async (row: NuValue, index: number): Promise<NuValue> =>
     isRecord(row) &&
@@ -332,7 +333,7 @@ export const ROW_COMMANDS: readonly NuCommand[] = [
     summary: "put each row in a record under one column name",
     params: [one("column", "string", true, "the column to wrap each row in")],
     run: (call) => {
-      const column = String(call.at(0, "a column name"));
+      const column = pathText(call.at(0, "a column name"));
       return listOf(rowsOf(call.input).map((row) => recordOf([[column, row]])));
     },
   }),
@@ -584,9 +585,9 @@ export const COMBINE_COMMANDS: readonly NuCommand[] = [
     run: (call) => {
       const right = rowsOf(call.at(0, "the table to join in"));
       const left = rowsOf(call.input);
-      const onLeft = String(call.at(1, "a column to match on"));
+      const onLeft = pathText(call.at(1, "a column to match on"));
       const onRight =
-        call.positional[2] === undefined ? onLeft : String(call.positional[2]);
+        call.positional[2] === undefined ? onLeft : pathText(call.positional[2]);
       const prefix = String(call.flag("prefix") ?? "");
       const suffix = String(call.flag("suffix") ?? "");
       const carries = (

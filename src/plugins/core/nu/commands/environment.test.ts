@@ -53,6 +53,21 @@ const fixture: NuCommand = {
     ]),
 };
 
+/** One snippet's refusal, run against a set nothing registered. */
+async function refusedAlone(snippet: string): Promise<string> {
+  try {
+    const { tree } = await parseNu(snippet);
+    const { value } = await runScript(tree, {
+      commands: createCommandSet(),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+    });
+    return `ran, and answered ${JSON.stringify(plainOf(value))}`;
+  } catch (error: unknown) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 describe("the environment is empty", () => {
   test("the library hands out an empty set", () => {
     // Where an environment starts: no names at all. What a snippet runs against
@@ -63,9 +78,9 @@ describe("the environment is empty", () => {
   test("an environment nothing registered answers no name at all", async () => {
     // This is the library's own promise, not a policy: the set starts empty, and
     // every name below is refused because this file registered nothing.
-    // `plugin.tsx` is what makes commands exist — including the file ones — and what
-    // is not in that list stays a name that resolves to nothing, refused by name
-    // rather than blocked.
+    // `register.tsx` is what makes commands exist — including the file ones — and
+    // what is not registered stays a name that resolves to nothing, refused by
+    // name rather than blocked.
     for (const snippet of [
       "ls",
       "open x.json",
@@ -73,7 +88,7 @@ describe("the environment is empty", () => {
       "http get https://x",
       "sys",
     ])
-      expect(await refused(snippet)).toContain("no command named");
+      expect(await refusedAlone(snippet)).toContain("no command named");
   });
 
   test("a name nothing registered is refused by name", async () => {

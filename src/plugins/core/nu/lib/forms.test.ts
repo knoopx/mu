@@ -57,7 +57,9 @@ describe("a string that runs a pipeline", () => {
   });
 
   test("a bracket holds a whole pipeline", async () => {
-    expect((await run(String.raw`$"rows: ([1 2 3] | length)"`)).value).toBe(
+    // `count` is the command this file hands the snippet; `length` is not one of
+  // the two stand-ins it registers.
+  expect((await run(String.raw`$"rows: ([1 2 3] | count)"`)).value).toBe(
       "rows: 3",
     );
   });
@@ -83,7 +85,7 @@ describe("a bracket around a value", () => {
   });
 
   test("a bracket holds a pipeline", async () => {
-    expect((await run("([1 2 3] | length)")).value).toBe(3);
+    expect((await run("([1 2 3] | count)")).value).toBe(3);
   });
 });
 
@@ -214,6 +216,33 @@ describe("rows, paths, and the input of a block", () => {
 describe("a definition of the parameters it states", () => {
   test("a parameter takes the argument in its place", async () => {
     expect((await run("def twice [n] { $n * 2 }; twice 4")).value).toBe(8);
+  });
+
+  test("a body runs every statement its block holds", async () => {
+    expect((await run("def two [] { let a = 2; $a }; two")).value).toBe(2);
+  });
+
+  test("a name the body binds stays inside the definition", async () => {
+    await expect(run("def leak [] { let a = 2; $a }; leak; $a")).rejects.toThrow(
+      "there is no name",
+    );
+  });
+
+  test("a parameter is not left behind in the snippet's own names", async () => {
+    await expect(run("def twice [n] { $n * 2 }; twice 4; $n")).rejects.toThrow(
+      "there is no name",
+    );
+  });
+
+  test("a definition reaches itself through its own name", async () => {
+    const snippet =
+      "def down [n] { if $n == 0 { 0 } else { $n + (down ($n - 1)) } }; down 4";
+    expect((await run(snippet)).value).toBe(10);
+  });
+
+  test("a block handed to a command runs every statement it holds", async () => {
+    const rows = (await run("[3 1 2] | walk { |n| let m = ($n * 2); $m }")).value;
+    expect(plainOf(rows)).toEqual([6, 2, 4]);
   });
 
   test("a parameter carries a default", async () => {

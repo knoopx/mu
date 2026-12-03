@@ -1,35 +1,21 @@
-import { fakeDisk } from "../test/disk";
-import { mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// What every test file starts with: the machine's own disk covered by the
+// in-memory volume, and a network that refuses. Nothing about the environment is
+// rewritten — a test that wants a folder names one under FAKE_TMP, and a test
+// that wants an answer from a reader takes that reader as a seam.
+import { mock } from "bun:test";
+import * as theRealDisk from "node:fs";
+import { fakeDiskExports, fakeDiskPromises } from "./disk";
 
-const scratch = fakeDisk.folder("mu-test-scratch");
+// The volume is built from the real module, held before the mock covers it, so
+// a fake that still has to ask the machine something can.
+const volume = fakeDiskExports(theRealDisk) as Record<string, unknown>;
+mock.module("node:fs", () => ({ ...volume, default: volume }));
+const promises = fakeDiskPromises() as Record<string, unknown>;
+mock.module("node:fs/promises", () => ({ ...promises, default: promises }));
 
-const SCRATCH_DIRS = [
-  "config",
-  "state",
-  "cache",
-  "pi/agent",
-  "pi/agent/sessions",
-] as const;
-
-for (const dir of SCRATCH_DIRS)
-  mkdirSync(join(scratch, dir), { recursive: true });
-
-process.env.XDG_CONFIG_HOME = join(scratch, "config");
-process.env.XDG_STATE_HOME = join(scratch, "state");
-process.env.XDG_CACHE_HOME = join(scratch, "cache");
-process.env.PI_CODING_AGENT_DIR = join(scratch, "pi", "agent");
-
-delete process.env.DBUS_SESSION_BUS_ADDRESS;
-
-const reachable = globalThis.fetch;
-
-globalThis.fetch = (async (
-  input: RequestInfo | URL,
-  init?: RequestInit,
-): Promise<Response> => {
-  if (process.env.MU_TEST_NETWORK === "1") return reachable(input, init);
+// A test that reaches the network is a test with a missing seam: every reader in
+// this app takes its loader as an argument, so name the seam in the test.
+globalThis.fetch = (async (input: RequestInfo | URL): Promise<Response> => {
   throw new Error(
     `a test reached the network for ${String(input)} — every reader in this app ` +
       "takes its loader as a seam; hand one in",

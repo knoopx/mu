@@ -21,6 +21,7 @@ import {
   recordOf,
   rowsOf,
   typeOf,
+  pathText,
   type NuValue,
 } from "../lib/values";
 
@@ -129,7 +130,7 @@ export const SHAPING_COMMANDS: readonly NuCommand[] = [
       one("cell-path", "cell-path", true, "one column, by name or row number"),
     ],
     run: (call) => {
-      const name = String(call.at(0, "a column name"));
+      const name = pathText(call.at(0, "a column name"));
       if (isRecord(call.input)) return readCell(call.input, name) ?? null;
       // `get 0` on a list is that row, which is what the number reads as.
       if (/^\d+$/.test(name)) return rowsOf(call.input)[Number(name)] ?? null;
@@ -291,7 +292,7 @@ export const SHAPING_COMMANDS: readonly NuCommand[] = [
       on("reverse", "order the biggest row first"),
     ],
     run: (call) => {
-      const name = String(call.at(0, "a column name"));
+      const name = pathText(call.at(0, "a column name"));
       const descending = call.flag("reverse") === true;
       const sorted = [...rowsOf(call.input)].sort((a, b) => {
         const left = isRecord(a) ? fieldOf(a, name) : undefined;
