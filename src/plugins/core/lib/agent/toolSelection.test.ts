@@ -37,8 +37,6 @@ describe("what the session is told about at start", () => {
     expect(named).toEqual(["nu"]);
     for (const name of [
       "read",
-      "edit",
-      "write",
       "grep",
       "find",
       "ls",
@@ -86,7 +84,6 @@ describe("the set a new session starts with", () => {
       "bash",
       "codemode",
       "read",
-      "write",
       "ls",
     ]);
 

@@ -63,7 +63,7 @@ function session(
       // session are refused a snippet too.
       { name: "nu", description: "Runs the snippet." },
       { name: "bash", description: "Runs a shell line." },
-      { name: "write", description: "Writes a file." },
+      { name: "read", description: "Reads a file." },
     ],
     execute: async (name, args) => {
       asked.push({ name, args });
@@ -108,7 +108,7 @@ describe("a declared command as a command", () => {
     expect(names).toEqual(["github-file", "vcs-log", "file-write"]);
     expect(names).not.toContain("nu");
     expect(names).not.toContain("bash");
-    expect(names).not.toContain("write");
+    expect(names).not.toContain("read");
   });
 
   test("a command keeps the tool's own line, its own parameters, its plugin's name", () => {
@@ -187,7 +187,7 @@ describe("a declared command as a command", () => {
   });
 
   test("a refused name is no command, and a declared one is", async () => {
-    for (const snippet of ["write x.txt hi", "bash ls", "nu ls"]) {
+    for (const snippet of ["read x.txt hi", "bash ls", "nu ls"]) {
       const failure = await outcome(snippet, session([])).then(
         () => `${snippet} ran`,
         (cause: unknown) => String(cause),
