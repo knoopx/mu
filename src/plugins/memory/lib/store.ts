@@ -1,4 +1,3 @@
-
 import type { MemoryPage } from "../../core/lib/plugin/host";
 
 import {
@@ -269,7 +268,10 @@ export class MemoryStore {
   reload(): MemoryState {
     const page = this.read("all", SNAPSHOT_ROWS, null);
     this.state = {
-      concepts: sortConcepts([...this.builtinPages("all", null), ...page.concepts]),
+      concepts: sortConcepts([
+        ...this.builtinPages("all", null),
+        ...page.concepts,
+      ]),
       loadedAt: Date.now(),
       error: this.opened.error,
       refused: page.refused,
@@ -284,11 +286,7 @@ export class MemoryStore {
     return this.state.loaded ? this.state : this.reload();
   }
 
-  private read(
-    scope: ReadScope,
-    limit: number,
-    kinds: KindCut,
-  ): ConceptPage {
+  private read(scope: ReadScope, limit: number, kinds: KindCut): ConceptPage {
     if (this.opened.db === null) return EMPTY_PAGE;
     const scoped = scopeSql(scope, this.projectId);
     const cut = kindsSql(kinds);
@@ -830,15 +828,13 @@ export class MemoryStore {
 }
 
 class ConcurrentChange extends Error {
-  constructor(readonly name: string) {
+  constructor(override readonly name: string) {
     super(`"${name}" changed concurrently`);
   }
 }
 
-const pluginHolding = (
-  sources: readonly MemoryPage[],
-  name: string,
-): string => sources.find((source) => source.name === name)?.plugin ?? "";
+const pluginHolding = (sources: readonly MemoryPage[], name: string): string =>
+  sources.find((source) => source.name === name)?.plugin ?? "";
 
 const pageOfConcepts = (concepts: Concept[], total: number): ConceptPage => ({
   concepts,

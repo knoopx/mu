@@ -4,7 +4,7 @@ import { cursorAfterRefresh } from "../lib/selection";
 import { useRepoSource } from "../components/RepoSource";
 import { DEFAULT_REVSET, REVSETS } from "../constants";
 import { bookmarksByChange, type Change, type FileChange } from "adwaita-gpuix";
-import { RevsetDef } from "../types";
+import { type RevsetDef } from "../types";
 import { type ChangeImage, useChangeFiles } from "./useChangeFiles";
 import { useRepoWatch } from "./useRepoWatch";
 

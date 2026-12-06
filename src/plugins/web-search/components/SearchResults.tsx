@@ -7,7 +7,7 @@ import {
 import { toolColumn } from "../../core/lib/ui/toolRows";
 import { useAdwaita } from "adwaita-gpuix";
 import { DUCKDUCKGO_SEARCH_TOOL } from "../constants";
-import { type WebSearchDetails, WebSearchResult } from "../types";
+import { type WebSearchDetails, type WebSearchResult } from "../types";
 
 import { LinkListSkeleton, LinkRow } from "./LinkRow";
 import type { ToolTranscriptItem } from "../../core/lib/agent/transcriptState";

@@ -11,7 +11,7 @@ import {
 import { keyOf, modsOf } from "../../core/lib/ui/keyEvents";
 import { type Change, type FileChange } from "adwaita-gpuix";
 import type { ComposerTarget } from "../../core/lib/composer/mode";
-import { FilePanelFocus, RevsetDef } from "../types";
+import { type FilePanelFocus, type RevsetDef } from "../types";
 import { BOOKMARK_TARGET } from "../lib/bookmarkPanel";
 import { REVSET_TARGET } from "../lib/revsetPanel";
 import { useChangeGraph } from "./useChangeGraph";
