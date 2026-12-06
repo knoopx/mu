@@ -64,3 +64,89 @@ describe("where the log stands", () => {
     ).toBe(true);
   });
 });
+
+// Both figures are round trips to the thread that draws. A thread too busy to
+// answer, or one that throws on the way, says nothing rather than throwing back:
+// this reading runs on the drawing thread itself, and a throw here would land
+// there a second time.
+describe("a renderer that cannot answer", () => {
+  const standing = (read: (id: number) => Box | null | undefined): boolean => {
+    const renderer = { getElementBounds: read } as unknown as NativeRenderer;
+    return logStandsAtEnd(renderer, element(PAGE), element(TAIL));
+  };
+
+  test("a renderer that throws on the page box throws nothing back", () => {
+    expect(
+      standing(() => {
+        throw new Error("the drawing thread is busy");
+      }),
+    ).toBe(true);
+  });
+
+  test("a renderer that throws on the probe box throws nothing back", () => {
+    expect(
+      standing((id) => {
+        if (id === PAGE) return page(40);
+        throw new Error("the drawing thread is busy");
+      }),
+    ).toBe(false);
+  });
+
+  test("a renderer with no box reader at all answers with the opening", () => {
+    const renderer = {} as unknown as NativeRenderer;
+    expect(logStandsAtEnd(renderer, element(PAGE), element(TAIL))).toBe(true);
+  });
+
+  test("a box the renderer hands back as undefined is no box", () => {
+    expect(standing(() => undefined)).toBe(true);
+  });
+
+  test("a probe whose box is unreadable stands off the end", () => {
+    // The page answered and the probe did not: the page is showing rows, and
+    // the probe is not among the ones it can name, so the log is not at its end.
+    expect(standing((id) => (id === PAGE ? page(40) : null))).toBe(false);
+  });
+});
+
+// Both figures are round trips to the thread that draws. A thread too busy to
+// answer, or one that throws on the way, says nothing rather than throwing back:
+// this reading runs on the drawing thread itself, and a throw here would land
+// there a second time.
+describe("a renderer that cannot answer", () => {
+  const standing = (read: (id: number) => Box | null | undefined): boolean => {
+    const renderer = { getElementBounds: read } as unknown as NativeRenderer;
+    return logStandsAtEnd(renderer, element(PAGE), element(TAIL));
+  };
+
+  test("a renderer that throws on the page box throws nothing back", () => {
+    expect(
+      standing(() => {
+        throw new Error("the drawing thread is busy");
+      }),
+    ).toBe(true);
+  });
+
+  test("a renderer that throws on the probe box throws nothing back", () => {
+    expect(
+      standing((id) => {
+        if (id === PAGE) return page(40);
+        throw new Error("the drawing thread is busy");
+      }),
+    ).toBe(false);
+  });
+
+  test("a renderer with no box reader at all answers with the opening", () => {
+    const renderer = {} as unknown as NativeRenderer;
+    expect(logStandsAtEnd(renderer, element(PAGE), element(TAIL))).toBe(true);
+  });
+
+  test("a box the renderer hands back as undefined is no box", () => {
+    expect(standing(() => undefined)).toBe(true);
+  });
+
+  test("a probe whose box is unreadable stands off the end", () => {
+    // The page answered and the probe did not: the page is showing rows, and
+    // the probe is not among the ones it can name, so the log is not at its end.
+    expect(standing((id) => (id === PAGE ? page(40) : null))).toBe(false);
+  });
+});

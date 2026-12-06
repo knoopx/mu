@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useGpuixRequired } from "@gpuix/react";
 import type { EventPayload } from "@gpuix/native";
 import type { PublicInstance } from "@gpuix/react";
@@ -11,6 +11,7 @@ import {
 import type { ComposerMode } from "../lib/composer/mode";
 import { useListJump } from "../lib/ui/listJump";
 import { logStandsAtEnd } from "../lib/ui/logEnd";
+import { answerEndReading, endStandingAtRest } from "../lib/ui/endReading";
 import {
   pointRowAt,
   transcriptPointRows,
@@ -67,7 +68,10 @@ export function useTranscriptView(
 
   const stats = useMemo(() => turnStatsById(source), [source]);
   const pointRows = useMemo(() => transcriptPointRows(source), [source]);
-  const rowCount = transcriptRowCount(source);
+  // The count is a figure of the rows, and the rows turn with every piece of an
+  // answer: counted afresh on every paint it walked the whole log for a figure
+  // the log had not moved since the last paint. Kept with the rows it counts.
+  const rowCount = useMemo(() => transcriptRowCount(source), [source]);
 
   const jump = useListJump({
     listRef,
@@ -101,12 +105,28 @@ export function useTranscriptView(
   // while rendering, it made the page measure its own boxes inside every paint, and
   // the figure it gave fed a paint of its own. The guard keeps a paint that moved
   // nothing from asking for another.
+  //
+  // A piece of an answer arriving does not ask for it either. The piece repaints
+  // the row that is answering and moves no row, so the probe is read while the
+  // list is still laying the log out under it, and comes back short of the page's
+  // end. That figure hides the affordance for standing at the end again — and the
+  // affordance is a box of its own, so drawing it moves the very boxes the next
+  // reading is taken off, and the two trade places on every piece until React
+  // stops it. What moves the log is what asks: a row arriving, and a move.
   const [followsEnd, setFollowsEnd] = useState(true);
+  // The chip stands where the log's end stands, and the chip is a box of its own:
+  // drawing or hiding it moves the very boxes the next reading is taken off. The
+  // weighing of a reading against the chip it changes lives in `answerEndReading`,
+  // which answers a change once and skips the chip's own move in answer.
+  const standing = useRef(endStandingAtRest());
 
   useEffect(() => {
-    const atEnd = logStandsAtEnd(renderer, pageRef, tailRef);
-    setFollowsEnd((previous) => (previous === atEnd ? previous : atEnd));
-  }, [renderer, pageRef, tailRef, jump.moves, rowCount, source]);
+    const turn = answerEndReading(standing.current, () =>
+      logStandsAtEnd(renderer, pageRef, tailRef),
+    );
+    standing.current = turn.standing;
+    if (turn.answer !== null) setFollowsEnd(turn.answer);
+  }, [renderer, pageRef, tailRef, jump.moves, rowCount]);
 
   return {
     source,

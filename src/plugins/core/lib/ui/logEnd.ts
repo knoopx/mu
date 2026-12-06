@@ -30,13 +30,25 @@ export function logStandsAtEnd(
   const tailId = tail.current?.id;
   if (pageId === undefined || tailId === undefined) return true;
 
-  const pageBox = renderer.getElementBounds?.(pageId);
-  if (pageBox === null || pageBox === undefined) return true;
+  // Both figures are round trips to the thread that draws, and a thread too busy
+  // to answer says nothing rather than throwing: a throw here would land on the
+  // thread that draws, and a box that cannot be read is no answer at all.
+  const pageBox = boundsOf(renderer, pageId);
+  if (pageBox === null) return true;
 
   // The probe is painted only while it stands inside the page: no box means the
   // page is showing rows above it, however far.
-  const tailBox = renderer.getElementBounds?.(tailId);
-  if (tailBox === null || tailBox === undefined) return false;
+  const tailBox = boundsOf(renderer, tailId);
+  if (tailBox === null) return false;
 
   return tailBox.y + tailBox.height <= pageBox.y + pageBox.height + slack;
+}
+
+function boundsOf(renderer: NativeRenderer, id: number): Box | null {
+  try {
+    const box = renderer.getElementBounds?.(id);
+    return box === null || box === undefined ? null : box;
+  } catch {
+    return null;
+  }
 }
