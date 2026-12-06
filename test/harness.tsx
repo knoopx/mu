@@ -167,41 +167,41 @@ export interface Screen {
   unmount(): void;
 }
 
-export const inkColorOf = (screen: Screen, entry: Ink): string => {
+// The walk all three ink readers share: the element itself, then its
+// ancestors, until one of them answers the reading.
+function walkInk<V>(
+  screen: Screen,
+  entry: Ink,
+  read: (element: TestElement) => V | undefined,
+): V | undefined {
   let id: number | null = entry.element.id;
   for (let steps = 0; id !== null && steps < 12; steps += 1) {
     const element = screen.renderer.getElement(id);
     if (element === undefined) break;
+    const found = read(element);
+    if (found !== undefined) return found;
+    id = element.parentId;
+  }
+  return undefined;
+}
+
+export const inkColorOf = (screen: Screen, entry: Ink): string =>
+  walkInk(screen, entry, (element) => {
     const color = element.style.color;
-    if (typeof color === "string" && color !== "") return color;
-    id = element.parentId;
-  }
-  return "";
-};
+    return typeof color === "string" && color !== "" ? color : undefined;
+  }) ?? "";
 
-export const inkSizeOf = (screen: Screen, entry: Ink): number => {
-  let id: number | null = entry.element.id;
-  for (let steps = 0; id !== null && steps < 12; steps += 1) {
-    const element = screen.renderer.getElement(id);
-    if (element === undefined) break;
+export const inkSizeOf = (screen: Screen, entry: Ink): number =>
+  walkInk(screen, entry, (element) => {
     const size = element.style.fontSize;
-    if (typeof size === "number" && size > 0) return size;
-    id = element.parentId;
-  }
-  return 0;
-};
+    return typeof size === "number" && size > 0 ? size : undefined;
+  }) ?? 0;
 
-export const plateOf = (screen: Screen, entry: Ink): TestElement | null => {
-  let id: number | null = entry.element.id;
-  for (let steps = 0; id !== null && steps < 12; steps += 1) {
-    const element = screen.renderer.getElement(id);
-    if (element === undefined) break;
+export const plateOf = (screen: Screen, entry: Ink): TestElement | null =>
+  walkInk(screen, entry, (element) => {
     const fill = element.style.backgroundColor;
-    if (typeof fill === "string" && fill !== "") return element;
-    id = element.parentId;
-  }
-  return null;
-};
+    return typeof fill === "string" && fill !== "" ? element : undefined;
+  }) ?? null;
 
 function Themed(props: { children: ReactNode }): ReactNode {
   return <MuProvider theme={useAdwaitaMuTheme()}>{props.children}</MuProvider>;

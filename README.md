@@ -114,9 +114,9 @@ huggingface compares models by licence, downloads, size and task. Search returns
 
 ## guardrails
 
-guardrails stops call before it runs, by rules you arm. Rule says what to look for in call, and matching call does not run. App applies rules to its own calls and to Pi SDK calls. When app cannot read rule in time, it lets call through and does not block on guess. Rules, their test cases, your switches and whole history of both live with mu and never in project. Rule belongs to domain, and only keystroke at window arms or removes one. Agent a rule stopped may ask for it to stand down, and you choose how long: one call, this session, or permanently. Refused call keeps row, and block under it names rule, domain and rule message, and the way to ask.
+guardrails puts every program a pipeline starts outside mu — a caret naming bun, git, rg — to the person before it starts: allow or block, this time, this session, or permanently. That answer is the whole policy, and lives with mu, never in project. A block is written down like an allow, so the same call is refused before it reaches the person again, and with no window to ask in, the answer is block. The panel lists every decision: flip one, or take it away, so the next call asks again.
 
-![A stopped command, with the rule name and message under it](docs/screens/guardrails.png)
+![A stopped command, with the program and the reason under it](docs/screens/guardrails.png)
 
 ## compaction
 

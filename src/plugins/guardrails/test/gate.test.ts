@@ -68,13 +68,13 @@ test("a written decision is read back and cleared", () => {
       path,
     ),
   ).toBe("");
-  expect(decisionFor(key, "session-a", path)).toEqual({
+  expect(decisionFor(key, "", "session-a", path)).toEqual({
     action: "allow",
     scope: "permanently",
   });
   expect(gateEntries(path).map((entry) => entry.key)).toEqual([key]);
-  expect(clearGateEntry(key, path)).toBe("");
-  expect(decisionFor(key, "session-a", path)).toBeNull();
+  expect(clearGateEntry(key, "", path)).toBe("");
+  expect(decisionFor(key, "", "session-a", path)).toBeNull();
 });
 
 test("a session decision answers only for its own session", () => {
@@ -93,7 +93,7 @@ test("a session decision answers only for its own session", () => {
     },
     path,
   );
-  expect(decisionFor(key, "session-a", path)).toEqual({
+  expect(decisionFor(key, "", "session-a", path)).toEqual({
     action: "block",
     scope: "session",
   });
@@ -109,7 +109,7 @@ test("the programs a pipeline starts, and no program where a caret is a word", a
   expect(await started("open x.json | ^jq .name")).toEqual(["jq"]);
   expect(await started("^git add -A; ^git commit -m msg")).toEqual(["git"]);
   expect(
-    await started("[{n: \"^bun\"}] | where { |r| $r.n | str contains \"^\" }"),
+    await started('[{n: "^bun"}] | where { |r| $r.n | str contains "^" }'),
   ).toEqual([]);
   expect(await started("ls | where { |f| $f.size > 10 }")).toEqual([]);
 });

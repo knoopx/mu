@@ -44,7 +44,8 @@ function keyOf(value: NuValue): string {
   // A string is quoted and a number is not, which is what keeps `1` and `"1"`
   // apart the way NUON keeps them apart.
   if (typeof value === "string") return JSON.stringify(value);
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (typeof value === "number" || typeof value === "boolean")
+    return String(value);
   if (isList(value)) return `[${value.items.map(keyOf).join(", ")}]`;
   // A cell path and a closure are shapes NUON has no spelling for either, so
   // they are named by what they are rather than by their parts - a closure's
@@ -64,13 +65,37 @@ function keyOf(value: NuValue): string {
 function otherOf(call: Parameters<NuCommand["run"]>[0]): NuValue[] {
   const other = call.positional[0];
   if (other === undefined)
-    throw new NuError("read the other list at the end of the line", "e.g. `[1 2] | difference [2 3]`");
+    throw new NuError(
+      "read the other list at the end of the line",
+      "e.g. `[1 2] | difference [2 3]`",
+    );
   if (!isList(other))
     throw new NuError(
       `expected a list, but the other argument is ${typeOf(other)}`,
       "expected a list from `other` argument",
     );
   return other.items;
+}
+
+/**
+ * Walks the rows in order and keeps each one once: a row already kept is not
+ * kept again, so every answer is de-duplicated and in the rows' own order.
+ * `keep` answers whether a row's key survives the reading of it.
+ */
+function keepOnce(
+  rows: readonly NuValue[],
+  keep: (key: string) => boolean,
+): NuValue {
+  const seen = new Set<string>();
+  const kept: NuValue[] = [];
+  for (const row of rows) {
+    const key = keyOf(row);
+    if (!keep(key)) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    kept.push(row);
+  }
+  return listOf(kept);
 }
 
 export const SET_COMMANDS: readonly NuCommand[] = [
@@ -81,16 +106,7 @@ export const SET_COMMANDS: readonly NuCommand[] = [
     params: [one("other", "list", true, "the list to read against")],
     run: (call) => {
       const other = new Set(otherOf(call).map(keyOf));
-      const seen = new Set<string>();
-      const kept: NuValue[] = [];
-      for (const row of rowsOf(call.input)) {
-        const key = keyOf(row);
-        if (other.has(key)) continue;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        kept.push(row);
-      }
-      return listOf(kept);
+      return keepOnce(rowsOf(call.input), (key) => !other.has(key));
     },
   }),
 
@@ -101,16 +117,7 @@ export const SET_COMMANDS: readonly NuCommand[] = [
     params: [one("other", "list", true, "the list to read against")],
     run: (call) => {
       const other = new Set(otherOf(call).map(keyOf));
-      const seen = new Set<string>();
-      const kept: NuValue[] = [];
-      for (const row of rowsOf(call.input)) {
-        const key = keyOf(row);
-        if (!other.has(key)) continue;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        kept.push(row);
-      }
-      return listOf(kept);
+      return keepOnce(rowsOf(call.input), (key) => other.has(key));
     },
   }),
 
@@ -123,15 +130,7 @@ export const SET_COMMANDS: readonly NuCommand[] = [
       // The input's rows come first, then the other list's - so a row the two
       // share is the input's copy, and the order is the input's and then the
       // other list's.
-      const seen = new Set<string>();
-      const kept: NuValue[] = [];
-      for (const row of [...rowsOf(call.input), ...otherOf(call)]) {
-        const key = keyOf(row);
-        if (seen.has(key)) continue;
-        seen.add(key);
-        kept.push(row);
-      }
-      return listOf(kept);
+      return keepOnce([...rowsOf(call.input), ...otherOf(call)], () => true);
     },
   }),
 ];
