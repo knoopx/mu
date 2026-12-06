@@ -2,14 +2,17 @@ import type { PluginApi } from "../lib/plugin/host";
 import { NuToolRows } from "./components/NuToolRows";
 import { MAX_LIST_ROWS, MAX_OPEN_BYTES, NU_ICON, NU_TOOL } from "./constants";
 import { builtInNames, registerCommands } from "./commands/environment";
+import { CORE_COMMANDS } from "./commands/core";
+import { FILTER_COMMANDS } from "./commands/filters";
+import { SET_COMMANDS } from "./commands/sets";
 import { SHAPING_COMMANDS, WALK_COMMANDS } from "./commands/shaping";
 import { COMBINE_COMMANDS, ROW_COMMANDS } from "./commands/rows";
 import { PATH_COMMANDS } from "./commands/paths";
 import { STRING_COMMANDS, TEXT_COMMANDS } from "./commands/strings";
+import { COLUMN_COMMANDS } from "./commands/columns";
 import { CONVERSION_COMMANDS } from "./commands/conversions";
 import { MATH_COMMANDS, ROW_MATH_COMMANDS } from "./commands/math";
 import { FORMAT_COMMANDS } from "./commands/formats";
-import { VIEWER_COMMANDS } from "./commands/viewers";
 import { fileCommands } from "./commands/files";
 import { fileGate } from "./tools/fileGateway";
 import { helpCommand } from "./commands/help";
@@ -29,7 +32,7 @@ import { nuTool } from "./tools/nu";
 // answer's words become a value (`args.ts`), the environment a snippet runs in
 // (`environment.ts`), how one built-in is stated (`define.ts`), and the commands
 // written here — `shaping.ts` and `rows.ts` for the filters, `strings.ts`,
-// `math.ts`, `formats.ts`, `viewers.ts`, `files.ts`, `conversions.ts`,
+// `math.ts`, `formats.ts`, `files.ts`, `conversions.ts`,
 // `paths.ts`, and `help.ts`.
 // It imports nothing from `tools/` and nothing from the rest of mu's core: a
 // command knows nothing about tools, and the file commands know nothing about the
@@ -72,10 +75,13 @@ export function registerNu(app: PluginApi): void {
     ...ROW_MATH_COMMANDS,
     ...CONVERSION_COMMANDS,
     ...FORMAT_COMMANDS,
-    ...VIEWER_COMMANDS,
     ...PATH_COMMANDS,
     ...fileCommands(fileGate, MAX_OPEN_BYTES, MAX_LIST_ROWS),
     helpCommand,
+    ...COLUMN_COMMANDS,
+    ...SET_COMMANDS,
+    ...FILTER_COMMANDS,
+    ...CORE_COMMANDS,
   ];
 
   // Only the ones not already there: two built-ins sharing a name is an error

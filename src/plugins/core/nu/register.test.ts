@@ -53,7 +53,6 @@ describe("standing up the interpreter", () => {
       expect(builtInNames()).toContain(command.name);
     // The families the environment was missing, and the file commands.
     for (const name of [
-      "table",
       "lines",
       "split row",
       "str replace",

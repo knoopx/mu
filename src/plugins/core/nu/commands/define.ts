@@ -9,7 +9,7 @@
 // can misspell.
 //
 // The families are Nushell's own words for its own commands — `filters`, `strings`,
-// `math`, `formats`, `viewers`, `filesystem`, `path`, `debug` and `conversions`,
+// `math`, `formats`, `filesystem`, `path`, `debug` and `conversions`,
 // because these commands are its commands, so its words are the words the table
 // shows. A command
 // that asks mu something is categorised by the plugin that declared it, and that
@@ -21,11 +21,11 @@ export type NuFamily =
   | "strings"
   | "math"
   | "formats"
-  | "viewers"
   | "filesystem"
   | "path"
   | "debug"
-  | "conversions";
+  | "conversions"
+  | "core";
 
 /** A command written here: built-in from then on, and stated whole. */
 export const stated = (shape: {

@@ -11,14 +11,17 @@ import { describe, expect, test } from "vitest";
 import { FORMAT_COMMANDS } from "./formats";
 import { fileCommands, type FileGate } from "./files";
 import { helpCommand } from "./help";
+import { COLUMN_COMMANDS } from "./columns";
 import { CONVERSION_COMMANDS } from "./conversions";
 import { MATH_COMMANDS, ROW_MATH_COMMANDS } from "./math";
 import { COMBINE_COMMANDS, ROW_COMMANDS } from "./rows";
 import { createCommandSet } from "./set";
+import { CORE_COMMANDS } from "./core";
+import { FILTER_COMMANDS } from "./filters";
+import { SET_COMMANDS } from "./sets";
 import { SHAPING_COMMANDS, WALK_COMMANDS } from "./shaping";
 import { PATH_COMMANDS } from "./paths";
 import { STRING_COMMANDS, TEXT_COMMANDS } from "./strings";
-import { VIEWER_COMMANDS } from "./viewers";
 import { NuError, type NuCommand } from "./api";
 import { MAX_LIST_ROWS, MAX_OPEN_BYTES } from "../constants";
 
@@ -54,8 +57,11 @@ const SHIPPED: readonly NuCommand[] = [
   ...ROW_MATH_COMMANDS,
   ...CONVERSION_COMMANDS,
   ...FORMAT_COMMANDS,
-  ...VIEWER_COMMANDS,
   ...PATH_COMMANDS,
+  ...COLUMN_COMMANDS,
+  ...SET_COMMANDS,
+  ...FILTER_COMMANDS,
+  ...CORE_COMMANDS,
   ...fileCommands(quietGate, MAX_OPEN_BYTES, MAX_LIST_ROWS),
   helpCommand,
 ];
@@ -66,10 +72,10 @@ const FAMILIES = [
   "strings",
   "math",
   "formats",
-  "viewers",
   "filesystem",
   "path",
   "conversions",
+  "core",
   "debug",
 ];
 
