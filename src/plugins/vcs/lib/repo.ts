@@ -1,4 +1,4 @@
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -48,18 +48,6 @@ async function run(
   cwd?: string,
 ): Promise<CliResult> {
   return runCli(binary, args, cwd ?? findWorkspaceRoot());
-}
-
-function runSync(binary: string, args: string[], cwd?: string): string | null {
-  try {
-    return execFileSync(binary, args, {
-      cwd: cwd ?? findWorkspaceRoot(),
-      encoding: "utf8",
-      timeout: 3000,
-    });
-  } catch {
-    return null;
-  }
 }
 
 export async function vcs(args: string[], cwd?: string): Promise<CliResult> {
@@ -175,14 +163,20 @@ interface BookmarkRow {
 
 const BOOKMARK_ROW_TEMPLATE = 'name ++ "\\t" ++ present ++ "\\n"';
 
-function bookmarkRows(extraArgs: string[], cwd?: string): BookmarkRow[] {
-  const out = runSync(
+// The rows arrive through the async CLI and never through a blocking spawn:
+// the thread that asks the repo which bookmark it stands on is the thread that
+// draws the log, and a spawn on it is a window that stops answering.
+async function bookmarkRows(
+  extraArgs: string[],
+  cwd?: string,
+): Promise<BookmarkRow[]> {
+  const out = await run(
     VCS,
     [...BOOKMARK_LIST_ARGS, ...extraArgs, "-T", BOOKMARK_ROW_TEMPLATE],
     cwd,
   );
-  if (out === null) return [];
-  return out
+  if (out.code !== 0) return [];
+  return out.stdout
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
@@ -201,9 +195,9 @@ const pickBookmark = (rows: BookmarkRow[]): string | null => {
   return row === undefined ? null : row.name;
 };
 
-export function currentBookmark(cwd?: string): string | null {
-  const atHead = pickBookmark(bookmarkRows(["-r", "@"], cwd));
-  return atHead ?? pickBookmark(bookmarkRows([], cwd));
+export async function currentBookmark(cwd?: string): Promise<string | null> {
+  const atHead = pickBookmark(await bookmarkRows(["-r", "@"], cwd));
+  return atHead ?? pickBookmark(await bookmarkRows([], cwd));
 }
 
 export function bookmarkNamesFor(

@@ -39,26 +39,78 @@ export interface NewWindowResult {
   cwd: string;
 }
 
+export const WINDOW_SPAWN_CAP_MS = 2_000;
+
+export interface SpawnedWindow {
+  unref(): void;
+  once(event: string, handler: (...args: never[]) => void): void;
+}
+
+export type WindowSpawner = (
+  cmd: string,
+  args: string[],
+  options: { cwd: string; env: NodeJS.ProcessEnv },
+) => SpawnedWindow;
+
+const spawnWindowProcess: WindowSpawner = (cmd, args, options) =>
+  spawn(cmd, args, { ...options, detached: true, stdio: "ignore" });
+
 export function spawnWindowIn(
   cwd: string,
+  spawner: WindowSpawner = spawnWindowProcess,
 ): Promise<{ ok: true; cwd: string } | { ok: false; error: string }> {
   const { cmd, args, env } = appLaunch();
   return new Promise((settled) => {
-    const child = spawn(cmd, args, {
-      cwd,
-      env,
-      detached: true,
-      stdio: "ignore",
-    });
-    child.once("error", (err: Error) =>
-      settled({
+    let answered = false;
+    const answer = (
+      result: { ok: true; cwd: string } | { ok: false; error: string },
+    ): void => {
+      if (answered) return;
+      answered = true;
+      settled(result);
+    };
+    let child;
+    try {
+      child = spawner(cmd, args, { cwd, env });
+    } catch (error) {
+      answer({
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    // The events answer when they come. A spawn that reports neither still
+    // started, so the wait is capped rather than left open — the road
+    // runProgram walks — and a child that dies at once says so through its
+    // exit, instead of the panel waiting on silence.
+    const ceiling = setTimeout(() => {
+      child.unref();
+      answer({ ok: true, cwd });
+    }, WINDOW_SPAWN_CAP_MS);
+    ceiling.unref?.();
+    child.once("error", (err: Error) => {
+      clearTimeout(ceiling);
+      answer({
         ok: false,
         error: err instanceof Error ? err.message : String(err),
-      }),
-    );
+      });
+    });
     child.once("spawn", () => {
+      clearTimeout(ceiling);
       child.unref();
-      settled({ ok: true, cwd });
+      answer({ ok: true, cwd });
+    });
+    child.once("close", (code: number | null) => {
+      clearTimeout(ceiling);
+      child.unref();
+      answer(
+        code === 0
+          ? { ok: true, cwd }
+          : {
+              ok: false,
+              error: `the new window refused it (exit ${String(code ?? "signal")})`,
+            },
+      );
     });
   });
 }

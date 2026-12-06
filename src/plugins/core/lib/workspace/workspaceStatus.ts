@@ -17,8 +17,13 @@ export function shortenPath(
   return path;
 }
 
-export function readWorkspaceStatus(
+// Promised, never handed: asking the CLI which bookmark stands here is a process
+// spawn, and the thread that asks it is the thread that draws the log.
+export async function readWorkspaceStatus(
   cwd: string = process.cwd(),
-): WorkspaceStatus {
-  return { projectPath: shortenPath(cwd), bookmark: currentBookmark(cwd) };
+): Promise<WorkspaceStatus> {
+  return {
+    projectPath: shortenPath(cwd),
+    bookmark: await currentBookmark(cwd),
+  };
 }

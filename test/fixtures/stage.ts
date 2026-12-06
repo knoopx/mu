@@ -32,11 +32,11 @@ const FILES: Record<string, string> = {
 };
 
 export const STAGE_SOURCE: ProjectSource = {
-  workspace: () => ({
+  workspace: async () => ({
     projectPath: STAGE_PROJECT_PATH,
     bookmark: STAGE_BOOKMARK,
   }),
-  projectMeta: () => ({ language: "TypeScript", license: null }),
+  projectMeta: async () => ({ language: "TypeScript", license: null }),
   readFile: async (path) => {
     const direct = FILES[path];
     if (direct !== undefined) return direct;

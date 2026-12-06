@@ -6,17 +6,18 @@ import {
   type WorkspaceStatus,
 } from "../lib/workspace/workspaceStatus";
 
+// Every read a project answers with is promised, never handed. The header and a
+// row of the log both ask while the window is drawing, and the thread that draws
+// is the one that would stop: a bookmark is a process spawn, a project's language
+// is a walk over its folder, and a file is a read of its bytes.
 export interface ProjectSource {
-  workspace(cwd: string): WorkspaceStatus;
+  workspace(cwd: string): Promise<WorkspaceStatus>;
 
-  projectMeta(cwd: string): ProjectMeta;
+  projectMeta(cwd: string): Promise<ProjectMeta>;
 
   /**
    * The text of a project file, or null when it is gone, is a folder, or stands
    * too big to read.
-   *
-   * The answer is always promised, never handed: a row of the log asks for a file
-   * while it draws, and the thread that draws is the one that would stop.
    */
   readFile(path: string): Promise<string | null>;
 }
@@ -37,7 +38,9 @@ async function readText(path: string): Promise<string | null> {
 
 const LIVE_PROJECT: ProjectSource = {
   workspace: (cwd) => readWorkspaceStatus(cwd),
-  projectMeta: (cwd) => readProjectMeta(cwd),
+  // The scan itself is the library's, and the library answers it in one hand.
+  // Promised all the same: whoever asks is never the thread that would stop.
+  projectMeta: async (cwd) => readProjectMeta(cwd),
   readFile: (path) => readText(path),
 };
 

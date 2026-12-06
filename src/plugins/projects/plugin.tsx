@@ -43,10 +43,19 @@ export const projectsPlugin = definePlugin(
       },
 
       pick: (row, _state, actions) => {
-        void openProjectWindow(row.key).then((result) => {
-          actions.toast(projectWindowNotice(result));
-          if (result.ok) actions.close();
-        });
+        void openProjectWindow(row.key)
+          .then((result) => {
+            actions.toast(projectWindowNotice(result));
+            if (result.ok) actions.close();
+          })
+          .catch((error: unknown) => {
+            actions.toast(
+              projectWindowNotice({
+                ok: false,
+                error: error instanceof Error ? error.message : String(error),
+              }),
+            );
+          });
       },
     };
     app.composer.panel(panel);
