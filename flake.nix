@@ -125,9 +125,11 @@
           url = "https://registry.npmjs.org/@iconify-json/material-symbols/-/material-symbols-1.2.98.tgz";
           hash = "sha256-FC1Qvyjn24U2J5W+M168KdrGEdc8QE/B5vxcwZjis9A=";
         };
-        # tree-sitter-nushell, the grammar src/plugins/nu imports with
-        # `with { type: "file" }`: bun embeds the wasm in the compiled binary,
-        # but the import still has to resolve at build time.
+        # tree-sitter-nushell, the grammar the core language runtime parses
+        # nu snippets with. Nothing imports it statically: the runtime
+        # resolves the wasm through Node's resolver when the module loads,
+        # so the build extracts it and ships its wasm into lib/node_modules
+        # below for the compiled binary to find.
         lumisShWasmNushell = pkgs.fetchurl {
           url = "https://registry.npmjs.org/@lumis-sh/wasm-nushell/-/wasm-nushell-0.26.10.tgz";
           hash = "sha256-etc1Tv/uVnrdLiExxjOTaba5cDVlORmR9Dk7JMxh8LQ=";
@@ -723,6 +725,24 @@
             cp node_modules/quickjs-wasi/package.json \
               node_modules/quickjs-wasi/quickjs.wasm \
               $out/lib/node_modules/quickjs-wasi/
+
+            # The parsers' wasm is not embedded: the core language runtime
+            # and the duckdb engine resolve it through Node's resolver when
+            # their modules load, and inside a compiled executable that
+            # resolver searches NODE_PATH (the quickjs case above). Ship
+            # each package's package.json, whose exports map names the wasm
+            # subpath for web-tree-sitter, the nushell grammar and duckdb,
+            # along with the wasm files, so the core and duckdb plugins load.
+            mkdir -p $out/lib/node_modules/web-tree-sitter
+            cp node_modules/web-tree-sitter/package.json node_modules/web-tree-sitter/web-tree-sitter.wasm $out/lib/node_modules/web-tree-sitter/
+            mkdir -p $out/lib/node_modules/@vscode/tree-sitter-wasm/wasm
+            cp node_modules/@vscode/tree-sitter-wasm/package.json $out/lib/node_modules/@vscode/tree-sitter-wasm/
+            cp node_modules/@vscode/tree-sitter-wasm/wasm/*.wasm $out/lib/node_modules/@vscode/tree-sitter-wasm/wasm/
+            mkdir -p $out/lib/node_modules/@lumis-sh/wasm-nushell
+            cp node_modules/@lumis-sh/wasm-nushell/package.json node_modules/@lumis-sh/wasm-nushell/tree-sitter-nushell.wasm $out/lib/node_modules/@lumis-sh/wasm-nushell/
+            mkdir -p $out/lib/node_modules/@duckdb/duckdb-wasm/dist
+            cp node_modules/@duckdb/duckdb-wasm/package.json $out/lib/node_modules/@duckdb/duckdb-wasm/
+            cp node_modules/@duckdb/duckdb-wasm/dist/duckdb-eh.wasm $out/lib/node_modules/@duckdb/duckdb-wasm/dist/
 
             # XDG icon and desktop entry: the scalable mark (μι) and the
             # generated .desktop file, in the hicolor layout a desktop
