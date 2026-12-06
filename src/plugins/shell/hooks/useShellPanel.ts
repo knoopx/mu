@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { PanelContext } from "../../core/lib/plugin/manifest";
 import type { ShellHistory } from "../lib/history";
 import { dropNoticeOf } from "../lib/rows";
@@ -16,16 +16,30 @@ export function useShellPanel(
 ): ShellPanelState {
   useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
 
-  const run = (command: string): void => {
-    const line = command.trim();
-    if (line === "") return;
-    store.record(ctx.cwd, line);
-    ctx.actions.clearQuery();
-    ctx.actions.runCommand(line);
-  };
+  const { cwd, actions } = ctx;
 
-  const drop = (command: string): string =>
-    dropNoticeOf({ command, gone: store.drop(ctx.cwd, command) });
+  const run = useCallback(
+    (command: string): void => {
+      const line = command.trim();
+      if (line === "") return;
+      store.record(cwd, line);
+      actions.clearQuery();
+      actions.runCommand(line);
+    },
+    [store, cwd, actions],
+  );
 
-  return { runs: store.of(ctx.cwd), run, drop };
+  const drop = useCallback(
+    (command: string): string =>
+      dropNoticeOf({ command, gone: store.drop(cwd, command) }),
+    [store, cwd],
+  );
+
+  // One object for one panel state, the way usePanelStates holds its map: it
+  // keeps the map it had only while every panel hands over the object it
+  // handed over last time. A fresh one here says this panel moved when it did
+  // not, and the band under the log is rebuilt on every paint of the log.
+  const runs = store.of(cwd);
+
+  return useMemo(() => ({ runs, run, drop }), [runs, run, drop]);
 }

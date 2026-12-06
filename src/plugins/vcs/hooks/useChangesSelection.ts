@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { FilePanelFocus } from "../types";
 
 export interface ChangesSelection {
@@ -13,5 +13,7 @@ export function useChangesSelection(fileCount: number): ChangesSelection {
     if (fileCount === 0) setFocus("stack");
   }, [fileCount]);
 
-  return { focus, setFocus };
+  // One object for one panel state, as usePanelStates holds its map by: a
+  // fresh one here says this panel moved on every paint of the log.
+  return useMemo(() => ({ focus, setFocus }), [focus, setFocus]);
 }

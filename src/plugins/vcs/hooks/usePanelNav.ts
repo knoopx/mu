@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import type { PublicInstance } from "@gpuix/react";
 import type { NativeRenderer } from "@gpuix/native/host";
 import { lastIndex, navIndex, shownRows } from "../lib/nav";
@@ -35,7 +35,13 @@ export interface PanelNav {
 const FALLBACK_ROWS = 10;
 
 export function usePanelNav(options: PanelNavOptions): PanelNav {
-  const { source, listRef, renderer, rowHeight } = options;
+  const { listRef, renderer, rowHeight } = options;
+  // The caller builds its source out of live figures, so it is a fresh object on
+  // every paint. Held on a reference and read when the key answers, it wakes no
+  // callback: a callback woken per paint wakes the panel holding it, and a panel
+  // woken per paint hands usePanelStates a state that moved when it stood still.
+  const live = useRef(options.source);
+  live.current = options.source;
 
   const pageRows = useCallback((): number => {
     const id = listRef.current?.id;
@@ -48,6 +54,7 @@ export function usePanelNav(options: PanelNavOptions): PanelNav {
 
   const goList = useCallback(
     (direction: NavDirection): void => {
+      const source = live.current;
       const total = shownRows(source.rowCount());
       if (total === 0) return;
       const from = source.rowSel();
@@ -55,11 +62,12 @@ export function usePanelNav(options: PanelNavOptions): PanelNav {
       if (next === from) return;
       source.selectRow(next);
     },
-    [source, pageRows],
+    [pageRows],
   );
 
   const goFile = useCallback(
     (direction: NavDirection): void => {
+      const source = live.current;
       const total = shownRows(source.fileCount());
       if (total === 0) return;
       const from = source.fileSel();
@@ -67,33 +75,38 @@ export function usePanelNav(options: PanelNavOptions): PanelNav {
       if (next === from) return;
       source.selectFile(next);
     },
-    [source],
+    [],
   );
 
   const jumpList = useCallback(
     (index: number): void => {
+      const source = live.current;
       if (shownRows(source.rowCount()) === 0) return;
       source.selectRow(index);
     },
-    [source],
+    [],
   );
 
   const jumpFile = useCallback(
     (index: number): void => {
+      const source = live.current;
       if (shownRows(source.fileCount()) === 0) return;
       source.selectFile(index);
     },
-    [source],
+    [],
   );
 
   // The count is read when the key answers, so a refresh that came in between
   // renders cannot leave the cursor standing past the last row.
-  return {
-    goList,
-    goFile,
-    firstList: () => jumpList(0),
-    lastList: () => jumpList(lastIndex(source.rowCount())),
-    firstFile: () => jumpFile(0),
-    lastFile: () => jumpFile(lastIndex(source.fileCount())),
-  };
+  return useMemo(
+    () => ({
+      goList,
+      goFile,
+      firstList: () => jumpList(0),
+      lastList: () => jumpList(lastIndex(live.current.rowCount())),
+      firstFile: () => jumpFile(0),
+      lastFile: () => jumpFile(lastIndex(live.current.fileCount())),
+    }),
+    [goList, goFile, jumpList, jumpFile],
+  );
 }

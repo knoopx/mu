@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import type { ToastFn } from "adwaita-gpuix";
 import { type Change } from "adwaita-gpuix";
 import type { WriteOutcome } from "../lib/repo";
@@ -35,9 +35,14 @@ export function useChangeWrites(options: ChangeWritesOptions): ChangeWrites {
     return live.allChanges[live.sel];
   }, []);
 
-  return {
-    selectedChange,
-    runMutation: writes.runMutation,
-    sentToAgent: writes.sentToAgent,
-  };
+  // One object for one panel state, as usePanelStates holds its map by: a fresh
+  // one here says the panel moved on every paint of the log.
+  return useMemo(
+    () => ({
+      selectedChange,
+      runMutation: writes.runMutation,
+      sentToAgent: writes.sentToAgent,
+    }),
+    [selectedChange, writes],
+  );
 }

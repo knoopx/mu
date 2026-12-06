@@ -91,7 +91,10 @@ export function useMemoryPanel(ctx: PanelContext): MemoryPanelApi {
       : memoryStore.search(word, "all", PANEL_ROWS_CAP);
   }, [open, query, generation]);
 
-  const rows = memoryPanelRows(page.concepts, links);
+  const rows = useMemo(
+    () => memoryPanelRows(page.concepts, links),
+    [page, links],
+  );
 
   const found = useCallback(
     (name: string): Concept | undefined =>
@@ -149,7 +152,8 @@ export function useMemoryPanel(ctx: PanelContext): MemoryPanelApi {
     (key: string): BandCursor => {
       const concept = found(key);
 
-      if (concept !== undefined && isBuiltinPage(concept)) return ONE_HALF_CURSOR;
+      if (concept !== undefined && isBuiltinPage(concept))
+        return ONE_HALF_CURSOR;
 
       const listed =
         concept === undefined
@@ -179,7 +183,8 @@ export function useMemoryPanel(ctx: PanelContext): MemoryPanelApi {
       if (concept === undefined) return "that record is no longer in the store";
       // A built-in page is not in the file, so there is nothing here to drop:
       // the answer says whose code keeps it instead of asking the store.
-      if (isBuiltinPage(concept)) return refusalOf(concept.name, builtinOf(concept));
+      if (isBuiltinPage(concept))
+        return refusalOf(concept.name, builtinOf(concept));
       const outcome = memoryStore.forget(
         concept.name,
         concept.version,
@@ -191,16 +196,25 @@ export function useMemoryPanel(ctx: PanelContext): MemoryPanelApi {
     [found],
   );
 
-  return {
-    rows,
-    band: windowWidth,
-    total: page.total,
-    statusText: memoriesStatusText(state, page, rows.length, query),
-    keys: halfHints(focus),
-    emptyText: memoriesEmptyText(query),
-    error: state.error,
-    panePropsOf,
-    cursorOf,
-    drop,
-  };
+  const keys = useMemo(() => halfHints(focus), [focus]);
+
+  // One object for one panel state, as usePanelStates holds its map by: it
+  // keeps the map it had only while every panel hands over the object it
+  // handed over last time. A fresh one here says this panel moved when it did
+  // not, and the band under the log is rebuilt on every paint of the log.
+  return useMemo(
+    () => ({
+      rows,
+      band: windowWidth,
+      total: page.total,
+      statusText: memoriesStatusText(state, page, rows.length, query),
+      keys,
+      emptyText: memoriesEmptyText(query),
+      error: state.error,
+      panePropsOf,
+      cursorOf,
+      drop,
+    }),
+    [rows, windowWidth, page, state, query, keys, panePropsOf, cursorOf, drop],
+  );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { bookmarkNames } from "adwaita-gpuix";
 import { useRepoSource } from "../components/RepoSource";
 
@@ -47,5 +47,9 @@ export function useBookmarkPanel(
     [loading, open],
   );
 
-  return { names, loading, loaded };
+  // One object for one panel state, as usePanelStates holds its map by: it
+  // keeps the map it had only while every panel hands over the object it handed
+  // over last time. A fresh one here says this panel moved when it did not, and
+  // the band under the log is rebuilt on every paint of the log.
+  return useMemo(() => ({ names, loading, loaded }), [names, loading, loaded]);
 }

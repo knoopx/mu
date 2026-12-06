@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import type { ToastFn } from "adwaita-gpuix";
 import { failMessage, type WriteOutcome } from "../lib/repo";
 
@@ -41,5 +41,10 @@ export function useRepoWrites(options: RepoWritesOptions): RepoWrites {
     latest.current.toast(`${what} — sent to the agent`, { type: "info" });
   }, []);
 
-  return { runMutation, sentToAgent };
+  // One object for one panel state, as usePanelStates holds its map by: a fresh
+  // one here says the panel moved on every paint of the log.
+  return useMemo(
+    () => ({ runMutation, sentToAgent }),
+    [runMutation, sentToAgent],
+  );
 }

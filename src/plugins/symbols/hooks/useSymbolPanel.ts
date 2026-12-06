@@ -225,31 +225,56 @@ export function useSymbolPanel(options: SymbolPanelOptions): SymbolsPanelApi {
           ? symbolsEmptyText("", 0, [])
           : symbolsEmptyText(query, index.files.length, index.languages);
 
-  return {
-    index,
-    loading: resource.loading,
-    error: resource.error,
-    level,
-    anchor,
-    hits: found.hits,
-    references: references.data.rows,
-    rows,
-    total:
-      level === "references"
-        ? references.data.files
-        : level === "file"
-          ? definitionsOfFile
-          : index.symbols.length,
-    statusText,
-    emptyText,
+  const keys = useMemo(() => levelHints(level), [level]);
 
-    busy: (resource.loading || references.loading) && rows.length === 0,
-    busyText:
-      level === "references" ? "Reading the files that name it…" : undefined,
-    placeholder: level === "references" ? "Filter files" : "Filter definitions",
-    keys: levelHints(level),
-    previewRow,
-    askRow,
-    runKey,
-  };
+  // One object for one panel state, as usePanelStates holds its map by: it
+  // keeps the map it had only while every panel hands over the object it
+  // handed over last time. A fresh one here says this panel moved when it did
+  // not, and the band under the log is rebuilt on every paint of the log.
+  return useMemo(
+    () => ({
+      index,
+      loading: resource.loading,
+      error: resource.error,
+      level,
+      anchor,
+      hits: found.hits,
+      references: references.data.rows,
+      rows,
+      total:
+        level === "references"
+          ? references.data.files
+          : level === "file"
+            ? definitionsOfFile
+            : index.symbols.length,
+      statusText,
+      emptyText,
+
+      busy: (resource.loading || references.loading) && rows.length === 0,
+      busyText:
+        level === "references" ? "Reading the files that name it…" : undefined,
+      placeholder:
+        level === "references" ? "Filter files" : "Filter definitions",
+      keys,
+      previewRow,
+      askRow,
+      runKey,
+    }),
+    [
+      index,
+      resource,
+      references,
+      level,
+      anchor,
+      found.hits,
+      rows,
+      definitionsOfFile,
+      statusText,
+      emptyText,
+      keys,
+      previewRow,
+      askRow,
+      runKey,
+    ],
+  );
 }

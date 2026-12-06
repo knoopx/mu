@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useCachedResource } from "../../core/hooks/useCachedResource";
 import { scanProjectFolders } from "../lib/projectStore";
 import type { ProjectFolder, ProjectsPanelApi } from "../types";
@@ -17,5 +18,10 @@ export function useProjectsPanel(active: boolean): ProjectsPanelApi {
     load: async () => scanProjectFolders(),
   });
 
-  return { projects: data, loading, error };
+  // One object for one panel state, as usePanelStates holds its map by. See
+  // useShellPanel: a fresh one here rebuilds the band on every paint.
+  return useMemo(
+    () => ({ projects: data, loading, error }),
+    [data, loading, error],
+  );
 }

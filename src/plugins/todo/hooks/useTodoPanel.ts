@@ -135,19 +135,37 @@ export function useTodoPanel(ctx: PanelContext): TodoPanelApi {
     [cwd],
   );
 
-  return {
-    rows,
-    band: windowWidth,
-    total: file.todos.length,
-    statusText: todoStatusText(file, shown.length, query),
-    emptyText: todoEmptyText(file, query),
-    error: file.error,
-    keys: TODO_HINTS,
-    placeholder: FILTER_PLACEHOLDER,
-    composing,
-    runKey,
-    work,
-    drop,
-    addTyped,
-  };
+  // One object for one panel state, as usePanelStates holds its map by: it
+  // keeps the map it had only while every panel hands over the object it
+  // handed over last time. A fresh one here says this panel moved when it did
+  // not, and the band under the log is rebuilt on every paint of the log.
+  return useMemo(
+    () => ({
+      rows,
+      band: windowWidth,
+      total: file.todos.length,
+      statusText: todoStatusText(file, shown.length, query),
+      emptyText: todoEmptyText(file, query),
+      error: file.error,
+      keys: TODO_HINTS,
+      placeholder: FILTER_PLACEHOLDER,
+      composing,
+      runKey,
+      work,
+      drop,
+      addTyped,
+    }),
+    [
+      rows,
+      windowWidth,
+      file,
+      shown.length,
+      query,
+      composing,
+      runKey,
+      work,
+      drop,
+      addTyped,
+    ],
+  );
 }

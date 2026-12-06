@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { AccentKey, ColorScheme } from "adwaita-gpuix";
 import {
   accentLabel,
@@ -88,36 +88,43 @@ export function useThemePanel(mode: ComposerMode): ThemePanelState {
 
   useEffect(() => () => themeStore.clearPreview(), []);
 
-  const names = { theme: themeNameList(), accent: accentNameList() };
+  const names = useMemo(
+    () => ({ theme: themeNameList(), accent: accentNameList() }),
+    [],
+  );
 
-  return {
-    open,
-    rows,
-    total:
+  // The count is a figure over the whole list, and the list is walked to count
+  // it. Counted per paint, it is two full row builds on every paint of the log.
+  const total = useMemo(
+    () =>
       target === "theme"
         ? themeRows("").length
         : accentRows("", liveTheme.scheme).length,
-    preview,
-    names,
-    applyScheme: (scheme) => {
-      const changed = themeStore.apply({
-        scheme,
-        accent: themeStore.state().applied.accent,
-      });
-      return changed
-        ? `Theme · ${themeLabel(scheme)}`
-        : `Already on ${themeLabel(scheme)}`;
-    },
-    applyAccent: (accent) => {
-      const changed = themeStore.apply({
-        scheme: themeStore.state().applied.scheme,
-        accent,
-      });
-      return changed
-        ? `Accent · ${accent === null ? DEFAULT_ACCENT_LABEL : accentLabel(accent)}`
-        : "Already on that accent";
-    },
-    command: (text): ThemeCommand | null => {
+    [target, liveTheme.scheme],
+  );
+
+  const applyScheme = useCallback((scheme: ColorScheme): string => {
+    const changed = themeStore.apply({
+      scheme,
+      accent: themeStore.state().applied.accent,
+    });
+    return changed
+      ? `Theme · ${themeLabel(scheme)}`
+      : `Already on ${themeLabel(scheme)}`;
+  }, []);
+
+  const applyAccent = useCallback((accent: AccentKey | null): string => {
+    const changed = themeStore.apply({
+      scheme: themeStore.state().applied.scheme,
+      accent,
+    });
+    return changed
+      ? `Accent · ${accent === null ? DEFAULT_ACCENT_LABEL : accentLabel(accent)}`
+      : "Already on that accent";
+  }, []);
+
+  const command = useCallback(
+    (text: string): ThemeCommand | null => {
       const themeArg = parseInvocation("theme", text);
       if (themeArg !== null) {
         if (themeArg.length === 0) return { kind: "open", rows: themeRows("") };
@@ -143,5 +150,27 @@ export function useThemePanel(mode: ComposerMode): ThemePanelState {
           }
         : { kind: "accent", accent };
     },
-  };
+    [names, liveTheme.scheme],
+  );
+
+  // One object for one panel state, as every panel hook hands over. The band
+  // under the log is built out of this state and keeps what it already had
+  // across a paint that changed nothing, so a fresh object here says the theme
+  // panel moved when it did not — and a band rebuilt on every paint of the log
+  // walks its rows once per figure column, twice for the height it fits and
+  // once more for the width of its list. A streamed answer repaints the window
+  // many times a second.
+  return useMemo(
+    () => ({
+      open,
+      rows,
+      total,
+      preview,
+      names,
+      applyScheme,
+      applyAccent,
+      command,
+    }),
+    [open, rows, total, preview, names, applyScheme, applyAccent, command],
+  );
 }
