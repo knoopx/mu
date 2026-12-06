@@ -14,6 +14,12 @@ export interface NuFigure {
   // Rows the value carries, and rows this band draws.
   rows: number;
   shown: number;
+  // Whether the first column is the row index, the `#` column a table of rows
+  // carries beside its data, and whether the header band is drawn over the
+  // columns. A list of records wears its index and its header; a record or a
+  // bare list stands without either.
+  index: boolean;
+  header: boolean;
   // The value drawn: a header and the rows under it, empty when the value has no
   // columns and stands as text instead.
   head: string[];

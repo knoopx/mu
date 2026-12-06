@@ -145,7 +145,13 @@ export const NuToolRows = memo(function NuToolRows({
       tone: failed ? "failure" : "answer",
       body:
         cells.length > 0 ? (
-          <GridTable head={figure?.head ?? []} rows={cells} />
+          <GridTable
+            head={figure?.head ?? []}
+            rows={cells}
+            card
+            index={figure?.index ?? false}
+            header={figure?.header ?? true}
+          />
         ) : (
           <ValueText text={text} language={figure?.source ?? ""} />
         ),

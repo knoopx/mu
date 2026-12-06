@@ -3,6 +3,7 @@
 // plugins, so the nu band is painted by the same code path as a duckdb or
 // github one.
 import {
+  detailFlag,
   detailList,
   detailNumber,
   detailRecord,
@@ -36,6 +37,8 @@ export function nuViewOf(details: unknown): NuFigure | null {
       shown: detailNumber(figure.shown),
       head: detailStrings(figure.head),
       cells: detailList<unknown>(figure.cells).map((row) => detailStrings(row)),
+      index: detailFlag(figure.index, false),
+      header: detailFlag(figure.header, true),
       text: detailText(figure.text),
       source: detailText(figure.source),
       commands: detailStrings(figure.commands),

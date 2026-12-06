@@ -8,6 +8,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  hexToRgba,
   useAdwaita,
   type AdwaitaTheme,
 } from "adwaita-gpuix";
@@ -63,6 +64,16 @@ export interface GridTableProps {
   head: readonly string[];
 
   rows: readonly (readonly string[])[];
+
+  /** jake's Card: the header wears a band, and every other row a shade. */
+  card?: boolean;
+
+  /** The first column is a row index: faint ink, lined up on its last digit. */
+  index?: boolean;
+
+  /** Whether the header band stands over the columns. A record or a list of
+   *  plain values has none; a named grid wears one, which is the default. */
+  header?: boolean;
 }
 
 /** A grid a lens read — a header and the rows under it — drawn as the data grid
@@ -78,6 +89,9 @@ export interface GridTableProps {
 export const GridTable = memo(function GridTable({
   head,
   rows,
+  card = false,
+  index = false,
+  header = true,
 }: GridTableProps): JSX.Element | null {
   const t = useAdwaita();
 
@@ -87,8 +101,10 @@ export const GridTable = memo(function GridTable({
   const cells = gridRowsOf(head, rows);
   const mono = monoCell(t);
   const ink = monoInk(t);
+  const faint = { ...ink, color: t.color.text.dim };
   const align = (at: number): "right" | "left" =>
-    columns[at]?.figure === true ? "right" : "left";
+    (index && at === 0) || columns[at]?.figure === true ? "right" : "left";
+  const showHeader = header && head.length > 0;
 
   return (
     <Table
@@ -98,14 +114,25 @@ export const GridTable = memo(function GridTable({
     >
       {/* The header is the grid's own label over the column, in the face the app
           names its columns in; what stands under it is what the program printed. */}
-      <TableHeader style={bandFlush}>
-        {columns.map((column, at) => (
-          <TableHead key={`head-${String(at)}`} align={align(at)}>
-            {column.head}
-          </TableHead>
-        ))}
-      </TableHeader>
-      <TableBody>
+      {showHeader ? (
+        <TableHeader
+          style={
+            card
+              ? {
+                  ...bandFlush,
+                  backgroundColor: hexToRgba(t.color.text.primary, 0.08),
+                }
+              : bandFlush
+          }
+        >
+          {columns.map((column, at) => (
+            <TableHead key={`head-${String(at)}`} align={align(at)}>
+              {column.head}
+            </TableHead>
+          ))}
+        </TableHeader>
+      ) : null}
+      <TableBody zebra={card}>
         {cells.map((row, index) => (
           <TableRow
             key={`row-${String(index)}`}
@@ -121,7 +148,7 @@ export const GridTable = memo(function GridTable({
                 align={align(at)}
                 style={mono}
               >
-                <T style={ink}>{cell}</T>
+                <T style={index && at === 0 ? faint : ink}>{cell}</T>
               </TableCell>
             ))}
           </TableRow>

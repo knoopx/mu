@@ -59,7 +59,6 @@ export const MAX_ANSWER_CHARS = 6_000;
 // What one band of the transcript draws of a value. The answer text carries the
 // whole thing; the grid carries what a person can read without scrolling.
 export const NU_ROWS_DRAWN = 40;
-export const NU_CELL_CHARS = 80;
 
 // How much of a whole text answer the band draws. The model reads the answer
 // whole; the band shows what one band can hold.

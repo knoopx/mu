@@ -179,6 +179,8 @@ function figureOf(asked: {
     shown: paint.shown,
     head: paint.head,
     cells: paint.cells,
+    index: paint.index,
+    header: paint.header,
     text: paint.text,
     // A page of words is read in colours only when the run can say which files
     // it came from, and every one of those files says the same language.
@@ -198,6 +200,8 @@ function refused(snippet: string, commands: string[], reason: string) {
     shown: 0,
     head: [],
     cells: [],
+    index: false,
+    header: false,
     text: "",
     source: "",
     commands,

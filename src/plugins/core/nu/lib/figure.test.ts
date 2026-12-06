@@ -34,15 +34,16 @@ const rows = listOf([
 describe("a value as something to draw", () => {
   test("a list of records is a grid with a column per name", () => {
     const paint = paintOf(rows);
-    expect(paint.head).toEqual(["name", "size"]);
+    expect(paint.head).toEqual(["#", "name", "size"]);
     expect(paint.cells).toEqual([
-      ["app.tsx", "1200"],
-      ["README.md", "640"],
+      ["0", "app.tsx", "1200"],
+      ["1", "README.md", "640"],
     ]);
     expect([paint.rows, paint.shown]).toEqual([2, 2]);
+    expect([paint.index, paint.header]).toEqual([true, true]);
   });
 
-  test("a ragged list keeps every column and leaves the gaps empty", () => {
+  test("a ragged list keeps every column and stands the missing symbol in the gap", () => {
     const paint = paintOf(
       listOf([
         recordOf([["a", 1]]),
@@ -52,25 +53,32 @@ describe("a value as something to draw", () => {
         ]),
       ]),
     );
-    expect(paint.head).toEqual(["a", "b"]);
+    expect(paint.head).toEqual(["#", "a", "b"]);
     expect(paint.cells).toEqual([
-      ["1", ""],
-      ["3", "2"],
+      ["0", "1", "❎"],
+      ["1", "3", "2"],
     ]);
   });
 
-  test("a list of plain values is one column, named `value`", () => {
+  test("a list of plain values is one unnamed column beside the index", () => {
     expect(paintOf(listOf([1, 2, 3]))).toMatchObject({
-      head: ["value"],
-      cells: [["1"], ["2"], ["3"]],
+      head: ["#", ""],
+      cells: [
+        ["0", "1"],
+        ["1", "2"],
+        ["2", "3"],
+      ],
       text: "",
+      index: true,
+      header: false,
     });
   });
 
   test("a single record is a pair column", () => {
     const paint = paintOf(recordOf([["kind", "nu"]]));
-    expect(paint.head).toEqual(["column", "value"]);
+    expect(paint.head).toEqual(["key", "value"]);
     expect(paint.cells).toEqual([["kind", "nu"]]);
+    expect([paint.index, paint.header]).toEqual([false, false]);
   });
 
   test("a bare value has no columns and stands as text", () => {
@@ -83,7 +91,7 @@ describe("a value as something to draw", () => {
     });
   });
 
-  test("a long cell is cut to its column, and the row count says so", () => {
+  test("the row count says so, and a long cell stands whole", () => {
     const many = listOf(
       Array.from({ length: NU_ROWS_DRAWN + 7 }, (_unused, index) =>
         recordOf([
@@ -97,8 +105,7 @@ describe("a value as something to draw", () => {
       NU_ROWS_DRAWN + 7,
       NU_ROWS_DRAWN,
     ]);
-    expect(paint.cells[0][1].length).toBeLessThanOrEqual(80);
-    expect(paint.cells[0][1].endsWith("…")).toBe(true);
+    expect(paint.cells[0][2]).toBe("w".repeat(200));
   });
 });
 
@@ -109,6 +116,8 @@ describe("the figure the band reads", () => {
     steps: 24,
     rows: 2,
     shown: 2,
+    index: true,
+    header: true,
     head: ["name", "size"],
     cells: [
       ["app.tsx", "1200"],
@@ -134,6 +143,7 @@ describe("the figure the band reads", () => {
     const view = nuViewOf(item.details);
     expect(view?.status).toBe("ok");
     expect(view?.head).toEqual(["name", "size"]);
+    expect([view?.index, view?.header]).toEqual([true, true]);
     expect(view?.cells[1]).toEqual(["README.md", "640"]);
     expect(view?.snippet).toBe("vcs-log | first 2");
   });
@@ -142,6 +152,12 @@ describe("the figure the band reads", () => {
     expect(nuViewOf({ status: "quack", head: [] })).toBeNull();
     expect(nuViewOf(undefined)).toBeNull();
     expect(nuViewOf("not a figure")).toBeNull();
+  });
+
+  test("a figure that states no index or header reads the defaults", () => {
+    const view = nuViewOf({ status: "ok", head: [], cells: [] });
+    expect(view?.index).toBe(false);
+    expect(view?.header).toBe(true);
   });
 
   test("the band wears no chips: the header line already states the counts", () => {
@@ -203,7 +219,7 @@ describe("a snippet run through the tool", () => {
 
   test("the answer carries the figure the pipeline reached", async () => {
     const { result } = await run("[3 1 2] | sort");
-    expect(nuViewOf(result.details)?.cells).toEqual([["1"], ["2"], ["3"]]);
+    expect(nuViewOf(result.details)?.cells).toEqual([["0", "1"], ["1", "2"], ["2", "3"]]);
     expect(nuViewOf(result.details)?.status).toBe("ok");
   });
 
@@ -227,8 +243,11 @@ describe("a snippet run through the tool", () => {
     );
     const view = nuViewOf(result.details);
     expect(view?.status).toBe("ok");
-    expect(view?.head).toEqual(["n"]);
-    expect(view?.cells).toEqual([["1"], ["2"]]);
+    expect(view?.head).toEqual(["#", "n"]);
+    expect(view?.cells).toEqual([
+      ["0", "1"],
+      ["1", "2"],
+    ]);
   });
 });
 

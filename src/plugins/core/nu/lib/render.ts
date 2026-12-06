@@ -1,14 +1,24 @@
 // The value as text: one row per line for a list, `key: value` for a record, a
 // small aligned table when every row is a record with the same columns.
-import { isList, isRecord, type NuValue } from "./values";
+//
+// The words a cell carries follow the rules `table` lays down — the rules jake
+// draws by: a nested value stands as its summary, a float stands at two
+// places, and a cell's words never carry a return or a tab.
+import {
+  isCellPath,
+  isList,
+  isRecord,
+  pathText,
+  type NuValue,
+} from "./values";
 
 const CELL_CUT = 60;
 
 export function renderValue(value: NuValue, limit: number): string {
   if (value === null) return "";
   if (typeof value === "string") return cut(value, limit);
-  if (typeof value === "number" || typeof value === "boolean")
-    return String(value);
+  if (typeof value === "number") return numberOf(value);
+  if (typeof value === "boolean") return String(value);
   if (isRecord(value))
     return value.entries
       .map(([key, item]) => `${key}: ${inlineOf(item)}`)
@@ -57,8 +67,8 @@ function tableOf(
 export function textOf(value: NuValue): string {
   if (value === null) return "";
   if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean")
-    return String(value);
+  if (typeof value === "number") return numberOf(value);
+  if (typeof value === "boolean") return String(value);
   if (isList(value)) return value.items.map(textOf).join("\n");
   if (isRecord(value))
     return value.entries
@@ -75,12 +85,51 @@ function cell(record: NuValue, column: string): NuValue {
 export function inlineOf(value: NuValue): string {
   if (value === null) return "";
   if (typeof value === "string") return cut(value, CELL_CUT);
-  if (typeof value === "number" || typeof value === "boolean")
-    return String(value);
+  if (typeof value === "number") return numberOf(value);
+  if (typeof value === "boolean") return String(value);
   if (isRecord(value))
     return `{${value.entries.map(([key, item]) => `${key}: ${inlineOf(item)}`).join(", ")}}`;
   if (isList(value))
     return `[${value.items.slice(0, 6).map(inlineOf).join(", ")}]`;
+  return "{closure}";
+}
+
+/** A number as Nushell prints it: a whole number stands as written, and a
+ * float at `float_precision`'s two places — the words a cell shows. */
+function numberOf(value: number): string {
+  return Number.isInteger(value) ? String(value) : value.toFixed(2);
+}
+
+/** A cell's words as `table` cleans them: carriage returns dropped, and every
+ * tab widened to a space, so no cell carries a return to the start of the line
+ * or a tab that jumps the column. Text with neither comes back untouched. */
+export function cleanCellText(text: string): string {
+  if (!text.includes("\r") && !text.includes("\t")) return text;
+  return text.replace(/\r/g, "").replace(/\t/g, " ");
+}
+
+/** The words a table cell shows, laid the way jake lays them: a nested list or
+ * record stands as its summary — `[table 3 rows]`, `[list 4 items]`,
+ * `{record 2 fields}` — and a plain value as its own text: a float at two
+ * places, a cell's words cleaned of the returns and tabs it cannot carry. */
+export function cellTextOf(value: NuValue): string {
+  if (value === null) return "";
+  if (typeof value === "string") return cleanCellText(value);
+  if (typeof value === "number") return numberOf(value);
+  if (typeof value === "boolean") return String(value);
+  if (isList(value)) {
+    const count = value.items.length;
+    const rows = count > 0 && value.items.every((item) => isRecord(item));
+    const plural = count === 1 ? "" : "s";
+    return rows
+      ? `[table ${String(count)} row${plural}]`
+      : `[list ${String(count)} item${plural}]`;
+  }
+  if (isRecord(value)) {
+    const count = value.entries.length;
+    return `{record ${String(count)} field${count === 1 ? "" : "s"}}`;
+  }
+  if (isCellPath(value)) return pathText(value);
   return "{closure}";
 }
 
