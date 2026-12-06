@@ -1,5 +1,5 @@
 // The command side of a call: the pipeline's words become an argument bag, and
-// the answer's words become a value.
+// a call's answer becomes a value.
 //
 // Any maker of commands can use these — a command written here, and the tools
 // half through its `CommandSource` — because both directions are about commands,
@@ -48,10 +48,11 @@ export function argsFor(
 }
 
 /**
- * Words are the answer, whole. An answer that is JSON is not guessed at: the
- * snippet says `from json` and gets a value, which is the same command it would
- * use on any other text — and an answer that changes to prose cannot silently
- * change the snippet's type.
+ * The words of a call that carries no structured answer, whole: a tool that
+ * declares no shape of its own answers with its text, and an answer that is
+ * JSON among those words is still not guessed at — the snippet says `from
+ * json` and gets a value, which is the same command it would use on any other
+ * text.
  */
 export function textAnswer(text: string): NuValue {
   return text === "" ? null : text;

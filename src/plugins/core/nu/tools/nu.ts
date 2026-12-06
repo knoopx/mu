@@ -45,7 +45,7 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
     "Runs one Nushell-syntax pipeline over the commands this app declares. " +
     "`github-file`, `web-fetch`, `memory-search`, `vcs-log`, `vcs-new`, `symbols-find`, " +
     "`todos` and every other declared command are commands here, and their answer is a value the pipeline " +
-    "can shape: `github-file owner repo path | from json | get content`. The Nushell " +
+    "can shape: `github-file owner repo path | get body`. The Nushell " +
     "commands are here as well, written for this environment: the filters (`where`, " +
     "`get`, `select`, `sort-by`, `group-by`, `uniq-by`, `zip`, `wrap`, `insert`, " +
     "`update`, `transpose`, `compact`, `enumerate`), the strings (`lines`, `split row`, " +
@@ -84,8 +84,8 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
       "`save` will not replace a file that stands there — say `--force` to replace it or " +
       "`--append` to write after it.",
     "A caret call starts a program the way Nushell does it — `^bun run typecheck` — and the " +
-    "person is asked before anything starts: the refusal names `guardrails-permit`, " +
-    "and the snippet runs once the person stands that guard down for one call.",
+      "person is asked before anything starts: the refusal names `guardrails-permit`, " +
+      "and the snippet runs once the person stands that guard down for one call.",
     'Open the change before the work: `vcs-new "feat(vcs): read the fold as one change"` is a ' +
       "command here, and the stack files every edit that follows on the change it opens.",
   ],
@@ -189,11 +189,7 @@ function figureOf(asked: {
   };
 }
 
-function refused(
-  snippet: string,
-  commands: string[],
-  reason: string,
-) {
+function refused(snippet: string, commands: string[], reason: string) {
   return toolResult(`The snippet did not run: ${reason}`, {
     status: "failed",
     kind: "nothing",

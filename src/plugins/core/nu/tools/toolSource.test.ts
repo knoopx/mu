@@ -17,7 +17,9 @@ type Asked = { name: string; args: unknown }[];
 // to run one.
 function session(
   asked: Asked,
-  answer = (_name: string): { text: string; isError?: boolean } => ({
+  answer = (
+    _name: string,
+  ): { text: string; details?: unknown; isError?: boolean } => ({
     text: '[{"name":"app.tsx","size":12}]',
   }),
 ): ToolSession {
@@ -67,9 +69,9 @@ function session(
     ],
     execute: async (name, args) => {
       asked.push({ name, args });
-      const { text, isError } = answer(name);
+      const { text, details, isError } = answer(name);
       return {
-        result: { content: [{ type: "text", text }] },
+        result: { content: [{ type: "text", text }], details },
         isError: isError === true,
       };
     },
@@ -162,6 +164,51 @@ describe("a declared command as a command", () => {
       session([]),
     );
     expect(value).toBe("app.tsx");
+  });
+
+  test("a tool's structured answer crosses the pipe as the value it declares", async () => {
+    const asSession = session([], () => ({
+      text: "change commit description\nqyqxosus 55f9b9a1f4 split",
+      details: {
+        commit_count: 1,
+        rows: [
+          { change: "qyqxosus", commit: "55f9b9a1f4", description: "split" },
+        ],
+      },
+    }));
+    const row = await outcome(
+      "vcs-log | get rows | get 0 | get change",
+      asSession,
+    );
+    expect(row.value).toBe("qyqxosus");
+    const count = await outcome("vcs-log | get commit_count", asSession);
+    expect(count.value).toBe(1);
+  });
+
+  test("a structured answer that is a list crosses as a list", async () => {
+    const asSession = session([], () => ({
+      text: "rows drawn as words",
+      details: [{ id: 1 }, { id: 2 }],
+    }));
+    const { value } = await outcome("vcs-log | length", asSession);
+    expect(value).toBe(2);
+  });
+
+  test("a refusal refuses even beside a structured answer", async () => {
+    const asSession = session([], () => ({
+      text: "404: repo not found",
+      details: { status: "failed", error: "404: repo not found" },
+      isError: true,
+    }));
+    const failure = await outcome(
+      "github-file mu nope README.md",
+      asSession,
+    ).then(
+      () => "it ran",
+      (cause: unknown) => String(cause),
+    );
+    expect(failure).toContain("github-file refused");
+    expect(failure).toContain("404: repo not found");
   });
 
   test("an answer that is not JSON stays text", async () => {

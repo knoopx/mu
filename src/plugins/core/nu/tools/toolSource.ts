@@ -19,6 +19,7 @@
 // and nowhere else. What a command then costs is whatever the app's own validation,
 // hooks and guardrails cost, because asking a command is asking the app that call.
 import { argsFor, textAnswer } from "../commands/args";
+import { nuOf, type NuValue } from "../lib/values";
 import {
   NuError,
   type CommandSource,
@@ -65,12 +66,7 @@ function commandsOf(session: ToolSession): NuCommand[] {
       guidelines: guidelinesOf(name),
       params,
       run: async (call) =>
-        textAnswer(
-          await wordsOf(
-            name,
-            session.execute(name, argsFor(name, params, call)),
-          ),
-        ),
+        answerOf(name, session.execute(name, argsFor(name, params, call))),
     });
   }
   return commands;
@@ -113,34 +109,49 @@ interface Block {
 /**
  * What a tool call comes back as. The session answers
  * `{ toolCall, result: { content, details }, isError }`: the words of the answer
- * sit under `result`, and a refused call — an unknown tool, a validation failure,
- * a guardrail — rides the same shape with `isError` set. Reading `content` off the
- * top answers with nothing, which is how a wrapped tool looked like a silent one.
- * A session that already unwrapped its answer is taken as well.
+ * and the structured answer sit under `result`, and a refused call — an unknown
+ * tool, a validation failure, a guardrail — rides the same shape with `isError`
+ * set. Reading `content` off the top answers with nothing, which is how a
+ * wrapped tool looked like a silent one. A session that already unwrapped its
+ * answer is taken as well, for both.
  */
 interface Outcome {
-  result?: { content?: readonly Block[] };
+  result?: { content?: readonly Block[]; details?: unknown };
   content?: readonly Block[];
+  details?: unknown;
   isError?: boolean;
 }
 
 const blocksOf = (outcome: Outcome): readonly Block[] =>
   outcome.result?.content ?? outcome.content ?? [];
 
-/** The tool's answer as words. A refusal is thrown, with the tool's own reason. */
-async function wordsOf(
-  name: string,
-  called: Promise<unknown>,
-): Promise<string> {
-  const outcome = ((await called) ?? {}) as Outcome;
-  const text = blocksOf(outcome)
+/** The tool's words: its text blocks joined, or nothing. */
+const textOf = (outcome: Outcome): string =>
+  blocksOf(outcome)
     .map((block) => (block?.type === "text" ? (block.text ?? "") : ""))
     .join("\n")
     .trim();
+
+/**
+ * The tool's answer as a value the pipeline can shape. A tool is no different
+ * from any other command here: a call that carries a structured answer wears it
+ * in the shape the tool declared, and `nuOf` turns it into the value that
+ * crosses the `|` — `vcs-log | get rows` shapes a log, `vcs-file-diff | get
+ * diff` shapes a patch. A call that carries no shape of its own answers with
+ * its words, whole, and an answer that is JSON among them is not guessed at. A
+ * refusal is thrown either way, with the tool's own reason.
+ */
+async function answerOf(
+  name: string,
+  called: Promise<unknown>,
+): Promise<NuValue> {
+  const outcome = ((await called) ?? {}) as Outcome;
+  const text = textOf(outcome);
   if (outcome.isError === true)
     throw new NuError(
       `${name} refused: ${(text.split("\n")[0] ?? "").slice(0, 200)}`,
       `${name} said: ${text.slice(0, 400)}`,
     );
-  return text;
+  const box: { details?: unknown } = outcome.result ?? outcome;
+  return box.details === undefined ? textAnswer(text) : nuOf(box.details);
 }
