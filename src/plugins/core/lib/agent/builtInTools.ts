@@ -19,7 +19,6 @@ export const PI_REFUSED_TOOL_NAMES: readonly string[] = [
   "powershell",
   "bash",
   "codemode",
-  "read",
   "grep",
   "find",
   "ls",

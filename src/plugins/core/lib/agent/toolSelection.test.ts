@@ -31,20 +31,13 @@ describe("what the session is told about at start", () => {
     }
   });
 
-  test("pi names no tool of its own, and every pi tool is refused by name", () => {
+  test("pi names no tool of its own, and every pi tool but read is refused by name", () => {
     const named = selection.tools.map((entry) => entry.slice(1));
     expect(PI_TOOL_NAMES).toEqual([]);
     expect(named).toEqual(["nu"]);
-    for (const name of [
-      "read",
-      "grep",
-      "find",
-      "ls",
-      "bash",
-      "codemode",
-      "powershell",
-    ])
+    for (const name of ["grep", "find", "ls", "bash", "codemode", "powershell"])
       expect(selection.excludeTools).toContain(name);
+    expect(selection.excludeTools).not.toContain("read");
   });
 
   test("the declared set is the one door, and the app states it once", () => {
@@ -83,7 +76,7 @@ describe("the set a new session starts with", () => {
     const active = sessionActiveTools(DECLARED, RUNNABLE, [
       "bash",
       "codemode",
-      "read",
+      "grep",
       "ls",
     ]);
 
