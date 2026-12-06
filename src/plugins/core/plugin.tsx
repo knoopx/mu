@@ -15,12 +15,10 @@ import {
 } from "./lib/composer/userMessageHistory";
 import {
   completionPathOf,
-  directorySummary,
-  pathCompletionRows,
   pathStatusText,
 } from "./lib/composer/pathCompletion";
 import { listPanelView } from "./lib/composer/panelView";
-import { useFilePanel, type FilePanelApi } from "./hooks/useFilePanel";
+import { useFilePanel, FILE_BUSY_TEXT, type FilePanelApi } from "./hooks/useFilePanel";
 import {
   FILE_FILTER_CHOOSE,
   FILE_FILTER_TARGET,
@@ -153,10 +151,9 @@ export const corePlugin = definePlugin("core", CORE_IDENTITY, (app) => {
     edits: "edit",
     use: (ctx) =>
       useFilePanel({
-        cwd: ctx.cwd,
-
         open: ctx.workedOn,
         query: ctx.query,
+        files: ctx.files,
         descend: ctx.actions.descend,
       }),
     panel: (state, data) =>
@@ -167,12 +164,17 @@ export const corePlugin = definePlugin("core", CORE_IDENTITY, (app) => {
           total: state.total,
           statusText: state.statusText,
           emptyText: state.emptyText,
+          error: state.error,
           keys: state.keys,
           previewOf: (key) => data.previewFor(key),
         },
         data,
 
-        { onKey: (event) => state.runKey(event) },
+        {
+          onKey: (event) => state.runKey(event),
+          busy: state.busy,
+          busyText: FILE_BUSY_TEXT,
+        },
       ),
 
     paneServices: fileListPaneServicesOf,
@@ -218,17 +220,21 @@ export const corePlugin = definePlugin("core", CORE_IDENTITY, (app) => {
     open: { type: "openPick", target: "path" },
     choose: "use",
     panel: (_state, data) => {
-      const rows = pathCompletionRows(data.query, data.cwd);
+      // The rows were read off the disk by the panel's own hook: the walk is a
+      // read, and the band is handed what it is told is still being read.
+      const rows = data.path.rows;
       const active = rows[panelIndex(data.mode, rows.length)];
       let preview = {};
       if (active !== undefined && active.kind === "option") {
         const spec = data.previewFor(completionPathOf(active.key, data.cwd));
-        const note = directorySummary(active.key, data.cwd);
+        const note = data.path.note;
         preview = { preview: note === undefined ? spec : { ...spec, note } };
       }
       return {
         rows,
         tall: true,
+        busy: data.path.loading && rows.length === 0,
+        busyText: "Reading the folder…",
         emptyText: "No path matches",
         status: {
           message: pathStatusText(data.query, rows.length),

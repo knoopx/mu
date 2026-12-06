@@ -49,6 +49,9 @@ import type { TreeSnapshot } from "../../src/plugins/core/lib/session/chatSessio
 import type { TreeRow } from "../../src/plugins/core/lib/session/sessionTree";
 import { useSessionTree } from "../../src/plugins/core/hooks/useSessionTree";
 import { useThemePanel } from "../../src/plugins/core/hooks/useThemePanel";
+import { usePathCompletion } from "../../src/plugins/core/hooks/usePathCompletion";
+import { useFileList } from "../../src/plugins/core/hooks/useFileList";
+import type { FileListState } from "../../src/plugins/core/hooks/useFileList";
 import { stubChatSession } from "../chatSource";
 import { STAGE_REPO } from "../fixtures/repo";
 import { stage, type Screen, type StageOptions } from "../harness";
@@ -135,6 +138,8 @@ interface StageParts {
   mode: ComposerMode;
   session: ChatSession;
   themePanel: ComposerPanelData["themePanel"];
+  path: ComposerPanelData["path"];
+  files: FileListState;
   panelState: Map<ComposerTarget, unknown>;
   spy: PanelSpy;
   tree: ReturnType<typeof useSessionTree>;
@@ -151,6 +156,7 @@ function useStagePanels(
   setValue: (text: string) => void,
   setMode: (next: ComposerMode) => void,
   spy: PanelSpy,
+  files: FileListState,
 ): Map<ComposerTarget, unknown> {
   const panelState = new Map<ComposerTarget, unknown>();
   for (const surface of panelSurfaces(host())) {
@@ -164,6 +170,7 @@ function useStagePanels(
         open: mode.kind === "pick" && mode.target === surface.target,
         composing: mode.kind === "compose" && mode.target === surface.target,
         workedOn: panelIsWorkedOn(mode, surface.target),
+        files,
         windowWidth: size?.width,
         windowHeight: size?.height,
         actions: {
@@ -237,6 +244,7 @@ function stagePanelData(
     mode,
     session,
     themePanel,
+    path,
     panelState,
     spy,
     tree,
@@ -249,6 +257,7 @@ function stagePanelData(
     commands: props.commands ?? commandSurfaces(host()),
     session,
     themePanel,
+    path,
     sessionRows: props.sessionRows ?? [],
     sessionsLoading: false,
     sessionsError: null,
@@ -287,13 +296,25 @@ function ComposerStage(props: ComposerScene): JSX.Element {
   const session = props.session ?? stubChatSession().session;
 
   const themePanel = useThemePanel(mode);
+  // The folder and the path under the caret are read by the app's own hooks: the
+  // stage stands in for the window, and the reads it stands for are the app's.
+  const path = usePathCompletion(stageCwd(props), mode);
+  const files = useFileList(stageCwd(props), true);
   const tree = useSessionTree({
     data: props.tree ?? null,
     enabled: true,
     query: panelQuery(mode),
     onNavigate: (_row: TreeRow) => undefined,
   });
-  const panelState = useStagePanels(props, mode, size, setValue, setMode, spy);
+  const panelState = useStagePanels(
+    props,
+    mode,
+    size,
+    setValue,
+    setMode,
+    spy,
+    files,
+  );
 
   const parts: StageParts = {
     props,
@@ -302,6 +323,8 @@ function ComposerStage(props: ComposerScene): JSX.Element {
     mode,
     session,
     themePanel,
+    path,
+    files,
     panelState,
     spy,
     setValue,

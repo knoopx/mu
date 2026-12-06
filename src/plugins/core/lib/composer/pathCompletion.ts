@@ -1,4 +1,5 @@
-import { readdirSync, statSync, type Dirent } from "node:fs";
+import { readdir, stat } from "node:fs/promises";
+import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fuzzyFilter } from "../../../../fuzzy";
@@ -51,16 +52,14 @@ export function pathTokenOf(text: string): PathToken | null {
   return isPathToken(token) ? { token, start } : null;
 }
 
-const isDirectoryCompletion = (value: string): boolean => value.endsWith("/");
+export const isDirectoryCompletion = (value: string): boolean => value.endsWith("/");
 
 export const stripTrailingTab = (text: string): string =>
   text.replace(/\t+$/, "");
 
-interface Target {
+export interface PathTarget {
   dir: string;
-
   prefix: string;
-
   head: string;
 }
 
@@ -85,7 +84,7 @@ const headOf = (sigil: string, body: string): string => {
   return sigil;
 };
 
-function targetOf(token: string, cwd: string, home: string): Target | null {
+function targetOf(token: string, cwd: string, home: string): PathTarget | null {
   const sigil = token.startsWith("@") ? "@" : "";
   const body = token.slice(sigil.length);
   if (body.length === 0) return null;
@@ -99,16 +98,27 @@ function targetOf(token: string, cwd: string, home: string): Target | null {
     : { dir: dirname(path), prefix: basename(path), head };
 }
 
-interface Entry {
+/** The folder the caret has reached into, and the letters of the name being typed. */
+export function pathTargetOf(
+  text: string,
+  cwd: string,
+  home: string = homedir(),
+): PathTarget | null {
+  const token = pathTokenOf(text);
+  if (token === null) return null;
+  return targetOf(token.token, cwd, home);
+}
+
+export interface PathEntry {
   name: string;
   isDirectory: boolean;
 }
 
-function isDirectoryEntry(dir: string, entry: Dirent): boolean {
+async function isDirectoryEntry(dir: string, entry: Dirent): Promise<boolean> {
   if (entry.isDirectory()) return true;
   if (entry.isSymbolicLink()) {
     try {
-      return statSync(join(dir, entry.name)).isDirectory();
+      return (await stat(join(dir, entry.name))).isDirectory();
     } catch {
       return false;
     }
@@ -116,34 +126,89 @@ function isDirectoryEntry(dir: string, entry: Dirent): boolean {
   return false;
 }
 
-const compareEntries = (a: Entry, b: Entry): number =>
-  (a.isDirectory === b.isDirectory ? 0 : a.isDirectory ? -1 : 1) ||
+const compareEntries = (a: PathEntry, b: PathEntry): number =>
+  (a.isDirectory === b.isDirectory
+    ? 0
+    : a.isDirectory
+      ? -1
+      : 1) ||
   a.name.localeCompare(b.name, undefined, {
     numeric: true,
     sensitivity: "base",
   });
 
-function entriesOf(dir: string): Entry[] {
+async function readEntriesOf(dir: string): Promise<PathEntry[]> {
   let entries: Dirent[];
   try {
-    entries = readdirSync(dir, { withFileTypes: true });
+    entries = await readdir(dir, { withFileTypes: true });
   } catch {
     return [];
   }
-  return entries
+  const listed = entries
     .filter((entry) => entry.name !== "." && entry.name !== "..")
-    .map((entry) => ({
+    .map(async (entry) => ({
       name: entry.name,
-      isDirectory: isDirectoryEntry(dir, entry),
-    }))
-    .sort(compareEntries);
+      isDirectory: await isDirectoryEntry(dir, entry),
+    }));
+  // Every symlink is asked what it points at, and all of them at once: a stat
+  // is a read of the disk, and a folder of links is not read one link at a time.
+  return (await Promise.all(listed)).sort(compareEntries);
 }
 
-function matchesOf(target: Target): Entry[] {
-  const listed = entriesOf(target.dir);
+// Listing a directory is a walk to the filesystem, with a stat of its own for
+// every symlink in it, and the panel asks for it on every keystroke of a path.
+// The letters change between those keystrokes and the directory does not, so one
+// listing is held per directory for a moment: typing a name costs one walk, and
+// a file created beside the log still shows up before the window is restarted.
+//
+// The walk is a read of the disk, so it is never taken while the window waits:
+// it stands as a promise, the two asks that arrive while it is under way join
+// it, and the panel says it is reading until it answers.
+const LISTING_MS = 250;
+const LISTINGS_HELD = 64;
+interface Listing {
+  at: number;
+  entries: PathEntry[];
+}
+const listings = new Map<string, Listing>();
+const underWay = new Map<string, Promise<PathEntry[]>>();
+
+/**
+ * The names one folder holds, read off the disk without holding the window.
+ *
+ * A folder that cannot be read answers nothing, as it always has.
+ */
+export function listDirectory(dir: string): Promise<PathEntry[]> {
+  const held = listings.get(dir);
+  if (held !== undefined && Date.now() - held.at < LISTING_MS)
+    return Promise.resolve(held.entries);
+  const walking = underWay.get(dir);
+  if (walking !== undefined) return walking;
+  const walk = readEntriesOf(dir).then((entries) => {
+    underWay.delete(dir);
+    // The held directories are the ones the person has been typing into, and a
+    // session that wanders the filesystem would otherwise hold every one of them.
+    if (listings.size >= LISTINGS_HELD) {
+      const oldest = listings.keys().next();
+      if (!oldest.done) listings.delete(oldest.value);
+    }
+    listings.set(dir, { at: Date.now(), entries });
+    return entries;
+  });
+  underWay.set(dir, walk);
+  return walk;
+}
+
+/** Drops every directory held, so the next listing walks the filesystem again. */
+export function forgetPathListings(): void {
+  listings.clear();
+  underWay.clear();
+}
+
+function matchesOf(entries: PathEntry[], target: PathTarget): PathEntry[] {
   const visible = target.prefix.startsWith(".")
-    ? listed
-    : listed.filter((entry) => !entry.name.startsWith("."));
+    ? entries
+    : entries.filter((entry) => !entry.name.startsWith("."));
   if (target.prefix.length === 0) return visible;
   const prefix = target.prefix.toLowerCase();
   const starts = visible.filter((entry) =>
@@ -159,37 +224,41 @@ export interface CompletionList {
   total: number;
 }
 
-function pathCompletions(
-  text: string,
-  cwd: string,
-  home = homedir(),
+/** The names of a listing already read that the letters under the caret narrow to. */
+export function completionsOf(
+  entries: PathEntry[],
+  target: PathTarget,
 ): CompletionList {
-  const token = pathTokenOf(text);
-  if (token === null) return { completions: [], total: 0 };
-  const target = targetOf(token.token, cwd, home);
-  if (target === null) return { completions: [], total: 0 };
-  const matches = matchesOf(target);
+  const matches = matchesOf(entries, target);
   return {
     total: matches.length,
-    completions: matches.slice(0, MAX_COMPLETIONS).map((entry) => ({
-      value: `${target.head}${entry.name}${entry.isDirectory ? "/" : ""}`,
-      name: entry.name,
-      isDirectory: entry.isDirectory,
-    })),
+    completions: matches
+      .slice(0, MAX_COMPLETIONS)
+      .map((entry) => ({
+        value: `${target.head}${entry.name}${entry.isDirectory ? "/" : ""}`,
+        name: entry.name,
+        isDirectory: entry.isDirectory,
+      })),
   };
 }
 
-export function pathCompletionRows(
-  text: string,
-  cwd: string,
-  home?: string,
-): ComposerPanelRow[] {
-  return pathCompletions(text, cwd, home).completions.map((item) => ({
+export function completionRowsOf(list: CompletionList): ComposerPanelRow[] {
+  return list.completions.map((item) => ({
     kind: "option" as const,
     key: item.value,
     label: item.isDirectory ? `${item.name}/` : item.name,
     icon: item.isDirectory ? "folder" : iconForFile(item.name),
   }));
+}
+
+export async function pathCompletionRows(
+  text: string,
+  cwd: string,
+  home?: string,
+): Promise<ComposerPanelRow[]> {
+  const target = pathTargetOf(text, cwd, home);
+  if (target === null) return [];
+  return completionRowsOf(completionsOf(await listDirectory(target.dir), target));
 }
 
 export function pathStatusText(text: string, total: number): string {
@@ -204,25 +273,33 @@ export function applyCompletion(text: string, value: string): CompletionResult {
   const at = token === null ? text.length : token.start;
   const query = `${text.slice(0, at)}${value}`;
   const isDirectory = isDirectoryCompletion(value);
-  return { query, text: isDirectory ? query : `${query} `, isDirectory };
+  return {
+    query,
+    text: isDirectory ? query : `${query} `,
+    isDirectory,
+  };
 }
 
-export function directorySummary(
+/** How many names a folder holds, the ones it is not hiding left out. */
+export function directorySummaryOf(entries: PathEntry[]): string {
+  const names = entries.filter((entry) => !entry.name.startsWith(".")).length;
+  return `folder · ${names} ${names === 1 ? "name" : "names"}`;
+}
+
+export async function directorySummary(
   value: string,
   cwd: string,
   home?: string,
-): string | undefined {
+): Promise<string | undefined> {
   if (!isDirectoryCompletion(value)) return undefined;
-  const names = entriesOf(completionPathOf(value, cwd, home)).filter(
-    (entry) => !entry.name.startsWith("."),
-  ).length;
-  return `folder · ${names} ${names === 1 ? "name" : "names"}`;
+  const entries = await listDirectory(completionPathOf(value, cwd, home));
+  return directorySummaryOf(entries);
 }
 
 export function completionPathOf(
   value: string,
   cwd: string,
-  home = homedir(),
+  home: string = homedir(),
 ): string {
   const bare = value.startsWith("@") ? value.slice(1) : value;
   if (bare === "~") return home;

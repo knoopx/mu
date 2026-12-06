@@ -8,6 +8,7 @@ import type { ToastFn } from "adwaita-gpuix";
 import type { IconName } from "adwaita-gpuix";
 import type { TSchema } from "typebox";
 import type { ToolRowCell } from "../ui/toolRowPaint";
+import type { FileListState } from "../../hooks/useFileList";
 import type {
   ComposerEvent,
   ComposerTarget,
@@ -114,6 +115,14 @@ export interface PanelContext {
   open: boolean;
 
   workedOn: boolean;
+
+  /**
+   * The folder's own files, read off the window's thread before any panel hook
+   * stands. A panel that lists them reads the listing it is handed, and never
+   * walks the disk itself: the walk is a read, and the window does not wait on
+   * a read.
+   */
+  files: FileListState;
 
   /** The composer stands as this panel's draft: `query` holds the new line. */
   composing: boolean;

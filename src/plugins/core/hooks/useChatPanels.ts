@@ -20,6 +20,10 @@ import { useFileList } from "./useFileList";
 import { useFilePreview } from "./useFilePreview";
 import { useSessionList, type SessionListState } from "./useSessionList";
 import { useThemePanel, type ThemePanelState } from "./useThemePanel";
+import {
+  usePathCompletion,
+  type PathPanelState,
+} from "./usePathCompletion";
 import { useUserMessages, type UserMessagesState } from "./useUserMessages";
 import { useWorkspaceStatus } from "./useWorkspaceStatus";
 import type { WorkspaceStatus } from "../lib/workspace/workspaceStatus";
@@ -54,6 +58,7 @@ export interface ChatPanels {
   sessions: SessionListState;
   userMessages: UserMessagesState;
   themePanel: ThemePanelState;
+  path: PathPanelState;
 
   panelState: ReadonlyMap<ComposerTarget, unknown>;
   composerActions: ChatComposerActions;
@@ -101,7 +106,9 @@ export function useChatPanels(options: ChatPanelsOptions): ChatPanels {
     items,
     sessionNameOf(session),
   );
-  const files = useFileList(cwd);
+  // The folder is walked only while a panel that lists it stands: the walk is a
+  // read of the disk, and no paint of the log pays for one.
+  const files = useFileList(cwd, panelIsWorkedOn(mode, "file"));
 
   noteReloadAll((): void => {
     sessions.reload();
@@ -110,6 +117,10 @@ export function useChatPanels(options: ChatPanelsOptions): ChatPanels {
   });
 
   const themePanel = useThemePanel(mode);
+  // The folder under the caret is read off the window's thread, and the letters
+  // narrowing it are matched against what was read: no keystroke of a path waits
+  // on the filesystem.
+  const path = usePathCompletion(cwd, mode);
   const previewFor = useFilePreview(cwd);
 
   const composerActions = useChatComposer({
@@ -160,6 +171,7 @@ export function useChatPanels(options: ChatPanelsOptions): ChatPanels {
     open: target === surface.target,
     composing: mode.kind === "compose" && mode.target === surface.target,
     workedOn: panelIsWorkedOn(mode, surface.target),
+    files,
     windowWidth: windowSize?.width,
     windowHeight: windowSize?.height,
     actions: panelServices,
@@ -194,6 +206,7 @@ export function useChatPanels(options: ChatPanelsOptions): ChatPanels {
     sessions,
     userMessages,
     themePanel,
+    path,
     panelState,
     composerActions,
     previewFor,

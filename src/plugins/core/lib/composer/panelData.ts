@@ -8,6 +8,7 @@ import type { ChatSession } from "../session/chatSession";
 import type { SessionListRow } from "../session/sessionList";
 import type { SessionTreeApi } from "../../hooks/useSessionTree";
 import type { ThemePanelState } from "../../hooks/useThemePanel";
+import type { PathPanelState } from "../../hooks/usePathCompletion";
 import type { ComposerMode, ComposerTarget, PickIntent } from "./mode";
 import type { UserMessage } from "./userMessageHistory";
 
@@ -27,6 +28,7 @@ export interface ComposerPanelData {
   userMessagesLoading: boolean;
   userMessagesError: string | null;
   tree: SessionTreeApi;
+  path: PathPanelState;
 
   panelState: ReadonlyMap<ComposerTarget, unknown>;
   previewFor(path: string): ComposerPreviewSpec;
