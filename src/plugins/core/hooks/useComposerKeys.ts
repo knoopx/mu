@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { EventPayload } from "@gpuix/native";
 import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
 import { addInputListener } from "../../../window/window";
@@ -14,10 +14,12 @@ import {
   composerFieldKey,
   composerGlobalKey,
   composerListKey,
-  ownsFocus,
+  focusedIdOf,
+  ownsFocused,
   panelOwner,
   type ComposerKeyContext,
 } from "../lib/composer/keyRouter";
+import { pressAskOf, type PressAsk } from "../lib/composer/pressAsk";
 import { PANEL_DEFAULT_VISIBLE } from "../lib/composer/panelHeight";
 import type {
   ComposerPanelRow,
@@ -123,6 +125,19 @@ export function useComposerKeys(opts: ComposerKeyOptions): ComposerKeyHandlers {
     renderer.focusElement?.(id);
   }, [panelOpen, panelOwnerKey, renderer]);
 
+  // One press asks the renderer where the keyboard stands at most once. The
+  // question is a round trip to the thread that draws, and a press used to ask
+  // it once per branch it weighed — several round trips on one keystroke, each
+  // of which stands the window still while that thread is busy.
+  const askFocus: PressAsk<number | null> = useMemo(
+    () => pressAskOf(() => focusedIdOf(renderer)),
+    [renderer],
+  );
+  const focusedId = (): number | null => askFocus.ask();
+  const startOfPress = (): void => {
+    askFocus.begin();
+  };
+
   const keyCtx: ComposerKeyContext = {
     mode,
     panelOpen,
@@ -147,12 +162,14 @@ export function useComposerKeys(opts: ComposerKeyOptions): ComposerKeyHandlers {
     panelKey: panel?.onKey,
     bandCursor: panel?.cursor,
     renderer,
-    listOwnsFocus: () => ownsFocus(panelNode.current, renderer),
-    fieldOwnsFocus: () => ownsFocus(fieldNode.current, renderer),
+    listOwnsFocus: () => ownsFocused(panelNode.current, focusedId()),
+    fieldOwnsFocus: () => ownsFocused(fieldNode.current, focusedId()),
   };
 
-  const onGlobalKey = (event: EventPayload): boolean =>
-    composerGlobalKey(event, keyCtx);
+  const onGlobalKey = (event: EventPayload): boolean => {
+    startOfPress();
+    return composerGlobalKey(event, keyCtx);
+  };
   const globalKeyRef = useRef(onGlobalKey);
   globalKeyRef.current = onGlobalKey;
 
@@ -160,8 +177,14 @@ export function useComposerKeys(opts: ComposerKeyOptions): ComposerKeyHandlers {
 
   return {
     onText,
-    onFieldKey: (event) => composerFieldKey(event, keyCtx),
-    onListKey: (event) => composerListKey(event, keyCtx),
+    onFieldKey: (event) => {
+      startOfPress();
+      composerFieldKey(event, keyCtx);
+    },
+    onListKey: (event) => {
+      startOfPress();
+      composerListKey(event, keyCtx);
+    },
     pickActive,
     captureField,
     capturePanel,

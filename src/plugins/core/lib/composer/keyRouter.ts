@@ -129,13 +129,31 @@ export function panelOwner(mode: ComposerMode, panelOpen: boolean): string {
   return mode.kind === "pick" ? mode.target : "";
 }
 
+// Where the keyboard stands, read off the renderer without a throw ever leaving
+// this thread: a renderer too busy to answer in time says nothing, and a press
+// whose focus cannot be read is answered as if nothing in front of it held the
+// keyboard. A throw here would land on the thread that draws.
+export function focusedIdOf(renderer: NativeRenderer): number | null {
+  if (typeof renderer.getFocusedElementId !== "function") return null;
+  try {
+    return renderer.getFocusedElementId() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function ownsFocused(
+  node: number | null,
+  focused: number | null,
+): boolean {
+  return node !== null && focused === node;
+}
+
 export function ownsFocus(
   node: number | null,
   renderer: NativeRenderer,
 ): boolean {
-  if (node === null) return false;
-  if (typeof renderer.getFocusedElementId !== "function") return false;
-  return (renderer.getFocusedElementId() ?? null) === node;
+  return ownsFocused(node, focusedIdOf(renderer));
 }
 
 const lowerKey = (event: EventPayload): string =>
@@ -156,8 +174,15 @@ function isAutocompleteKey(event: EventPayload): boolean {
   return getKeybindings().matches(keyEventOf(event), AUTOCOMPLETE_KEY_ID);
 }
 
-const hasTextSelection = (renderer: NativeRenderer): boolean =>
-  (renderer.getSelectedText?.() ?? "").length > 0;
+// The same round trip as the focus question, and the same rule: no throw on the
+// thread that draws.
+export const hasTextSelection = (renderer: NativeRenderer): boolean => {
+  try {
+    return (renderer.getSelectedText?.() ?? "").length > 0;
+  } catch {
+    return false;
+  }
+};
 
 function isBare(event: EventPayload): boolean {
   const mods = event.modifiers;

@@ -7,6 +7,9 @@ import {
   composerFieldKey,
   composerGlobalKey,
   composerListKey,
+  focusedIdOf,
+  hasTextSelection,
+  ownsFocused,
   type ComposerKeyContext,
 } from "./keyRouter";
 import {
@@ -606,6 +609,18 @@ describe("Escape while the window runs something", () => {
     });
   }
 
+  test("the window route outside the composer holds the band under Escape too", () => {
+    const h = hand();
+    const ctx = running(h, pickMode("shell", "bun test"), "outside");
+
+    composerGlobalKey(key("escape"), ctx);
+
+    // The keyboard stands in the main window, but the band is still the nearer
+    // scope: it walks back, and the run behind it is left alone.
+    expect(h.sends).toEqual([{ type: "close" }]);
+    expect(h.aborts).toBe(0);
+  });
+
   test("a pane pops one level under a running turn, and stops nothing", () => {
     const h = hand();
     const inPane = pickMode("revset", "", [
@@ -748,5 +763,77 @@ describe("a draft composer a panel stands", () => {
 
     expect(h.sends).toEqual([]);
     expect(h.picks).toEqual([]);
+  });
+});
+
+// Where the keyboard stands and what is selected under the caret are both round
+// trips to the thread that draws, and both are asked from the press that weighs
+// them. A thread too busy to answer says nothing, and a throw on the way would
+// land on the thread that draws — so neither question is allowed to throw.
+describe("a renderer that cannot answer where the keyboard stands", () => {
+  const rendererOf = (answers: Record<string, unknown>): NativeRenderer =>
+    answers as unknown as NativeRenderer;
+
+  test("the renderer hands back the element the keyboard stands in", () => {
+    const renderer = rendererOf({ getFocusedElementId: () => 12 });
+
+    expect(focusedIdOf(renderer)).toBe(12);
+  });
+
+  test("a renderer that says nothing leaves the press nothing in front of it", () => {
+    const quiet = rendererOf({ getFocusedElementId: () => undefined });
+
+    expect(focusedIdOf(quiet)).toBeNull();
+  });
+
+  test("a renderer with no way to answer leaves the press nothing in front of it", () => {
+    expect(focusedIdOf(rendererOf({}))).toBeNull();
+  });
+
+  test("a renderer that throws on the question throws nothing back", () => {
+    const busy = rendererOf({
+      getFocusedElementId: () => {
+        throw new Error("the drawing thread is busy");
+      },
+    });
+
+    expect(focusedIdOf(busy)).toBeNull();
+  });
+
+  test("a node that was never captured owns nothing, whatever the renderer says", () => {
+    expect(ownsFocused(null, 12)).toBe(false);
+    expect(ownsFocused(12, null)).toBe(false);
+    expect(ownsFocused(12, 12)).toBe(true);
+  });
+});
+
+describe("what is selected under the caret", () => {
+  const rendererOf = (answers: Record<string, unknown>): NativeRenderer =>
+    answers as unknown as NativeRenderer;
+
+  test("a selection is a selection", () => {
+    expect(
+      hasTextSelection(rendererOf({ getSelectedText: () => "words" })),
+    ).toBe(true);
+  });
+
+  test("nothing selected is no selection", () => {
+    expect(hasTextSelection(rendererOf({ getSelectedText: () => "" }))).toBe(
+      false,
+    );
+    expect(
+      hasTextSelection(rendererOf({ getSelectedText: () => undefined })),
+    ).toBe(false);
+    expect(hasTextSelection(rendererOf({}))).toBe(false);
+  });
+
+  test("a renderer that throws on the question throws nothing back", () => {
+    const busy = rendererOf({
+      getSelectedText: () => {
+        throw new Error("the drawing thread is busy");
+      },
+    });
+
+    expect(hasTextSelection(busy)).toBe(false);
   });
 });
