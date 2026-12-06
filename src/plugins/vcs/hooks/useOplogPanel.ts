@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAdwaita, type ToastFn } from "adwaita-gpuix";
 import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
 import type { EventPayload } from "@gpuix/native";
@@ -149,20 +149,26 @@ export function useOplogPanel(options: OplogPanelOptions): OplogPanelState {
     [data, focus, nav, oplogAction, oplogFileAction, refs],
   );
 
-  return {
-    rows: data.rows,
-    sel: data.sel,
-    focus,
-    files: data.files,
-    fileSel: data.fileSel,
-    patch: data.patch,
-    error: data.error,
-    stackListRef: refs.stackListRef,
-    fileListRef: refs.fileListRef,
-    diffRef: refs.diffRef,
-    selectOp: data.selectOp,
-    selectFile: data.selectFile,
-    setFocus,
-    onKey,
-  };
+  // One object for one panel state, as usePanelStates holds its map by: a fresh
+  // one here says the panel moved on every paint of the log, and the composer
+  // band is built out of these states.
+  return useMemo(
+    () => ({
+      rows: data.rows,
+      sel: data.sel,
+      focus,
+      files: data.files,
+      fileSel: data.fileSel,
+      patch: data.patch,
+      error: data.error,
+      stackListRef: refs.stackListRef,
+      fileListRef: refs.fileListRef,
+      diffRef: refs.diffRef,
+      selectOp: data.selectOp,
+      selectFile: data.selectFile,
+      setFocus,
+      onKey,
+    }),
+    [data, focus, refs, setFocus, onKey],
+  );
 }

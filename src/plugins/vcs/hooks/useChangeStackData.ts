@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { failMessage } from "../lib/repo";
 import { cursorAfterRefresh } from "../lib/selection";
 import { useRepoSource } from "../components/RepoSource";
@@ -135,24 +135,50 @@ export function useChangeStackData(options: StackDataOptions): StackData {
     setRevset(next);
   }, []);
 
-  return {
-    revsets: REVSETS,
-    currentRevset: revset.revset,
-    revsetLabel: revset.label,
-    rows: allChanges,
-    sel,
-    files,
-    fileSel,
-    patch,
-    image,
-    error,
-    bookmarks,
-    currentId,
-    live: () => liveRef.current,
-    selectChange,
-    selectFile,
-    setError,
-    applyRevset,
-    refresh,
-  };
+  const live = useCallback((): StackSnapshot => liveRef.current, []);
+
+  // One object for one panel state, as usePanelStates holds its map by: a fresh
+  // one here says the panel moved on every paint of the log, and the composer
+  // band is built out of these states.
+  return useMemo(
+    () => ({
+      revsets: REVSETS,
+      currentRevset: revset.revset,
+      revsetLabel: revset.label,
+      rows: allChanges,
+      sel,
+      files,
+      fileSel,
+      patch,
+      image,
+      error,
+      bookmarks,
+      currentId,
+      live,
+      selectChange,
+      selectFile,
+      setError,
+      applyRevset,
+      refresh,
+    }),
+    [
+      revset.revset,
+      revset.label,
+      allChanges,
+      sel,
+      files,
+      fileSel,
+      patch,
+      image,
+      error,
+      bookmarks,
+      currentId,
+      live,
+      selectChange,
+      selectFile,
+      setError,
+      applyRevset,
+      refresh,
+    ],
+  );
 }

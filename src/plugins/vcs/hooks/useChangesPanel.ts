@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import { useAdwaita, type GraphNode, type ToastFn } from "adwaita-gpuix";
 import { useGpuixRequired, type PublicInstance } from "@gpuix/react";
 import type { EventPayload } from "@gpuix/native";
@@ -98,12 +98,16 @@ export function useChangesPanel(opts: ChangesPanelOptions): ChangesPanelState {
     renderer,
     rowHeight,
   });
+  const openBookmark = useCallback(
+    (): void => descend(BOOKMARK_TARGET),
+    [descend],
+  );
   const actions = useChangesActions({
     toast,
     data,
     writes,
 
-    openBookmark: () => descend(BOOKMARK_TARGET),
+    openBookmark,
     onPickText,
     onInstruction,
   });
@@ -180,32 +184,48 @@ export function useChangesPanel(opts: ChangesPanelOptions): ChangesPanelState {
     [actions, data, nav, refs, runStackAction, selection],
   );
 
-  return {
-    revsets: data.revsets,
-    currentRevset: data.currentRevset,
-    revsetLabel: data.revsetLabel,
-    rows: data.rows,
-    sel: data.sel,
-    focus: selection.focus,
-    graph,
-    laneCount,
-    bookmarks: data.bookmarks,
-    currentId: data.currentId,
-    files: data.files,
-    fileSel: data.fileSel,
-    patch: data.patch,
-    image: data.image,
-    error: data.error,
-    stackListRef: refs.stackListRef,
-    fileListRef: refs.fileListRef,
-    diffRef: refs.diffRef,
-    selectChange: data.selectChange,
-    selectFile: data.selectFile,
-    setFocus: selection.setFocus,
-    onKey,
-    applyRevset,
-    applyBookmark,
-    forgetBookmark,
-    refresh: data.refresh,
-  };
+  // One object for one panel state, as usePanelStates holds its map by: a fresh
+  // one here says the panel moved on every paint of the log, and the composer
+  // band is built out of these states.
+  return useMemo(
+    () => ({
+      revsets: data.revsets,
+      currentRevset: data.currentRevset,
+      revsetLabel: data.revsetLabel,
+      rows: data.rows,
+      sel: data.sel,
+      focus: selection.focus,
+      graph,
+      laneCount,
+      bookmarks: data.bookmarks,
+      currentId: data.currentId,
+      files: data.files,
+      fileSel: data.fileSel,
+      patch: data.patch,
+      image: data.image,
+      error: data.error,
+      stackListRef: refs.stackListRef,
+      fileListRef: refs.fileListRef,
+      diffRef: refs.diffRef,
+      selectChange: data.selectChange,
+      selectFile: data.selectFile,
+      setFocus: selection.setFocus,
+      onKey,
+      applyRevset,
+      applyBookmark,
+      forgetBookmark,
+      refresh: data.refresh,
+    }),
+    [
+      data,
+      selection,
+      graph,
+      laneCount,
+      refs,
+      onKey,
+      applyRevset,
+      applyBookmark,
+      forgetBookmark,
+    ],
+  );
 }

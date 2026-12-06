@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useMemo } from "react";
 import type { ToastFn } from "adwaita-gpuix";
 import {
   bookmarkNamesFor,
@@ -228,5 +228,10 @@ export function useChangesActions(
     ],
   );
 
-  return { stackAction, filesAction };
+  // One object for one panel state, as usePanelStates holds its map by: a fresh
+  // one here says the panel moved on every paint of the log.
+  return useMemo(
+    () => ({ stackAction, filesAction }),
+    [stackAction, filesAction],
+  );
 }

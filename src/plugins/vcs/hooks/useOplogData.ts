@@ -131,17 +131,36 @@ export function useOplogData(options: OplogDataOptions): OplogData {
     setFileSel(index);
   }, []);
 
-  return {
-    rows,
-    sel,
-    files,
-    fileSel: at,
-    patch,
-    error,
-    live: () => liveRef.current,
-    selectOp,
-    selectFile,
-    setError,
-    refresh,
-  };
+  const live = useCallback((): OplogSnapshot => liveRef.current, []);
+
+  // One object for one panel state, as usePanelStates holds its map by: a fresh
+  // one here says the panel moved on every paint of the log.
+  return useMemo(
+    () => ({
+      rows,
+      sel,
+      files,
+      fileSel: at,
+      patch,
+      error,
+      live,
+      selectOp,
+      selectFile,
+      setError,
+      refresh,
+    }),
+    [
+      rows,
+      sel,
+      files,
+      at,
+      patch,
+      error,
+      live,
+      selectOp,
+      selectFile,
+      setError,
+      refresh,
+    ],
+  );
 }
