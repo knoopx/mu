@@ -6,7 +6,6 @@ import {
   detailList,
   detailNumber,
   detailRecord,
-  detailRows,
   detailStrings,
   detailText,
   figureOf,
@@ -19,27 +18,12 @@ import { ownsCommand } from "../../lib/agent/toolNames";
 import { countLabel } from "../../lib/utils/measures";
 import type { ToolTranscriptItem } from "../../lib/agent/transcriptState";
 import { NU_REFUSAL_NOTE, NU_SNIPPET_KEY, NU_TOOL } from "../constants";
-import type { NuFigure, NuStage, NuStatus } from "../types";
+import type { NuFigure, NuStatus } from "../types";
 
 const STATUSES: readonly NuStatus[] = ["ok", "empty", "failed"];
 
 export const isNuCommand = (name: string): boolean =>
   ownsCommand([NU_TOOL], name);
-
-/** One finished stage, read back off the details. A line that states no words
- * is not a stage line and is dropped rather than drawn empty. */
-function stageOf(entry: unknown): NuStage | null {
-  const record = detailRecord(entry);
-  if (record === null) return null;
-  const text = detailText(record.text);
-  if (text === "") return null;
-  return {
-    text,
-    steps: detailNumber(record.steps),
-    kind: detailText(record.kind),
-    rows: detailNumber(record.rows),
-  };
-}
 
 export function nuViewOf(details: unknown): NuFigure | null {
   return figureOf<NuFigure, NuStatus, Omit<NuFigure, "status">>(
@@ -56,7 +40,6 @@ export function nuViewOf(details: unknown): NuFigure | null {
       source: detailText(figure.source),
       commands: detailStrings(figure.commands),
       snippet: detailText(figure.snippet),
-      stages: detailRows<NuStage>(figure.stages, stageOf),
       error: detailText(figure.error),
     }),
   );
@@ -73,12 +56,18 @@ export function nuSnippetOf(item: ToolTranscriptItem): string {
   return nuViewOf(item.details)?.snippet ?? "";
 }
 
+// No status prose of its own. A band says the figures the run reached, and the
+// run says the rest: the snippet stands in a card of its own, an answer stands
+// in one, and a refusal states its reason. A line announcing that a pipeline is
+// running, or that one answered with nothing, repeats all three in words no
+// other band spends — github's vocabulary carries a per-kind word and nothing
+// more, and duckdb carries none at all.
 const NU_WORDS: ToolPreviewVocabulary = {
-  running: { [NU_TOOL]: "running the pipeline" },
-  runningDefault: "running the pipeline",
-  clean: ["empty"],
-  empty: { [NU_TOOL]: "the pipeline ran and answered with nothing" },
-  emptyDefault: "the pipeline answered with nothing",
+  running: {},
+  runningDefault: "",
+  clean: [],
+  empty: {},
+  emptyDefault: "",
   stated: {},
 };
 

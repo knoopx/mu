@@ -117,7 +117,6 @@ describe("the figure the band reads", () => {
     text: "",
     commands: ["where", "github-file"],
     snippet: "vcs-log | first 2",
-    stages: [],
     error: "",
   };
   const item = {
@@ -169,7 +168,6 @@ describe("the figure the band reads", () => {
       text: "",
       commands: ["where"],
       snippet: "ls",
-      stages: [],
       error: 'there is no command named "ls" in this environment',
     };
     const line = nuPreviewOf({
@@ -186,75 +184,36 @@ describe("the figure the band reads", () => {
   });
 });
 
-describe("a running pipeline, arriving a stage at a time", () => {
+describe("a snippet run through the tool", () => {
   const ctx = { tools: [], executeCommand: async () => ({ content: [] }) };
 
-  async function updates(snippet: string) {
-    const seen: {
-      stage: string;
-      values: string[][];
-      rows: number;
-    }[] = [];
-    const partials: unknown[] = [];
+  // The tool answers once, with the figure, and nothing streams: an element of a
+  // pipeline is not an answer, so a band has nothing to draw until the run has
+  // said what it said.
+  async function run(snippet: string) {
     const result = await nuTool.execute(
       "figure-test",
       { snippet },
       undefined,
-      ((partial: any) => {
-        partials.push(partial.details);
-        seen.push({
-          stage: partial.details.stages.at(-1)?.text ?? "",
-          values: partial.details.cells,
-          rows: partial.details.rows,
-        });
-      }) as any,
+      undefined,
       ctx as any,
     );
-    return { seen, partials, result };
+    return { result };
   }
 
-  test("each finished stage hands its answer up, named", async () => {
-    const { seen } = await updates("[3 1 2] | sort | first");
-    expect(seen.length).toBe(3);
-    expect(seen.map((one) => one.stage)).toEqual(["[3 1 2]", "sort", "first"]);
-    expect(seen[0].rows).toBe(3);
-    // Cells are what a grid draws: words. A number is printed as one.
-    expect(seen[0].values).toEqual([["3"], ["1"], ["2"]]);
-    expect(seen[2].values).toEqual([]);
-  });
-
-  test("and every update carries the whole ledger, so the band draws it whole", async () => {
-    const { partials } = await updates("[3 1 2] | sort | first");
-    const depths = partials.map((details: any) => details.stages.length);
-    expect(depths).toEqual([1, 2, 3]);
-    const ledger = nuViewOf(partials[1])?.stages ?? [];
-    expect(ledger.map((stage) => stage.text)).toEqual(["[3 1 2]", "sort"]);
-    expect(ledger[0].kind).toBe("list");
-    expect(ledger[0].rows).toBe(3);
-    expect(ledger[1].steps).toBeGreaterThan(ledger[0].steps);
-  });
-
-  test("an answer that ran to its end leaves the ledger to the snippet card", async () => {
-    const { result } = await updates("[3 1 2] | sort");
-    expect(nuViewOf(result.details)?.stages).toEqual([]);
-  });
-
-  test("a snippet that stops short keeps the stages it reached", async () => {
-    const { result } = await updates("[3 1 2] | get nope");
-    const view = nuViewOf(result.details);
-    expect(view?.status).toBe("failed");
-    const reached = view?.stages ?? [];
-    expect(reached.map((stage) => stage.text)).toEqual(["[3 1 2]"]);
-  });
-
-  test("and the final answer carries the same figure the last update did", async () => {
-    const { result } = await updates("[3 1 2] | sort");
+  test("the answer carries the figure the pipeline reached", async () => {
+    const { result } = await run("[3 1 2] | sort");
     expect(nuViewOf(result.details)?.cells).toEqual([["1"], ["2"], ["3"]]);
     expect(nuViewOf(result.details)?.status).toBe("ok");
   });
 
+  test("a snippet that stops short says it did not run", async () => {
+    const { result } = await run("[3 1 2] | get nope");
+    expect(nuViewOf(result.details)?.status).toBe("failed");
+  });
+
   test("a value that is nothing says so rather than drawing an empty grid", async () => {
-    const { result } = await updates("[]");
+    const { result } = await run("[]");
     expect(nuViewOf(result.details)?.status).toBe("empty");
     expect(nuViewOf(result.details)?.cells).toEqual([]);
     expect(
@@ -263,7 +222,7 @@ describe("a running pipeline, arriving a stage at a time", () => {
   });
 
   test("JSON text with escaped quotes still parses, through `from json`", async () => {
-    const { result } = await updates(
+    const { result } = await run(
       String.raw`"[{\"n\":1},{\"n\":2}]" | from json`,
     );
     const view = nuViewOf(result.details);

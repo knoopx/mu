@@ -65,11 +65,10 @@ export const NU_CELL_CHARS = 80;
 // whole; the band shows what one band can hold.
 export const NU_TEXT_CHARS = 4_000;
 
-// The two cards a running snippet stands: the words it was asked in, and the
-// stages it reached. Both are capped the way the codemode band caps its script
-// and its call lines, so a long pipeline costs the log a band, not a page.
+// How many lines of the snippet the band draws. The model reads the snippet
+// whole; the band shows what one band can hold, capped the way the codemode band
+// caps its script, so a long pipeline costs the log a band, not a page.
 export const NU_SNIPPET_LINES = 12;
-export const NU_STAGES_DRAWN = 8;
 
 // What a caret call may start. The program runs on its own terms in the folder mu
 // runs in, so the bounds are on the time it takes and the words it writes back:

@@ -1,6 +1,5 @@
-import { Icon, T, useAdwaita, type AdwaitaTheme, type IconName } from "adwaita-gpuix";
+import { Icon, T, useAdwaita, type IconName } from "adwaita-gpuix";
 import { memo, useMemo, type JSX } from "react";
-import type { StyleDesc } from "@gpuix/react";
 import { GridTable } from "../../components/GridTable";
 import { PrintedOutput } from "../../components/ToolPrintedOutput";
 import { QuietLine, ToolCardStack, type ToolCard } from "../../components/ToolCardStack";
@@ -14,26 +13,18 @@ import { toolNoteOf } from "../../lib/agent/toolPreview";
 import {
   previewLineHeight,
 } from "../../lib/ui/transcriptLayout";
-import { mutedText } from "../../lib/ui/theme";
-import {
-  toolToneColor,
-  type ToolRowTone,
-} from "../../lib/ui/toolRowPaint";
-import { toolEllipsis } from "../../lib/ui/toolRows";
-import { glyphForText } from "../../lib/ui/tokens";
+import { type ToolRowTone } from "../../lib/ui/toolRowPaint";
 import { countLabel } from "../../lib/utils/measures";
 import {
   NU_REFUSAL_NOTE,
   NU_SNIPPET_LANGUAGE,
   NU_SNIPPET_LINES,
-  NU_STAGES_DRAWN,
 } from "../constants";
 import { nuSnippetOf, nuViewOf } from "../lib/view";
-import type { NuFigure, NuStage } from "../types";
+import type { NuFigure } from "../types";
 
 // A nu band stands the way the codemode band and a shell line stand: the words
-// the call was asked in on one plate, what came back on another, and while the
-// pipeline still runs the stages it reached on a third. All three are drawn
+// the call was asked in on one plate, what came back on another. Both are drawn
 // before a run ends and stay drawn after it, so the log shows a call arriving,
 // answering, and answering — never a skeleton standing in for an answer.
 
@@ -69,47 +60,6 @@ function SnippetSource({ code }: { code: string }): JSX.Element {
         mode="code"
         language={NU_SNIPPET_LANGUAGE}
       />
-    </div>
-  );
-}
-
-/** What one finished stage answered with, in the fewest figures that say it. */
-function stageAnswerOf(stage: NuStage): string {
-  const value =
-    stage.rows > 0
-      ? `${countLabel(stage.rows)} ${stage.rows === 1 ? "row" : "rows"}`
-      : stage.kind;
-  const steps = `${String(stage.steps)} steps`;
-  return value === "" ? steps : `${value} · ${steps}`;
-}
-
-/** One stage that finished, and what it answered with. The ledger of these is
- * what streams while a pipeline runs, and it is the trail a snippet that
- * stopped short leaves behind. */
-function StageLine({ stage }: { stage: NuStage }): JSX.Element {
-  const t = useAdwaita();
-  return (
-    <div style={stageLine(t)}>
-      <Icon
-        name="check"
-        size={glyphForText(t.type.caption)}
-        color={toolToneColor(t, "ok")}
-      />
-      <T
-        size="caption"
-        color={t.color.text.primary}
-        style={{ ...stageWords(t), flexShrink: 1, minWidth: 0, ...toolEllipsis }}
-      >
-        {stage.text}
-      </T>
-      <div style={stageFill} />
-      <T
-        size="caption"
-        color={mutedText(t)}
-        style={{ ...stageWords(t), flexShrink: 0 }}
-      >
-        {stageAnswerOf(stage)}
-      </T>
     </div>
   );
 }
@@ -165,7 +115,6 @@ export const NuToolRows = memo(function NuToolRows({
   if (!running && figure === null)
     return <ToolUnknownResult item={item} tool={item.name.toLowerCase()} />;
 
-  const stages = figure?.stages ?? [];
   const cells = figure?.cells ?? [];
   const text = figure?.text ?? "";
   const cards: ToolCard[] = [];
@@ -176,33 +125,6 @@ export const NuToolRows = memo(function NuToolRows({
       body: <SnippetSource code={snippet} />,
       notes: [],
     });
-
-  // The stage ledger is the progress of a run: it grows while the snippet runs,
-  // and a snippet that stopped short keeps the trail it made. A clean answer
-  // leaves it out, because the snippet card already holds the same words.
-  if (stages.length > 0 && (running || failed)) {
-    const earlier = Math.max(0, stages.length - NU_STAGES_DRAWN);
-    cards.push({
-      key: "stages",
-      body: (
-        <div style={stageColumn(t)}>
-          {stages.slice(earlier).map((stage, at) => (
-            <StageLine key={`stage-${String(at)}`} stage={stage} />
-          ))}
-        </div>
-      ),
-      notes: [
-        <QuietLine
-          key="stages-earlier"
-          text={
-            earlier > 0
-              ? `${countLabel(earlier)} earlier ${earlier === 1 ? "stage" : "stages"}`
-              : ""
-          }
-        />,
-      ],
-    });
-  }
 
   // A snippet that never ran answers with why it did not, and that reason
   // stands on a card of its own: the card wears the red of a failure, and the
@@ -254,30 +176,3 @@ export const NuToolRows = memo(function NuToolRows({
 
   return <ToolCardStack cards={cards} tail={tail} />;
 });
-
-const stageColumn = (t: AdwaitaTheme): StyleDesc => ({
-  display: "flex",
-  flexDirection: "column",
-  gap: 0,
-  minWidth: 0,
-  flexShrink: 1,
-});
-
-const stageLine = (t: AdwaitaTheme): StyleDesc => ({
-  display: "flex",
-  flexDirection: "row",
-  alignItems: "center",
-  gap: t.space.xs,
-  minHeight: previewLineHeight(t),
-  minWidth: 0,
-  flexShrink: 0,
-});
-
-/** The words of a stage and its figures: both mono, and neither onto a second
- * line — a squeezed stage line loses characters, not legibility. */
-const stageWords = (t: AdwaitaTheme): Partial<StyleDesc> => ({
-  fontFamily: t.type.fontFamilyMono,
-  whiteSpace: "nowrap",
-});
-
-const stageFill: StyleDesc = { flexGrow: 1, flexShrink: 0, minWidth: 0 };

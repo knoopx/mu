@@ -4,19 +4,6 @@
  */
 export type NuStatus = "ok" | "empty" | "failed";
 
-/**
- * One finished pipeline stage: its own words, the steps walked when it
- * answered, the kind of value it answered with, and how many rows that value
- * carried. The band draws one line per stage, so a pipeline that is still
- * running shows how far it got rather than a spinner.
- */
-export interface NuStage {
-  text: string;
-  steps: number;
-  kind: string;
-  rows: number;
-}
-
 export interface NuFigure {
   status: NuStatus;
   // What kind of value the snippet answered with: `list`, `record`, `int`,
@@ -44,11 +31,6 @@ export interface NuFigure {
   // The words the snippet was asked in, kept so a refusal can be read beside the rule that
   // refused it, and so the band can print what was asked before what came back.
   snippet: string;
-  // The stages that finished, in the order they ran. It fills while the
-  // pipeline runs, and it stays filled when the run stopped part-way, so the
-  // band can say how far the snippet got. It stands empty once the answer
-  // stands: the snippet card already holds those same words.
-  stages: NuStage[];
   // Why the snippet did not run, when it did not.
   error: string;
 }
