@@ -12,6 +12,7 @@ import type {
   MemoryPageSurface,
   ToolRowSurface,
   Command,
+  CommandSlot,
 } from "./manifest";
 import type { CallRule, Lens } from "../lenses/types";
 import type { TestProvider } from "../testing/types";
@@ -73,11 +74,11 @@ export interface PluginSlots {
   // What the plugins declare. A command is the unit of this app: it names itself,
   // states itself in its own words, and runs itself, all in the plugin that owns
   // it. `nu` runs them, and nothing under `nu` knows any of their names.
-  commands: Command[];
+  commands: CommandSlot[];
 
   // The one thing this app hands the model as a callable: `nu`, the interpreter.
   // Everything else is reached through it. A second claim on this slot is refused.
-  agent: Command[];
+  agent: CommandSlot[];
 
   toolIcons: Map<string, IconName>;
 
@@ -171,7 +172,7 @@ export interface PluginApi {
    * no plugin declares a command it does not own.
    */
   commands: {
-    register(...command: Command[]): void;
+    register(...command: CommandSlot[]): void;
 
     mark(commandName: string, icon: IconName): void;
 
@@ -198,7 +199,7 @@ export interface PluginApi {
    * declaring a command, never by handing the model another door.
    */
   agent: {
-    tool(...command: Command[]): void;
+    tool(...command: CommandSlot[]): void;
 
     names(): string[];
   };
@@ -412,7 +413,7 @@ export function createPluginHost(
           if (registered.toLowerCase() === name) return plugin;
         return "";
       },
-      register(...commands: Command[]): void {
+      register(...commands: CommandSlot[]): void {
         for (const command of commands) {
           const name = command?.name ?? "";
           if (name.trim() === "")
@@ -429,7 +430,7 @@ export function createPluginHost(
       },
     },
     agent: {
-      tool(...commands: Command[]): void {
+      tool(...commands: CommandSlot[]): void {
         for (const command of commands) {
           const name = command?.name ?? "";
           if (slots.agent.length > 0)

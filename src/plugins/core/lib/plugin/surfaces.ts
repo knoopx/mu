@@ -19,8 +19,9 @@ import {
 import type { ComposerPanelData } from "../composer/panelData";
 import {
   NO_PREVIEW,
-  type Command,
   type BannerBlockSurface,
+  type CommandApi,
+  type CommandSlot,
   type ComposeSurface,
   type PrintedAnswerSurface,
   type CommandSurface,
@@ -28,11 +29,174 @@ import {
   type PanelView,
   type ToolRowSurface,
 } from "./manifest";
+import { NuError, type NuCall, type NuParam } from "../../nu/commands/api";
+import type { NuValue } from "../../nu/lib/values";
+import { plainOf } from "../../nu/lib/values";
+import { tableOf } from "../agent/toolText";
 import type { PluginHost } from "./host";
 
 /** A command, as pi registers it: `how` is how the model may reach it. */
-const handedOver = (command: Command, how: ToolExposure) => ({
-  ...command,
+const isCommandApi = (command: CommandSlot): command is CommandApi =>
+  typeof (command as CommandApi).run === "function";
+
+/** One declared parameter as the schema pi validates a call against. */
+const jsonTypeOf = (type: string): string => {
+  switch (type) {
+    case "bool":
+      return "boolean";
+    case "int":
+      return "integer";
+    case "float":
+      return "number";
+    case "record":
+      return "object";
+    case "list":
+      return "array";
+    case "closure":
+      return "string";
+    default:
+      return "string";
+  }
+};
+
+const schemaOf = (params: readonly NuParam[]): {
+  type: "object";
+  properties: Record<string, unknown>;
+  required: string[];
+} => ({
+  type: "object",
+  properties: Object.fromEntries(
+    params.map((param) => [
+      param.name,
+      { type: jsonTypeOf(param.type), description: param.description },
+    ]),
+  ),
+  required: params.filter((param) => param.required).map((param) => param.name),
+});
+
+/**
+ * The call a pi params bag stands for: every word in the flags, and the
+ * non-switch words also in the order the command stated them, so a run reads
+ * `flag(name)` or `at(index)` and never learns which spelling arrived. A bag
+ * from the bridge carries exactly the words the command was given, and a bag
+ * from the app carries the words the app passed.
+ */
+const callOf = (command: CommandApi, args: Record<string, unknown>): NuCall => {
+  const declared = command.params ?? [];
+  const wanted = [
+    ...new Set([
+      ...declared.filter((param) => param.required).map((param) => param.name),
+      ...declared.map((param) => param.name),
+    ]),
+  ];
+  const flags = new Map<string, NuValue | boolean>();
+  const positional: NuValue[] = [];
+  for (const name of wanted) {
+    const value = args[name];
+    if (value === undefined) continue;
+    flags.set(name, value as NuValue | boolean);
+    if (value !== true && value !== false) positional.push(value as NuValue);
+  }
+  for (const [name, value] of Object.entries(args))
+    if (value !== undefined && !flags.has(name))
+      flags.set(name, value as NuValue | boolean);
+  return {
+    input: null,
+    positional,
+    flags,
+    closure: () => {
+      throw new NuError(`${command.name} takes no closure`);
+    },
+    at: (index: number, wantedWord: string) => {
+      const value = positional[index];
+      if (value === undefined)
+        throw new NuError(
+          `${command.name} wanted ${wantedWord}`,
+          declared.length === 0
+            ? `${command.name} takes no words at all`
+            : `the words it takes, in order: ${wanted.join(", ")}`,
+        );
+      return value;
+    },
+    flag: (name: string) => flags.get(name),
+    readFrom: () => {},
+    commands: () => ({
+      add: () => {},
+      find: () => undefined,
+      names: () => [],
+    }),
+  };
+};
+
+const cellOf = (cell: unknown): string | number | boolean =>
+  typeof cell === "object"
+    ? JSON.stringify(cell)
+    : (cell as string | number | boolean);
+
+/**
+ * The value as words for the surface that reads text: a string stands for
+ * itself, rows of records draw as a table, and anything else answers as JSON.
+ */
+const renderOf = (value: unknown): string => {
+  if (typeof value === "string") return value;
+  if (value === null) return "";
+  if (Array.isArray(value))
+    return tableOf(
+      value.map((row) =>
+        Object.fromEntries(
+          Object.entries(row as Record<string, unknown>).map(([key, cell]) => [
+            key,
+            cellOf(cell),
+          ]),
+        ),
+      ),
+    );
+  if (typeof value === "object")
+    return tableOf([
+      Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([key, cell]) => [
+          key,
+          cellOf(cell),
+        ]),
+      ),
+    ]);
+  return JSON.stringify(value);
+};
+
+/**
+ * The pi surface a command is handed over as: a command in the command api is
+ * synthesized into one — a parameters schema and an `execute` derived from it —
+ * and one still on the pi surface is itself, unchanged.
+ */
+export function surfaceOf(command: CommandSlot) {
+  return isCommandApi(command)
+    ? {
+        name: command.name,
+        icon: command.icon,
+        label: command.label,
+        description: command.description,
+        promptSnippet: command.promptSnippet,
+        promptGuidelines: command.promptGuidelines,
+        executionMode: command.executionMode,
+        // The declared parameters ride along, so the bridge hands a snippet the
+        // command's own words for them instead of re-reading a schema.
+        params: command.params,
+        parameters: schemaOf(command.params ?? []),
+        async execute(_toolCallId: string, args: Record<string, unknown>) {
+          // The run answers in the command api's own values; the surface that
+          // needs words and the bands that read details get the plain form.
+          const value = plainOf(await command.run(callOf(command, args)));
+          return {
+            content: [{ type: "text", text: renderOf(value) }],
+            details: value,
+          };
+        },
+      }
+    : { ...command };
+}
+
+const handedOver = (command: CommandSlot, how: ToolExposure) => ({
+  ...surfaceOf(command),
   exposure: how,
 });
 

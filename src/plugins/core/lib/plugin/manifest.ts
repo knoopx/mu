@@ -7,6 +7,8 @@ import type { Shortcut } from "adwaita-gpuix/shortcuts";
 import type { ToastFn } from "adwaita-gpuix";
 import type { IconName } from "adwaita-gpuix";
 import type { TSchema } from "typebox";
+import type { NuCall, NuParam } from "../../nu/commands/api";
+import type { NuValue } from "../../nu/lib/values";
 import type { ToolRowCell } from "../ui/toolRowPaint";
 import type { FileListState } from "../../hooks/useFileList";
 import type {
@@ -29,6 +31,35 @@ import type { PluginApi } from "./host";
 export const NO_PREVIEW = Symbol("the header states nothing beyond its name");
 
 /**
+ * One command, as the plugin that owns it declares it: the command api itself —
+ * the same api the regular built-in nu commands implement. A command names
+ * itself, states itself in its own words, states its parameters the way Nushell
+ * states them, and runs: `run` takes the call and answers a value, and that
+ * value is what crosses the pipe. The pi surface a session needs — a parameters
+ * schema and an `execute` — is derived from this at the seam that hands it over,
+ * so a command is written once, in command words, and no translation reads its
+ * answer.
+ *
+ * It is not a callable the model is handed: the `exposure`, `namespace`,
+ * `defaultActive` and `prepareLoadout` a pi tool uses to say how the model
+ * reaches it are not part of a command, because a command is not reached that
+ * way. It is run — by `nu`, in a snippet, or by the app itself.
+ */
+export interface CommandApi {
+  name: string;
+  icon: IconName;
+  label?: string;
+  description?: string;
+  promptSnippet?: string;
+  promptGuidelines?: readonly string[];
+  executionMode?: "sequential" | "parallel";
+  /** The parameters, stated the way Nushell states them: `help <name>` and the run read them. */
+  params?: readonly NuParam[];
+  /** The run: the call in, the value out. The signature a built-in answers with. */
+  run(call: NuCall): NuValue | Promise<NuValue>;
+}
+
+/**
  * One command, as the plugin that owns it declares it.
  *
  * A command names itself, states itself in its own words, declares its own
@@ -48,6 +79,9 @@ export interface Command<
 > {
   icon: IconName;
 }
+
+/** What the command slots take: the command api, and the pi surface until a plugin moves. */
+export type CommandSlot = CommandApi | Command<any, any, any>;
 
 export interface ToolRowSurface {
   key: string;

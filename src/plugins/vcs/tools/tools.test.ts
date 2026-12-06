@@ -31,27 +31,23 @@ import { vcsFileSplitCommand } from "./vcsFileSplit";
 import { vcsHunkListCommand } from "./vcsHunkList";
 import { vcsHunkSplitCommand } from "./vcsHunkSplit";
 import { vcsLogCommand } from "./vcsLog";
+import { surfaceOf } from "../../core/lib/plugin/surfaces";
+import type { CommandSlot } from "../../core/lib/plugin/manifest";
 import { vcsNewCommand } from "./vcsNew";
 import { vcsOplogCommand } from "./vcsOplog";
 import { vcsSquashCommand } from "./vcsSquash";
 
-type Command = {
-  name: string;
-  icon: string;
-  label: string;
-  description: string;
-  promptSnippet?: string;
-  promptGuidelines?: string[];
-  executionMode?: string;
-  parameters: { properties: Record<string, unknown>; required?: string[] };
-  execute: (...args: any[]) => Promise<unknown>;
-};
-
 async function call(
-  command: Command,
+  command: CommandSlot,
   params: Record<string, unknown>,
 ): Promise<{ text: string; details: Record<string, unknown> }> {
-  const result = (await command.execute("call", params, undefined)) as {
+  const result = (await (surfaceOf(command) as unknown as {
+    execute: (
+      toolCallId: string,
+      args: Record<string, unknown>,
+      signal?: unknown,
+    ) => Promise<unknown>;
+  }).execute("call", params, undefined)) as unknown as {
     content: { type: string; text?: string }[];
     details: unknown;
   };
@@ -69,7 +65,7 @@ async function call(
 // at a time.
 const COMMANDS: [
   string,
-  Command,
+  CommandSlot,
   string,
   "parallel" | "sequential",
   string[],
@@ -128,7 +124,7 @@ describe("the vcs tools' shape", () => {
 
   test("each carries words that are not empty", () => {
     for (const [, command] of COMMANDS) {
-      expect(command.description.length).toBeGreaterThan(0);
+      expect((command.description ?? "").length).toBeGreaterThan(0);
       expect(command.promptSnippet?.length ?? 0).toBeGreaterThan(0);
       expect(Array.isArray(command.promptGuidelines)).toBe(true);
       expect(command.promptGuidelines?.length ?? 0).toBeGreaterThan(0);
@@ -137,10 +133,15 @@ describe("the vcs tools' shape", () => {
 
   test("each declares the parameters it answers to, and the ones a call must carry", () => {
     for (const [, command, , , properties, required] of COMMANDS) {
-      expect(Object.keys(command.parameters.properties).sort()).toEqual(
+      const surface = surfaceOf(command);
+      const parameters = (surface.parameters ?? {}) as unknown as {
+        properties?: Record<string, unknown>;
+        required?: string[];
+      };
+      expect(Object.keys(parameters.properties ?? {}).sort()).toEqual(
         [...properties].sort(),
       );
-      expect([...(command.parameters.required ?? [])].sort()).toEqual(
+      expect([...(parameters.required ?? [])].sort()).toEqual(
         [...required].sort(),
       );
     }
@@ -154,7 +155,7 @@ describe("outside a repository every vcs tool says so", () => {
 
   // Each row carries just enough to reach the question "is this a repository?":
   // the writing tools check their own inputs first, so those are given valid shapes.
-  const REACHES_REPO_QUESTION: [string, Command, Record<string, unknown>][] = [
+  const REACHES_REPO_QUESTION: [string, CommandSlot, Record<string, unknown>][] = [
     [VCS_LOG_TOOL, vcsLogCommand, {}],
     [VCS_FILE_DIFF_TOOL, vcsFileDiffCommand, { path: "*", from: "@" }],
     [VCS_FILE_HISTORY_TOOL, vcsFileHistoryCommand, { path: "src/a.ts" }],
@@ -177,7 +178,10 @@ describe("outside a repository every vcs tool says so", () => {
     test(`${name} answers that the folder is not a repository`, async () => {
       const answer = await call(command, params);
       expect(answer.details.status).toBe("unsupported");
-      expect(answer.text).toBe(NOT_A_REPO);
+      // A command in the command api answers with its value, and the surface
+      // renders the words inside it; a tool still on the pi surface answers with
+      // the words alone. Both carry them.
+      expect(answer.text).toContain(NOT_A_REPO);
     });
   }
 });

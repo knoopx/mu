@@ -52,7 +52,10 @@ function commandsOf(session: ToolSession): NuCommand[] {
   for (const tool of session.tools) {
     if (!isDeclared(tool.name)) continue;
     const name = tool.name;
-    const params = paramsOf(tool);
+    // A command that declared the command api states its own parameters; a tool
+    // still on the pi surface gets its schema read, and its JSON type words are
+    // stated the way Nushell states them.
+    const params = tool.params ?? paramsOf(tool);
     commands.push({
       name,
       summary: summaryOf(tool),
@@ -86,7 +89,20 @@ function summaryOf(tool: DeclaredCommand): string {
     : clause || (tool.label ?? tool.name);
 }
 
-/** A tool's schema, stated the way `help commands` states parameters. */
+/**
+ * A tool's schema, stated the way `help commands` states parameters. The schema
+ * speaks JSON's words for its types; Nushell states its own, so `integer` is
+ * `int` and `boolean` is `bool` here, and a word Nushell does not answer to is
+ * left as it stands.
+ */
+const NU_TYPE_WORDS: Record<string, string> = {
+  integer: "int",
+  number: "float",
+  boolean: "bool",
+  array: "list",
+  object: "record",
+};
+
 function paramsOf(tool: DeclaredCommand): NuParam[] {
   const schema = (tool.parameters ?? {}) as {
     properties?: Record<string, Record<string, unknown>>;
@@ -95,7 +111,9 @@ function paramsOf(tool: DeclaredCommand): NuParam[] {
   const required = new Set(schema.required ?? []);
   return Object.entries(schema.properties ?? {}).map(([name, shape]) => ({
     name,
-    type: String(shape?.type ?? "any"),
+    type:
+      NU_TYPE_WORDS[String(shape?.type ?? "")] ??
+      String(shape?.type ?? "any"),
     required: required.has(name),
     description: String(shape?.description ?? ""),
   }));

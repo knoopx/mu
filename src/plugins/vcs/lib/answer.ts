@@ -40,3 +40,33 @@ export const unresolvedResult = <D extends VcsAnswer>(
   blank: VcsBlank<D>,
   rev: string,
 ): AgentToolResult<D> => failedResult(blank, `cannot resolve revision ${rev}`);
+
+/**
+ * The same answers as values: a command in the command api answers with its
+ * details and nothing else, and the surface that needs words renders them.
+ */
+function answeredValue<D extends VcsAnswer>(
+  blank: VcsBlank<D>,
+  status: VcsToolStatus,
+  error: string,
+): D {
+  return { ...blank, status, error } as unknown as D;
+}
+
+export const noRepo = <D extends VcsAnswer>(blank: VcsBlank<D>): D =>
+  answeredValue(blank, "unsupported", NOT_A_REPO);
+
+export const failed = <D extends VcsAnswer>(
+  blank: VcsBlank<D>,
+  error: string,
+): D => answeredValue(blank, "failed", error);
+
+export const missing = <D extends VcsAnswer>(
+  blank: VcsBlank<D>,
+  parameter: string,
+): D => failed(blank, `missing required parameter: ${parameter}`);
+
+export const unresolved = <D extends VcsAnswer>(
+  blank: VcsBlank<D>,
+  rev: string,
+): D => failed(blank, `cannot resolve revision ${rev}`);

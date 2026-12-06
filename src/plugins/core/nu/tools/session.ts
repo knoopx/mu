@@ -10,6 +10,7 @@
 // model makes, so the same validation, hooks, permission checks and guardrails
 // apply to whatever a command ends up asking.
 import { ownerOf } from "./ownership";
+import type { NuParam } from "../commands/api";
 
 /** A tool as the session declares it: the parts a tool is known by. */
 export interface DeclaredCommand {
@@ -17,6 +18,8 @@ export interface DeclaredCommand {
   label?: string;
   description?: string;
   promptSnippet?: string;
+  /** The parameters as the command stated them, when it declared the command api. */
+  params?: readonly NuParam[];
   parameters?: {
     properties?: Record<string, unknown>;
     required?: string[];
@@ -55,6 +58,7 @@ export function sessionFrom(ctx: CallContext, signal?: AbortSignal): ToolSession
         label: declared.label,
         description: declared.description,
         promptSnippet: declared.promptSnippet,
+        params: declared.params,
         parameters: declared.parameters,
       };
     }),
