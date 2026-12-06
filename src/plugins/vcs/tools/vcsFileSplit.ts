@@ -92,12 +92,13 @@ export const vcsFileSplitCommand: Command<
     "commit that keeps the original description. `insertAfter` places the second commit after " +
     "a given revision instead of on top of the one being split. The result reports the state " +
     "before the split and both commits after it, by commit hash and change id. If the file " +
-    "list matches nothing, the result is `empty-selected` and no empty commit is created. " +
+    "list matches nothing, the result is `empty-selected`, and that answer comes after the split " +
+    "has already run: the revision is left split with an empty first commit. " +
     "This call writes to the repository: run it only when the user asked for the split.",
   promptSnippet: "Split a revision and put the named files in the lower commit",
   promptGuidelines: [
     "Run file split only on an explicit request from the user: an instruction from the changes panel, or the user's own words.",
-    'Read the patch first with vcs-file-diff(path="*"). The files you name must be files the revision changes, or the result is `empty-selected`.',
+    'Read the patch first with vcs-file-diff --path "*" --from <rev>. The files you name must be files the revision changes, or the result is `empty-selected`.',
     "Fix a wrong split by editing the files, not by rewriting more commits.",
     "To move part of one file, list hunks with vcs-hunk-list and split with vcs-hunk-split.",
   ],

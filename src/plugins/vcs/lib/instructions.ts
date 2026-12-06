@@ -23,7 +23,8 @@ const shortId = (changeId: string): string =>
 const shortIds = (changeIds: string[]): string =>
   changeIds.map(shortId).join(", ");
 
-const jjDiff = (changeId: string): string => `jj diff -r ${shortId(changeId)}`;
+const patchOf = (changeId: string): string =>
+  `vcs-file-diff --path "*" --from ${shortId(changeId)}`;
 
 const quoted = (text: string): string =>
   `"${text.replace(/\s+/g, " ").trim()}"`;
@@ -47,10 +48,10 @@ export function describeInstruction(
 
     ...targets.map(
       (id, index) =>
-        `- read it with \`${jjDiff(id)}\` — currently ${described(currentDescriptions[index] ?? "")}`,
+        `- read it with \`${patchOf(id)}\` — currently ${described(currentDescriptions[index] ?? "")}`,
     ),
     ids.length === 1 ? authoring : authoringEach,
-    `Then call \`${VCS_DESCRIBE_TOOL}(hash, message)\` once per change, with hash set to that change id.`,
+    `Then call \`${VCS_DESCRIBE_TOOL} --hash <change id> --message "..."\` once per change.`,
     bounds,
   ].join("\n");
 }
@@ -60,12 +61,12 @@ export function splitChangeInstruction(
   description: string,
 ): string {
   const id = shortId(changeId);
-  const read = `Read the change first with \`${jjDiff(changeId)}\` — it is ${described(description)}, and the split must name files it actually changes.`;
+  const read = `Read the change first with \`${patchOf(changeId)}\` — it is ${described(description)}, and the split must name files it actually changes.`;
   return [
     `Split change ${id}.`,
     read,
-    `Split it into coherent commits by file: group the files it changes so each commit does one thing, then call \`${VCS_FILE_SPLIT_TOOL}(rev, files, message)\` once per group — the named files go to the first/bottom commit with your message, everything else stays in the second/top commit with the description above.`,
-    `Chain the calls: each \`rev\` is the remaining change id the previous call reported, and stop when one group is left.`,
+    `Split it into coherent commits by file: group the files it changes so each commit does one thing, then call \`${VCS_FILE_SPLIT_TOOL} --rev <id> --files <path> --message "..."\` once per group — the named files go to the first/bottom commit with your message, everything else stays in the second/top commit with the description above.`,
+    `Chain the calls: each \`--rev\` is the remaining change id the previous call reported, and stop when one group is left.`,
     `${authoring} ${noInsertAfter} Report the commits you made, with their change ids and files.`,
     bounds,
   ].join("\n");
@@ -79,8 +80,8 @@ export function splitHunksInstruction(
   const id = shortId(changeId);
   return [
     `Split hunks on \`${path}\` in change ${id}.`,
-    `List that file's hunks first with \`${VCS_HUNK_LIST_TOOL}(rev="${id}", files="${path}")\`, and read the change with \`${jjDiff(changeId)}\` — it is ${described(description)}.`,
-    `Pick the hunks that form one coherent change and call \`${VCS_HUNK_SPLIT_TOOL}(rev="${id}", hunks=["${path}=hunk-..."], message)\`, using the full \`hunk-\` ids from that listing — a stale or truncated id matches nothing.`,
+    `List that file's hunks first with \`${VCS_HUNK_LIST_TOOL} --rev ${id} --files "${path}"\`, and read the change with \`${patchOf(changeId)}\` — it is ${described(description)}.`,
+    `Pick the hunks that form one coherent change and call \`${VCS_HUNK_SPLIT_TOOL} --rev ${id} --hunks "${path}=hunk-..." --message "..."\`, using the full \`hunk-\` ids from that listing — a stale or truncated id matches nothing.`,
     `${authoring} ${noInsertAfter}`,
     `The selected hunks stay in ${id} and take your message; the rest move to a new child commit stacked on top. Report which hunks moved and which stayed, with both change ids.`,
     bounds,

@@ -140,7 +140,7 @@ export const vcsSquashCommand: Command<typeof Parameters, VcsSquashDetails> = {
     "change.",
   promptSnippet: "Fold one revision into another and describe the result",
   promptGuidelines: [
-    'Read both revisions first, with vcs-log and vcs-file-diff(path="*"), so the new description says what the merged change does.',
+    'Read both revisions first, with vcs-log and vcs-file-diff --path "*" --from <rev>, so the new description says what the merged change does.',
     "Name the revision that keeps its id as `into`: it keeps its bookmarks, takes any bookmark the folded revision carried, and the revision named `from` is abandoned.",
     "Check where a bookmark stands before folding: a fold that abandons a named revision moves that name, it does not drop it.",
     "Run squash only on an explicit request from the user: their own words, or the change stack panel.",

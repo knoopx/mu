@@ -20,7 +20,7 @@ the command line.
 
 jj keeps what it rewrites. An abandoned change, a superseded commit and every operation stay
 readable, so a mistake is recoverable — but restoring an operation moves the whole workspace back,
-not one change. Take the restore point before a chain of writes (\`vcs-oplog(limit: 1)\` answers the
+not one change. Take the restore point before a chain of writes (\`vcs-oplog --limit 1\` answers the
 newest operation id) and leave it in the transcript; the human restores it with \`jj op restore <id>\`.
 
 ## Where the \`vcs-*\` commands stand
@@ -30,7 +30,15 @@ it: \`vcs-new "feat(vcs): read the fold as one change"\`. A session opened with 
 active can also call them as tools. When a \`vcs-*\` name is not in the tool list, do not go looking
 for it elsewhere: run it as a command, and \`help vcs-new\` answers the words it takes.
 
-## Open a change before the work: \`vcs-new(message)\`
+Every argument goes in the way nu takes one: a value after the name, or \`--flag value\` for a named
+one — \`vcs-file-diff --path "*" --from <rev>\`, \`vcs-log --oldest_first --limit 5\`. A call written
+\`name(key=value)\` is not nu: it does not parse, and the bare \`key=value\` form hands the tool the
+whole \`key=value\`, so a revset call fails on the \`key=\`. Read the names from \`help <tool>\` rather
+than recalling them. Never sound out a write tool's syntax with a throwaway call either: a write
+tool writes whatever it is handed, and a mangled file list still splits, leaving empty changes in
+the line.
+
+## Open a change before the work: \`vcs-new --message\`
 
 jj files every edit in the working copy, so a session that never opens a change ends with one change
 carrying the parser, the icon fix and the README. One change is one thing the repository can name,
@@ -62,21 +70,22 @@ user asks for.
 
 - \`vcs-log\` answers change id, commit hash, author, date, the description's first line, parents,
   bookmarks and tags. Start there, and read the patch of what you are about to change with
-  \`vcs-file-diff(path="*")\`.
+  \`vcs-file-diff --path "*"\`.
 - A big change answers megabytes. Do the reading inside one codemode script and return only the
   summary, never the text. Grep the patch for \`^diff --git\` for the complete file list, with its
   delete and rename markers.
 - Never name a file you did not see in the patch. A fileset that matches nothing answers
-  \`empty-selected\` and writes nothing.
+  \`empty-selected\`, and that answer comes after the write: the revision is already split and the
+  empty commit is already in the line. Count the group against the patch before the call, not after.
 - An unscoped \`vcs-log\` also prints superseded predecessors: several rows sharing one change id with
   old commit hashes. That is not a duplicated write, and those rows are not in parent order. One
-  change's own row is \`vcs-log(rev=<change id>)\`.
+  change's own row is \`vcs-log --rev <change id>\`.
 - A revset with no right side, such as \`A..\`, lists visible heads, and one of them may not be an
   ancestor of \`@\`; confirm with \`ancestors(@)\` before treating it as part of the line.
 - \`vcs-conflicts\` answers before and after a rewrite, and \`vcs-oplog\` answers what was done to the
   repository and when.
 
-## Fold changes with \`vcs-squash(from, into, message)\`
+## Fold changes with \`vcs-squash --from --into --message\`
 
 Group by follow-up, not by topic: a later change belongs in an earlier one when it edits what that
 one added — a fix a few commits down, a reflow of the tests the feature wrote, a leftover of a
@@ -143,7 +152,7 @@ Content must not move when only the shape does.
   disjoint and must sum to the original patch's list. A rename is listed once in the patch and once
   in the commit that carried it, so compare on the new path.
 - Then \`vcs-conflicts\`, then \`vcs-log\` for the new count, then check where each bookmark landed.
-- Read the result back with \`vcs-log(oldest_first=true)\` when you want the chain in parent order.
+- Read the result back with \`vcs-log --oldest_first\` when you want the chain in parent order.
 
 ## Where the guardrails bite
 
