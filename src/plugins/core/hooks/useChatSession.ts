@@ -10,6 +10,7 @@ import {
   type TranscriptItem,
 } from "../lib/agent/transcriptState";
 import { errMsg } from "../lib/utils/errMsg";
+import { createDeltaCoalescer } from "../lib/agent/deltaCoalescer";
 import type {
   BashRunSink,
   ChatSessionEffects,
@@ -35,6 +36,12 @@ export function useChatSession(
   effects: ChatSessionEffects = { notify: () => {} },
 ): ChatSessionState {
   const { items, isStreaming, dispatch } = useTranscriptState();
+  // A stream answers in tokens, and a log that moved for every token walked its
+  // whole height once per token. Every action of the log passes through here:
+  // the pieces of one burst gather and move the log once per window, and
+  // anything else moves it now, behind whatever has gathered, so the order of
+  // the log never changes.
+  const coalescer = useMemo(() => createDeltaCoalescer(dispatch), [dispatch]);
   const [session, setSession] = useState<ChatSession | null>(null);
   const [sessionStreaming, setSessionStreaming] = useState(false);
   const [ready, setReady] = useState(false);
@@ -48,9 +55,9 @@ export function useChatSession(
 
   const system = useCallback(
     (text: string): void => {
-      dispatch({ type: "system", text });
+      coalescer.push({ type: "system", text });
     },
-    [dispatch],
+    [coalescer],
   );
 
   // The path one command line moves the log through: a row opens when the line
@@ -61,15 +68,15 @@ export function useChatSession(
     () => ({
       start: (command: string): string => {
         const id = nextItemId("bash");
-        dispatch({ type: "bash_start", id, command, ts: Date.now() });
+        coalescer.push({ type: "bash_start", id, command, ts: Date.now() });
         return id;
       },
 
       append: (id: string, piece: string): void =>
-        dispatch({ type: "bash_delta", id, delta: piece }),
+        coalescer.push({ type: "bash_delta", id, delta: piece }),
 
       finish: (id: string, run) =>
-        dispatch({
+        coalescer.push({
           type: "bash_end",
           id,
           command: run.command,
@@ -79,27 +86,27 @@ export function useChatSession(
           ts: Date.now(),
         }),
     }),
-    [dispatch],
+    [coalescer],
   );
 
   const restore = useCallback((): void => {
     const current = sessionRef.current;
     if (current === null) return;
-    dispatch({ type: "restore", items: current.transcript() });
-    dispatch({ type: "settled", aborted: false });
-  }, [dispatch]);
+    coalescer.push({ type: "restore", items: current.transcript() });
+    coalescer.push({ type: "settled", aborted: false });
+  }, [coalescer]);
 
   const commands = useChatSessionCommands({
     session: () => sessionRef.current,
     system,
     restore,
     clearLog: () => {
-      dispatch({ type: "clear" });
-      dispatch({ type: "settled", aborted: false });
+      coalescer.push({ type: "clear" });
+      coalescer.push({ type: "settled", aborted: false });
     },
     effects: () => effectsRef.current,
     recordPrompt: (text, images) =>
-      dispatch({
+      coalescer.push({
         type: "user",
         text,
         ts: Date.now(),
@@ -120,10 +127,10 @@ export function useChatSession(
           return;
         }
         sessionRef.current = next;
-        dispatch({ type: "restore", items: next.transcript() });
+        coalescer.push({ type: "restore", items: next.transcript() });
         setSessionStreaming(next.streaming());
         unsubscribe = next.subscribe((event: AgentSessionEvent) => {
-          for (const action of mapEvent(event, mapCtx)) dispatch(action);
+          for (const action of mapEvent(event, mapCtx)) coalescer.push(action);
         });
         setSession(next);
         setSessionStart(Date.now());
@@ -135,6 +142,7 @@ export function useChatSession(
     return () => {
       cancelled = true;
       unsubscribe?.();
+      coalescer.dispose();
       const current = sessionRef.current;
       sessionRef.current = null;
       setSession(null);
@@ -149,7 +157,7 @@ export function useChatSession(
     ready,
     session,
     sessionStart,
-    dispatch,
+    dispatch: coalescer.push,
     system,
     ...commands,
   };
