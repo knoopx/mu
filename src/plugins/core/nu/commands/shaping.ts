@@ -132,11 +132,25 @@ export const SHAPING_COMMANDS: readonly NuCommand[] = [
     run: (call) => {
       const name = pathText(call.at(0, "a column name"));
       if (isRecord(call.input)) return readCell(call.input, name) ?? null;
-      // `get 0` on a list is that row, which is what the number reads as.
-      if (/^\d+$/.test(name)) return rowsOf(call.input)[Number(name)] ?? null;
+      const rows = rowsOf(call.input);
+      // A cell path is its steps joined by points, and the real shell reads it
+      // that way on a table too: `get 0.a` is row 0 and the column a under it.
+      // Reading `0.a` as one column name refused it, and read `0.b` as row 0.
+      const steps = name.split(".").filter((step) => step !== "");
+      if (/^\d+$/.test(steps[0] ?? "")) {
+        // `get 0` on a list is that row, which is what the number reads as.
+        const row = rows.at(Number(steps[0]));
+        if (row === undefined)
+          throw new NuError(
+            `there is no row ${steps[0]} in this table`,
+            `it has ${String(rows.length)} rows`,
+          );
+        return steps.length === 1
+          ? row
+          : (readCell(row, steps.slice(1).join(".")) ?? null);
+      }
       // A dotted word is a path through the row, so `get size.wide` reads the same
       // way `$row.size.wide` does.
-      const rows = rowsOf(call.input);
       const found = rows
         .map((row) => readCell(row, name))
         .filter((value) => value !== undefined) as NuValue[];
@@ -504,7 +518,9 @@ export const WALK_COMMANDS: readonly NuCommand[] = [
     summary: "the rows from the front, while a closure keeps them",
     params: [one("closure", "closure", true, "asked of every row")],
     run: async (call) =>
-      listOf(rowsOf(call.input).slice(0, await walked(call, "take while", false))),
+      listOf(
+        rowsOf(call.input).slice(0, await walked(call, "take while", false)),
+      ),
   }),
   stated({
     name: "take until",
@@ -512,7 +528,9 @@ export const WALK_COMMANDS: readonly NuCommand[] = [
     summary: "the rows from the front, until a closure keeps one",
     params: [one("closure", "closure", true, "asked of every row")],
     run: async (call) =>
-      listOf(rowsOf(call.input).slice(0, await walked(call, "take until", true))),
+      listOf(
+        rowsOf(call.input).slice(0, await walked(call, "take until", true)),
+      ),
   }),
   stated({
     name: "skip while",

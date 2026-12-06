@@ -14,21 +14,21 @@ import { paintOf } from "../lib/answer";
 import { programStarterFor } from "./programGateway";
 import { sourceLanguageOf } from "../lib/language";
 import { commandsForSnippet } from "../commands/environment";
-import { runScript } from "../lib/eval";
+import { loopInPipelineOf, runScript } from "../lib/eval";
 import { parseNu } from "../lib/grammar";
 import { NuError } from "../commands/api";
 import { renderValue } from "../lib/render";
 import { sessionFrom } from "./session";
 import { toolSource } from "./toolSource";
 import { isList, typeOf, type NuValue } from "../lib/values";
-import type { NuFigure, NuStage, NuStatus } from "../types";
+import type { NuFigure, NuStatus } from "../types";
 
 const Parameters = Type.Object({
   snippet: Type.String({
     minLength: 1,
     maxLength: MAX_SNIPPET_CHARS,
     description:
-      "One Nushell pipeline: stages joined by `|`, each a command that exists here. " +
+      "One Nushell pipeline: elements joined by `|`, each a command that exists here. " +
       "Values are numbers, strings, bools, nothing, lists `[1 2]`, records `{a: 1}`, " +
       "ranges `1..3` and tables `[[n, v]; [a, 1]]`; `let` binds a name and `def` " +
       "defines a helper for this snippet only.",
@@ -51,11 +51,10 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
     "`update`, `transpose`, `compact`, `enumerate`), the strings (`lines`, `split row`, " +
     "`split column`, `str join`, `str replace`, `str contains`), the math (`length`, " +
     "`math sum`, `math avg`, `math min`, `math max`), the formats (`from json`, " +
-    "`from csv`, `from tsv`), the viewer " +
-    "(`table`), and the files (`open`, `save`, `ls`, `path exists`). A file name with no " +
+    "`from csv`, `from tsv`), and the files (`open`, `save`, `ls`, `path exists`). A file name with no " +
     "folder in it is read beside the folder mu runs in, an absolute path is taken as " +
     "written, and `open` answers the shape its name says — `.json`, `.jsonl`, `.csv`, " +
-    "`.tsv` become values, and `--raw` keeps the words. A caret starts a program the way Nushell does it — `^bun run typecheck` — with the value the pipeline carries on its stdin and what the program wrote on stdout as the value of the stage. The person is asked before any program starts: a guardrail stands on every caret call, the refusal names `guardrails-permit`, and the snippet runs once they stand that guard down for one call. What is still refused: `http`, " +
+    "`.tsv` become values, and `--raw` keeps the words. A caret starts a program the way Nushell does it — `^bun run typecheck` — with the value the pipeline carries on its stdin and what the program wrote on stdout as the value of the last element. The person is asked before any program starts: a guardrail stands on every caret call, the refusal names `guardrails-permit`, and the snippet runs once they stand that guard down for one call. What is still refused: `http`, " +
     "`sys`, `ps`, `$env` and `$nu` — a name that is not a command here is " +
     "refused, and the refusal lists the ones that are. `help commands` answers the same " +
     "list as a value, and `help <name>` answers one command: its line, its family, its plugin's own advice and " +
@@ -79,7 +78,7 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
     "A command asks once, so shape its answer in the pipeline rather than asking the " +
       "same command twice.",
     "One snippet, one question: the answer is the snippet's last value, so end with the " +
-      "stage whose value you want and let the rest feed it.",
+      "element whose value you want and let the rest feed it.",
     "A file is read once and shaped after: `open rows.csv | get size | math sum` parses " +
       "the shape the name says, and `open notes.md --raw` is the way to read it as words. " +
       "`save` will not replace a file that stands there — say `--force` to replace it or " +
@@ -102,40 +101,17 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
     const commands = commandsForSnippet([toolSource(session)]);
     const available = commands.names();
 
-    // Every finished stage hands its answer up, so the band under the cursor
-    // draws a pipeline a stage at a time rather than all at once at the end. The
-    // ledger of finished stages rides every update and every refusal, so the band
-    // says how far the snippet got: while it runs, and after it stopped short.
-    const reached: NuStage[] = [];
     // The files this snippet read, in the order it read them. This is the only
     // basis there is for naming the language its answer words are written in,
     // so it stands for the whole run and is never guessed at afterwards.
     const opened: string[] = [];
-    const publish = (value: NuValue, steps: number, stage: string): void => {
-      if (onUpdate === undefined) return;
-      const paint = paintOf(value);
-      reached.push({
-        text: stage,
-        steps,
-        kind: typeOf(value),
-        rows: paint.rows,
-      });
-      const partial = figureOf({
-        snippet,
-        value,
-        steps,
-        stages: [...reached],
-        commands: available,
-        reads: [...opened],
-      });
-      onUpdate({
-        content: [{ type: "text", text: renderValue(value, 600) }],
-        details: partial,
-      });
-    };
-
     try {
       const { tree } = await parseNu(snippet);
+      // A loop standing where the shell will not take one is refused under the
+      // shell's own words, not as a parse failure: the snippet parsed, and what it
+      // says is something this pipeline cannot hold.
+      const looped = loopInPipelineOf(tree);
+      if (looped !== null) return refused(snippet, available, looped);
       if (tree.rootNode.hasError)
         return refused(
           snippet,
@@ -145,21 +121,22 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
 
       const { value, steps } = await runScript(tree, {
         commands,
+        // The turn's own stop press: Escape halts the snippet, and it has to
+        // halt the program the snippet started too. Without it the signal ends
+        // here, the program runs on past the press, and the only thing that
+        // stops it is the timeout.
+        signal,
         // A caret starts a program only past the person at the window.
         startProgram: programStarterFor(toolCallId),
         maxSteps: MAX_STEPS,
         maxItems: MAX_ITEMS,
         onRead: (path) => opened.push(path),
-        onStage: (stage) => publish(stage.value, stage.steps, stage.text),
       });
 
       const figure = figureOf({
         snippet,
         value,
         steps,
-        // The answer stands: the ledger is the snippet over again, so the band
-        // keeps two cards, the words asked and the value that came back.
-        stages: [],
         commands: available,
         reads: [...opened],
       });
@@ -176,7 +153,7 @@ export const nuTool: Command<typeof Parameters, NuFigure> = {
           : error instanceof Error
             ? error.message
             : String(error);
-      return refused(snippet, available, refusal, reached);
+      return refused(snippet, available, refusal);
     }
   },
 };
@@ -185,7 +162,6 @@ function figureOf(asked: {
   snippet: string;
   value: NuValue;
   steps: number;
-  stages: NuStage[];
   commands: string[];
   reads: string[];
 }): NuFigure {
@@ -209,7 +185,6 @@ function figureOf(asked: {
     source: paint.text === "" ? "" : sourceLanguageOf(asked.reads),
     commands: asked.commands,
     snippet: asked.snippet,
-    stages: asked.stages,
     error: "",
   };
 }
@@ -218,7 +193,6 @@ function refused(
   snippet: string,
   commands: string[],
   reason: string,
-  stages: NuStage[] = [],
 ) {
   return toolResult(`The snippet did not run: ${reason}`, {
     status: "failed",
@@ -232,7 +206,6 @@ function refused(
     source: "",
     commands,
     snippet,
-    stages,
     error: reason,
   } satisfies NuFigure);
 }

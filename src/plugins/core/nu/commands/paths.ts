@@ -35,6 +35,16 @@ function partsOf(path: string): { root: string; steps: string[] } {
 const wordsOf = (root: string, steps: readonly string[]): string =>
   root + steps.join("/");
 
+/** One word appended to a path the way Rust's `Path::push` appends it: an
+ * absolute word takes the place of the path rather than joining it, and a word
+ * like `..` stays the word it is, because the real shell leaves it to stand. */
+const appended = (path: string, word: string): string =>
+  word.startsWith("/")
+    ? word
+    : path === "" || path.endsWith("/")
+      ? `${path}${word}`
+      : `${path}/${word}`;
+
 /** One path at a time: rows of paths answer rows of answers. */
 const eachPath = (
   call: Parameters<NuCommand["run"]>[0],
@@ -166,9 +176,20 @@ export const PATH_COMMANDS: readonly NuCommand[] = [
     family: "path",
     summary: "the parts of a path, back into one path",
     // The parts arrive as rows, which is what `path split` answers and what a filter
-    // has usually walked between them, or as the record `path parse` answered. One
-    // word is refused: joining one word is that word, and the snippet can say it.
+    // has usually walked between them, or as the record `path parse` answered. The
+    // words written after the command are appended to whatever the input answered:
+    // Nushell states `path join` as taking its input as the path and its rest as
+    // paths to append to it. Reading only the input made `"/a" | path join "b"`
+    // answer `/a` and drop the word.
     run: (call) => {
+      const append = call.positional.map((word) => {
+        if (typeof word !== "string")
+          throw new NuError(
+            "path join appends words",
+            `the word after it is ${typeOf(word)}`,
+          );
+        return word;
+      });
       if (isRecord(call.input)) {
         const stem = fieldOf(call.input, "stem");
         if (typeof stem !== "string")
@@ -188,7 +209,10 @@ export const PATH_COMMANDS: readonly NuCommand[] = [
         // apart before the leaf is written behind it, or `/home/viking` and
         // `spam.txt` come out with nothing between them.
         const place = partsOf(typeof parent === "string" ? parent : "");
-        return wordsOf(place.root, [...place.steps, leaf]);
+        return append.reduce(
+          appended,
+          wordsOf(place.root, [...place.steps, leaf]),
+        );
       }
       const rows = rowsOf(call.input);
       if (rows.length === 0)
@@ -204,9 +228,12 @@ export const PATH_COMMANDS: readonly NuCommand[] = [
           );
         return row;
       });
-      return wordsOf(
-        parts[0] === "/" ? "/" : "",
-        parts.filter((part) => part !== "" && part !== "/"),
+      return append.reduce(
+        appended,
+        wordsOf(
+          parts[0] === "/" ? "/" : "",
+          parts.filter((part) => part !== "" && part !== "/"),
+        ),
       );
     },
   }),
