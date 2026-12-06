@@ -26,7 +26,10 @@ describe("the language runtime", () => {
       50,
     );
     expect(parsed.timedOut).toBe(false);
-    expect(parsed.tree?.rootNode.type).toBe("source_file");
+    // The root tree-sitter-nu answers with is `nu_script`: the grammar names the
+    // whole of a pipeline under its own node rather than borrowing `source_file`
+    // from the source grammars beside it.
+    expect(parsed.tree?.rootNode.type).toBe("nu_script");
     expect(parsed.tree?.rootNode.hasError).toBe(false);
   });
 

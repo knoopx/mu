@@ -230,7 +230,9 @@ describe("the commands a host will take", () => {
     expect(host.slots.composerCommands.map((command) => command.name)).toEqual([
       "board",
     ]);
-    expect(host.contributionsFor("a-command").commands).toEqual(["board"]);
+    expect(host.contributionsFor("a-command").composerCommands).toEqual([
+      "board",
+    ]);
   });
 
   test("a command may name the chord that does the same thing, and the palette prints it", () => {

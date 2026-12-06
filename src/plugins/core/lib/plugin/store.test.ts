@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 
-import { muPathUnder, muStateDir } from "../utils/paths";
+import { displayPath, muPathUnder, muStateDir } from "../utils/paths";
 import { ALWAYS_ARMED, pluginArmFile, pluginArming } from "./store";
 
 /** The switch file, which the test run holds in its scratch state folder. */
@@ -58,7 +58,9 @@ describe("the plugin switches", () => {
   });
 
   test("the panel names the file the switch writes", () => {
-    expect(pluginArmFile()).toBe(armFile());
+    // The panel prints the name a person reads, so the tilde stands where the
+    // folder of their home does; the file behind it is the one the switch writes.
+    expect(pluginArmFile()).toBe(displayPath(armFile()));
   });
 
   test("core stays armed, and mu writes no switch for it", () => {
