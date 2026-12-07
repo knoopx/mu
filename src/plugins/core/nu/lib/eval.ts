@@ -1,9 +1,9 @@
-// Turns a parsed tree into values.
-//
-// Every node type is named here. Anything not named is refused with the node's
-// own name, which is what keeps a blank environment blank: an unsupported form
-// never falls through to something plausible, and the message names what the
-// snippet tried to do.
+
+
+
+
+
+
 import { NuError, type CommandSet, type NuCommand } from "../commands/api";
 import { callOf, longestName } from "../commands/set";
 import {
@@ -51,19 +51,13 @@ export interface RunOptions {
   maxSteps: number;
   maxItems: number;
 
-  /**
-   * Called by a command that read a file, with the path it read it at. A tool
-   * uses it to name the language a page of answer words is written in. It is
-   * not counted as a step.
-   */
+  
   onRead?: (path: string) => void;
 
-  /** A signal that stops a program this snippet started, the same way it stops
-   * the snippet itself. */
+  
   signal?: AbortSignal;
 
-  /** How a caret call starts its program. The app runner answers this by
-   * default, and a test stands in one of its own. */
+  
   startProgram?: ProgramStarter;
 }
 
@@ -92,6 +86,16 @@ const UNITS: Record<string, number> = {
   day: 86400 * 1000 ** 2,
   wk: 604800 * 1000 ** 2,
 };
+
+
+
+
+
+const BOOLEAN_RANKS = new Map<string, number>([
+  ["and", 50],
+  ["xor", 45],
+  ["or", 40],
+]);
 
 const OPERATORS = new Set([
   "+",
@@ -131,10 +135,10 @@ const OPERATORS = new Set([
   "bit-shr",
 ]);
 
-// A flag node spells itself out: its dashes, its name, and — when the snippet
-// wrote `--name=value` — an `=` and the value. The name is the identifier child,
-// never the last child: the last one is the value, and taking it for the flag
-// hands the command a switch named after what it should have been given.
+
+
+
+
 const flagNameOf = (node: any): string => {
   const marker = node.children.find(
     (child: any) =>
@@ -144,7 +148,7 @@ const flagNameOf = (node: any): string => {
   return marker === undefined ? "" : marker.text.trim();
 };
 
-// The value written after `=` inside a flag; null when the flag stands alone.
+
 const flagValueOf = (node: any): any | null => {
   const at = node.children.findIndex((child: any) => child.type === "=");
   if (at < 0) return null;
@@ -152,13 +156,12 @@ const flagValueOf = (node: any): any | null => {
   return value === undefined ? null : value;
 };
 
-// The parameter types that mean a switch: a flag that stands on its own.
+
 const SWITCH_TYPES = new Set(["bool", "boolean", "switch"]);
 
 const words = (node: any): string => node.text.trim();
 
-/** What a form from forms.ts asks the interpreter for: the same pipeline walk, the
- *  same step count, and the names the snippet holds. */
+
 const host: FormHost = {
   of: (node, scope, input) => expressionOf(node, scope as Scope, input),
   pipeline: (node, scope, input) => bodyOf(node, scope as Scope, input),
@@ -231,9 +234,9 @@ async function statementOf(
       return defineOf(node, scope);
     case "ERROR":
     case "MISSING":
-      // The grammar gave up inside the snippet. The tool checks `hasError` first,
-      // so this path is for a caller that did not: name the words the parser
-      // choked on rather than the node type it produced.
+      
+      
+      
       throw new NuError(
         `the snippet does not parse as Nushell near ${JSON.stringify(node.text.trim().slice(0, 40))}`,
         `line ${node.startPosition.row + 1}, column ${node.startPosition.column + 1}`,
@@ -246,16 +249,14 @@ async function statementOf(
   }
 }
 
-/** The two keywords Nushell's `parse_pipeline` names as unwelcome in a pipeline
- *  (crates/nu-parser/src/parse_pipelines.rs, `b"while" | b"loop"`). */
+
 const LOOP_KEYWORDS = new Set(["while", "loop"]);
 
-/** Whether the `ERROR` just after this node holds a `|` — the grammar's mark that
- *  a pipe followed something it could not read as an element. */
+
 function pipeFollows(node: any): boolean {
   const siblings: any[] = node.parent?.children ?? [];
-  // Tree-sitter hands out a fresh wrapper on every access, so two reads of the
-  // same node are never the same object. Its id is.
+  
+  
   const at = siblings.findIndex((child: any) => child.id === node.id);
   const next = siblings[at + 1];
   return (
@@ -265,38 +266,16 @@ function pipeFollows(node: any): boolean {
   );
 }
 
-/**
- * The words Nushell refuses a loop standing in a pipeline with, or null when the
- * snippet holds no such loop.
- *
- * Nushell's `parse_pipeline` reads the head of every command in a multi-element
- * pipeline — the first part past any `NAME=value` environment shorthand — and a
- * head of `while` or `loop` is a `ParseError::BuiltinCommandInPipeline`: a loop
- * is a statement without output, so it has nothing to hand the element after it
- * (crates/nu-parser/src/parse_pipelines.rs). Measured against nushell 0.117.0:
- *
- *   $ nu -c "[1 2] | while true { break }"
- *   x Statement used in pipeline.
- *   help: 'while' keyword is not allowed in pipeline. Use 'while' by itself,
- *         outside of a pipeline.
- *
- * tree-sitter-nu does not model a pipeline element, so it recovers these as an
- * `ERROR` node beside the keyword instead of a head to read. Both shapes it
- * produces are read here: the keyword inside an `ERROR` whose parent is a
- * `pipeline`, and a `ctrl_while`/`ctrl_loop` with the `ERROR` holding the `|` that
- * followed it standing just beside it. What the grammar reads as a statement of
- * its own is not among them — `let x = while true { break }` runs in the real
- * shell, and so does `while true { break }` standing alone.
- */
+
 export function loopInPipelineOf(tree: any): string | null {
   const held: string[] = [];
   const visit = (node: any): void => {
     const type = String(node.type ?? "");
     if (LOOP_KEYWORDS.has(type)) {
       const parent = node.parent;
-      // A keyword the grammar could not read as an element of the pipeline it
-      // stands in, or one the grammar read as a statement and then found a pipe
-      // trailing it.
+      
+      
+      
       const inPipeline = parent?.type === "ERROR" && parent.parent?.type === "pipeline";
       const trailed =
         parent !== undefined &&
@@ -312,19 +291,7 @@ export function loopInPipelineOf(tree: any): string | null {
   return `'${keyword}' keyword is not allowed in pipeline. Use '${keyword}' by itself, outside of a pipeline.`;
 }
 
-/**
- * A pipeline run. Nushell's `Pipeline` holds `elements: Vec<PipelineElement>`
- * (crates/nu-protocol/src/ast/pipeline.rs), and `parse_pipeline` walks them in
- * order under the comment "the output becomes the input for the next pipeline
- * element" (crates/nu-parser/src/parse_pipelines.rs). That is all this does:
- * each element answers, and its answer is the next element's input.
- *
- * Nushell's evaluator has no hook that hands an element back to its caller —
- * `eval_ir_block` and `eval_ir_call` in crates/nu-engine/src/eval_ir.rs take an
- * input and answer a value, and that is the whole of it. A ledger of the
- * elements a snippet reached was this project's own, drawn by a band. It does
- * not belong in the interpreter, and it is not here.
- */
+
 async function pipelineOf(
   node: any,
   scope: Scope,
@@ -348,9 +315,9 @@ async function bodyOf(
 ): Promise<NuValue> {
   if (node === undefined) return input;
   const parts = named(node);
-  // A value can wear a cell path after it — `[5 6].1`, `{a: {b: 1}}.a.b` — and the
-  // grammar hangs that path beside the value rather than inside it, so the walk
-  // is taken off the element and put onto the value the element left behind.
+  
+  
+  
   const paths = parts.filter((part: any) => part.type === "cell_path");
   const held = parts.filter((part: any) => part.type !== "cell_path");
   if (node.type === "pipe_element") {
@@ -361,27 +328,24 @@ async function bodyOf(
     return walked(await expressionOf(held[0], scope, input), paths);
   }
   if (node.type === "pipeline") return pipelineOf(node, scope, input);
-  // A block holds what a script holds: a binding, a loop, a branch. Those are
-  // statements and not values, so they run the way the script body runs them — a
-  // `let` written inside a closure is the same words as one at the top of the
-  // snippet, and reading it as a value names nothing the environment runs.
+  
+  
+  
+  
   if (/^(stmt|ctrl)_/.test(String(node.type ?? "")))
     return statementOf(node, scope, input);
   return expressionOf(node, scope, input);
 }
 
-/** A value with the cell paths written after it, walked through one after the
- * other. An optional step — `($row).a?` — gives nothing rather than a refusal. */
+
 function walked(value: NuValue, paths: readonly any[]): NuValue {
   return paths.reduce((current, path) => cellFor(current, pathOf(path)), value);
 }
 
-/** The node types that read a cell path out of their own children: a variable
- * reaches for a name and then walks, and `$.name` is the walk itself stated. */
+
 const WEARS_PATH_INSIDE = new Set(["val_variable", "val_cellpath"]);
 
-/** The column a bare word names: one `path` node, or the several the grammar
- * splits a dotted word into — `size`, `size.wide`. */
+
 function columnSteps(node: any): string[] {
   const written = node.children
     .filter((child: any) => child.type === "path")
@@ -398,11 +362,11 @@ async function expressionOf(
   input: NuValue,
 ): Promise<NuValue> {
   step(scope);
-  // A value can wear a cell path after it — `[5 6].1`, `{a: {b: 1}}.a.b` — and the
-  // grammar hangs that path beside the value rather than inside it. The value is
-  // read on its own first, then the path is walked through it. A variable, and a
-  // path spelled on its own, carry theirs inside, where their own reader reaches
-  // for it.
+  
+  
+  
+  
+  
   const worn = node.children.filter((child: any) => child.type === "cell_path");
   if (worn.length > 0 && !WEARS_PATH_INSIDE.has(node.type))
     return walked(
@@ -435,8 +399,8 @@ async function expressionOf(
     case "expr_parentheses":
       return bodyOf(named(node)[0], scope, input);
     case "path":
-      // A column word standing inside a row condition reads that column of the
-      // row the condition stands on — `where size > 1mb`.
+      
+      
       if (input === null || input === undefined)
         throw new NuError(
           "a column word stands outside a row",
@@ -446,8 +410,8 @@ async function expressionOf(
     case "where_predicate":
       return await predicateValue(node, scope, input);
     case "val_number":
-      // An underscore between digits is a separator Nushell allows, not part of
-      // the number the snippet means.
+      
+      
       return Number(node.text.replace(/_/g, ""));
     case "val_filesize":
     case "val_duration":
@@ -462,9 +426,9 @@ async function expressionOf(
     case "val_variable":
       return await variableOf(node, scope, input);
     case "val_cellpath":
-      // `$.name` on its own is a path stated as a value — what `get`, `select` and
-      // `has` are handed, and what `has` weighs a row against. It walks nothing
-      // until a command or an operator walks it.
+      
+      
+      
       return cellPathOf(pathOf(node));
     case "val_list": {
       const items: NuValue[] = [];
@@ -473,8 +437,8 @@ async function expressionOf(
           child.type === "list_body" ? named(child) : [child],
         )
         .filter((child) => child.type !== "val_comment")) {
-        // A spread empties a list into the one being written: `[...$rows 3]`.
-        // The grammar wears it as a variable whose dollar carries three dots.
+        
+        
         const poured = named(child).find(
           (inner: any) => inner.type === "val_variable" && spreads(inner),
         );
@@ -487,8 +451,8 @@ async function expressionOf(
       return listOf(items);
     }
     case "val_table": {
-      // `[[n, v]; [a, 1] [b, 2]]` is a list of records: the first row names the
-      // columns, the rest fill them. A short row gets `null`, not a guess.
+      
+      
       const sides = named(node).filter((child) => child.type === "val_list");
       if (sides.length === 0)
         throw new NuError("a table names its columns", "[[a, b]; [1, 2]]");
@@ -594,7 +558,7 @@ function unitOf(node: any): number {
 
 async function rangeOf(node: any, scope: Scope): Promise<NuValue> {
   const sides = named(node);
-  // A range of two sides counts by one; a middle number is the step.
+  
   if (sides.length !== 2 && sides.length !== 3) {
     throw new NuError("a range has a start and an end", "`1..4`, or `1..2..9`");
   }
@@ -607,8 +571,8 @@ async function rangeOf(node: any, scope: Scope): Promise<NuValue> {
       "a range counts between two numbers",
       `it asked for ${JSON.stringify(node.text.trim())}`,
     );
-  // `1..4` holds four rows and `1..<4` holds three — the bare `..` is inclusive,
-  // which is the opposite of the range operator most readers expect.
+  
+  
   const exclusive = node.children.some((child: any) => child.text === "..<");
   const down = last < first;
   const stride = step === 0 ? 1 : Math.abs(step);
@@ -636,8 +600,8 @@ function paramsOf(node: any): string[] {
     (child: any) => child.type === "parameter_pipes",
   );
   if (pipes === undefined) return [];
-  // `{ |x| … }` carries each parameter as an unnamed node holding the name, and
-  // the pipes are siblings of it, so the pipes themselves have to be skipped.
+  
+  
   return pipes.children
     .filter((child: any) => child.type === "parameter")
     .map((child: any) =>
@@ -656,33 +620,28 @@ async function closureOf(
   params: string[],
   scope: Scope,
 ): Promise<NuValue> {
-  // The body is every statement the block holds: they run in the order written,
-  // and the last one answers. A block that holds a `let` and a pipeline is not
-  // just the pipeline it ends with.
+  
+  
+  
   const body = statementsOf(node);
   const written = scope.locals;
   return {
     kind: "closure",
     params,
     call: (args: NuValue[]) => {
-      // The block runs in a frame opened over the names held where it was
-      // written: its parameters and the names its `let` binds belong to this
-      // call alone and go when it answers.
+      
+      
+      
       const frame = new Map(written);
       params.forEach((name, index) => frame.set(name, args[index] ?? null));
-      // The row a block was handed is also its input, which is what an
-      // unwritten parameter reaches for.
+      
+      
       return runBody(body, { ...scope, locals: frame }, args[0] ?? null);
     },
   };
 }
 
-/**
- * The statements a block carries, in the order written. The pipes naming the
- * parameters belong to the call that runs the block and are never run, and a
- * block wrapped inside the closure node is opened to what it holds: run as a
- * statement of its own, that node answers a closure instead of the rows.
- */
+
 function statementsOf(node: any): any[] {
   const held = named(node).filter((child: any) => child !== undefined);
   const wrapped = held.find(
@@ -692,7 +651,7 @@ function statementsOf(node: any): any[] {
   return held.filter((child: any) => child.type !== "parameter_pipes");
 }
 
-/** One block's statements, run in order in one frame; the last answers. */
+
 async function runBody(
   statements: readonly any[],
   scope: Scope,
@@ -704,10 +663,7 @@ async function runBody(
   return last;
 }
 
-/**
- * A default read from the words the signature wrote for it: the words are parsed
- * and run as the value they spell, the same reading a snippet of its own gets.
- */
+
 async function readDefault(
   text: string,
   scope: Scope,
@@ -724,11 +680,11 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
     .filter((child) => child.type === "parameter_bracks")
     .flatMap((bracks) => named(bracks))
     .filter((child) => child.type === "parameter");
-  // A parameter names itself, carries a default, or gathers what is left over:
-  // `def f [a, b = 2, ...rest] { … }`. A type the snippet states is read and
-  // let through: this environment types nothing it runs.
-  // A parameter names itself, unless it gathers what is left over — the rest
-  // word belongs to `restName`, and binding it twice would hand it rows twice.
+  
+  
+  
+  
+  
   const paramName = (parameter: any): string => {
     if (field(parameter, "param_rest") !== undefined) return "";
     const stated = field(parameter, "param_name");
@@ -748,13 +704,13 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
     return words(gatheredName).replace(/^\.\.\./, "");
   };
   const rest = declared.map(restName).find((name: string) => name !== "");
-  // Each parameter's default is read where the parameter stands, because the
-  // grammar may hang the value beside the name instead of inside it: `[a, b = 2]`
-  // is three words in the brackets and one node of its own in the name.
-  // A default is read where the `=` of it stands. The grammar may hold `b = 2`
-  // inside the parameter or spread it across the brackets beside it, so every
-  // node of the signature is looked through: what stands before the `=` is the
-  // name, what stands after it is the value.
+  
+  
+  
+  
+  
+  
+  
   const defaults = new Map<string, any>();
   const readEquals = (holder: any): void => {
     const held = (holder.children ?? []).filter(
@@ -772,14 +728,14 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
   ))
     readEquals(bracks);
   const params = declared.map(paramName).filter((name) => name !== "");
-  // A name the brackets state with a default on it can be a node of its own, and
-  // a call still has to fill it.
+  
+  
   for (const name of defaults.keys())
     if (!params.includes(name)) params.push(name);
-  // Failing every node reading of it, the signature's own words are read: the
-  // brackets are cut where the snippet wrote commas and an `=`, and what stands
-  // after the `=` is the default. A default holding a comma of its own — a list,
-  // a record — is past this reading and stays a parameter the call must fill.
+  
+  
+  
+  
   const writtenDefaults = new Map<string, string>();
   for (const bracks of named(node).filter(
     (child) => child.type === "parameter_bracks",
@@ -799,9 +755,9 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
         writtenDefaults.set(name, value);
     }
   }
-  // A `def` body is a block: every statement it holds runs, in order, and the
-  // last one answers. What the body binds belongs to the call, so a definition
-  // leaves no name behind in the snippet that wrote it.
+  
+  
+  
   const block = named(node).find((child) => child.type === "block");
   if (block === undefined)
     throw new NuError("a definition holds no block of its own");
@@ -823,18 +779,18 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
           defaults.get(parameter) ?? writtenDefaults.get(parameter);
         if (taken !== undefined) frame.set(parameter, taken);
         else if (written !== undefined)
-          // A default is read where the call stands, so it can name a
-          // parameter written before it: `def f [a, b = ($a + 1)] { … }`.
+          
+          
           frame.set(
             parameter,
             typeof written === "string"
               ? await readDefault(written, scope, frame)
               : await expressionOf(written, { ...scope, locals: frame }, null),
           );
-        // A parameter left unfilled stands for the input the call was handed.
+        
         else frame.set(parameter, call.input);
       }
-      // A rest parameter gathers what the named ones let go.
+      
       if (rest !== undefined && rest !== "")
         frame.set(rest, listOf(call.positional.slice(params.length)));
       try {
@@ -845,8 +801,8 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
           call.input,
         );
       } catch (cause) {
-        // `return` ends a definition and hands its value out: the definition
-        // is the one that catches it.
+        
+        
         if (cause instanceof ReturnForm) return cause.value;
         throw cause;
       }
@@ -860,21 +816,21 @@ async function commandOf(
   scope: Scope,
   input: NuValue,
 ): Promise<NuValue> {
-  // `where` is its own node in the grammar and carries no `cmd_identifier`, so
-  // it is answered before the search for a name — otherwise the row-condition
-  // form, whose keyword is an unnamed token, reads as a nameless command.
+  
+  
+  
   if (node.type === "where_command") return whereOf(node, scope, input);
 
   const kids = named(node);
   const head = kids.find((child) => child.type === "cmd_identifier");
   if (head === undefined) throw new NuError("a command has no name here");
 
-  // A caret asks for a program instead of a command, and it is spelled the way
-  // Nushell spells it: the word under the caret names the program, and every word
-  // after it is an argument of that program rather than a name looked up here.
-  // Permission stands outside the interpreter: the guardrails engine reads this
-  // same tree, and its rule on a caret call refuses the snippet until the person
-  // at the window stands that rule down for one call.
+  
+  
+  
+  
+  
+  
   if (node.children.some((child: any) => child.text === "^"))
     return externalOf(
       words(head),
@@ -893,13 +849,13 @@ async function commandOf(
   const taken = longestName(wordsList, scope.defined);
   const name = taken.join(" ");
   const command = scope.defined.find(name);
-  // A loop word is not a command to look up: it ends or restarts the turn.
+  
   if (command === undefined && name === "break") throw new BreakForm();
   if (command === undefined && name === "continue") throw new ContinueForm();
   if (command === undefined) {
-    // A value is never converted out here, so a name from that family is
-    // refused under both of its words: the snippet is told which pair it
-    // reached for, not that `to` is missing.
+    
+    
+    
     const pair = `${name} ${wordsList[taken.length] ?? ""}`.trim();
     if (OUT_CONVERSION_NAMES.includes(pair))
       throw new NuError(
@@ -915,11 +871,11 @@ async function commandOf(
   const args = rest.slice(taken.length - 1);
   const positional: NuValue[] = [];
   const flags = new Map<string, NuValue | boolean>();
-  // A switch takes no value, so the word after it is an argument of the command.
-  // Which flags are switches comes from the command's own stated parameters: a
-  // snippet's `open x.json --raw` and a tool's `search --limit 4` are the same shape
-  // in the tree, and only the command knows which flag is which. A flag the command
-  // never stated keeps the older rule, and takes the next word.
+  
+  
+  
+  
+  
   const statedParams = command.params ?? [];
   const standsAlone = (flag: string): boolean => {
     const param = statedParams.find(
@@ -937,8 +893,8 @@ async function commandOf(
       const flag = flagNameOf(arg);
       const written = flagValueOf(arg);
       const spelled = arg.type === "short_flag" ? `-${flag}` : `--${flag}`;
-      // `--name=value` carries its value inside the flag, so nothing after it
-      // is swallowed. A switch written that way only answers true or false.
+      
+      
       if (written !== null) {
         if (standsAlone(flag)) {
           const stated = written.text.trim();
@@ -968,11 +924,11 @@ async function commandOf(
       }
       continue;
     }
-    // A command that states a condition among its parameters is handed the words
-    // of that condition, not their reading: the row it is weighed against only
-    // exists once the command runs, and a shorthand like `where $it > 1` or
-    // `where size > 1mb` names that row. A block, a closure, or a value the
-    // snippet wrote outright is read where it stands.
+    
+    
+    
+    
+    
     if (wantsCondition(command) && readsAsCondition(arg))
       positional.push(predicateClosure(arg, scope));
     else positional.push(await expressionOf(arg, scope, null));
@@ -990,8 +946,8 @@ async function commandOf(
   );
 }
 
-// The parameter types that say "a condition over the row", however the command
-// spells it.
+
+
 const CONDITION_TYPES = new Set(["condition", "row-condition", "closure"]);
 
 function wantsCondition(command: NuCommand): boolean {
@@ -1000,9 +956,9 @@ function wantsCondition(command: NuCommand): boolean {
   );
 }
 
-// The words that speak of the row a condition weighs: a comparison, a negation, a
-// bare column word, the row's own name. A list, a string, a number is a value the
-// snippet wrote outright, and is read where it stands.
+
+
+
 const CONDITION_NODES = new Set([
   "binary_expression",
   "unary_expression",
@@ -1027,16 +983,16 @@ function isBareWord(node: any): boolean {
   );
 }
 
-// A word a caret call hands its program: the quotes the snippet wrote around
-// it are gone, and everything between them is one argument.
+
+
 const unquote = (text: string): string =>
   text.trim().replace(/^[\x27"]|[\x27"]$/g, "");
 
-// Which words a caret call reads as a value rather than as a word. A value is
-// read the way the snippet wrote it, so `^echo $name` and `^echo "two words"`
-// each hand over one argument. Everything else is passed as spelled, flags
-// included: a program reads its own flags, and this environment takes no vote on
-// them.
+
+
+
+
+
 const PROGRAM_WORDS = new Set([
   "val_string",
   "val_number",
@@ -1054,11 +1010,7 @@ const PROGRAM_WORDS = new Set([
   "val_interpolated",
 ]);
 
-/** The words a caret call hands its program. A value is read the way the snippet
- * wrote it, so it arrives as one word, spaces and all. Anything else is the word
- * as spelled — a flag keeps the dashes the snippet gave it — and only a group of
- * words is taken apart, into the words that stand in it.
- */
+
 async function programWords(node: any, scope: Scope): Promise<string[]> {
   if (PROGRAM_WORDS.has(node.type))
     return [stringify(await expressionOf(node, scope, null))];
@@ -1071,7 +1023,7 @@ async function programWords(node: any, scope: Scope): Promise<string[]> {
   return found;
 }
 
-/** Starts the program a caret call named, and answers what it wrote. */
+
 async function externalOf(
   asked: string,
   args: any[],
@@ -1110,10 +1062,10 @@ async function whereOf(
   );
   if (predicate === undefined)
     throw new NuError("`where` states nothing to keep");
-  // The grammar spells a row condition as a `where_command` for every command
-  // that takes one - `where`, `all`, `any` - so the word the snippet wrote is
-  // what decides which command runs. Handing all of them to `where` made `all`
-  // answer with the rows it kept instead of whether it keeps every one.
+  
+  
+  
+  
   const head = node.children.find(
     (child: any) =>
       child !== undefined &&
@@ -1142,54 +1094,107 @@ async function whereOf(
   );
 }
 
-/** `where size > 1mb` becomes a closure over the row it is handed. The row is the
- * condition own input, and it answers to `$it` as well, which is how Nushell
- * spells the row a shorthand condition reads. */
+
 function predicateClosure(node: any, scope: Scope): NuValue {
   return {
     kind: "closure",
     params: ["$it"],
-    call: async ([row]) => {
-      const frame = new Map(scope.locals);
-      // The row is bound under the name the reader looks up, which is the word
-      // after the dollar: `variableOf` strips the dollar before it asks `locals`.
-      // Binding `$it` bound a name no snippet could reach, so `where $it > 1`
-      // refused the row it was standing on.
-      frame.set("it", row ?? null);
-      return predicateValue(node, { ...scope, locals: frame }, row ?? null);
-    },
+    call: async ([row]) => weighedOn(node, scope, row ?? null),
   };
 }
 
-/** One row condition, weighed against the row it stands on. The shape `where"
- * spells by hand — a column word, an operator, a value — is read here; anything
- * else, from `not ($it > 1)` to `a >= 1 and a <= 9`, runs as an expression and
- * has to answer true or false. */
-async function predicateValue(
+
+function rankOf(child: any): number | undefined {
+  return child.isNamed ? undefined : BOOLEAN_RANKS.get(child.text.trim());
+}
+
+
+async function weighedOn(
   node: any,
   scope: Scope,
-  input: NuValue,
+  row: NuValue,
 ): Promise<NuValue> {
-  const parts = node.children.filter((child: any) => child.text.trim() !== "");
-  const operator = parts.find((child: any) => OPERATORS.has(child.text.trim()));
-  if (operator === undefined) {
-    const only = parts.find((child: any) => child.isNamed);
-    if (only === undefined) throw new NuError("`where` states nothing to keep");
-    return Boolean(await expressionOf(only, scope, input));
-  }
+  const verdict = await climb(
+    rowScope(scope, row),
+    row,
+    node.children.filter((child: any) => child.text.trim() !== ""),
+    0,
+  );
+  if (verdict === undefined)
+    throw new NuError("`where` states nothing to keep");
+  if (typeof verdict !== "boolean")
+    throw new NuError("a row condition answers true or false");
+  return verdict;
+}
+
+
+function rowScope(scope: Scope, row: NuValue): Scope {
+  const frame = new Map(scope.locals);
+  frame.set("$it", row);
+  frame.set("it", row);
+  return { ...scope, locals: frame };
+}
+
+
+async function climb(
+  scope: Scope,
+  row: NuValue,
+  parts: any[],
+  rank: number,
+): Promise<NuValue | undefined> {
+  const ranks = parts.map((child: any) => rankOf(child));
+  
+  const at = ranks.findIndex(
+    (value: number | undefined) => (value ?? -1) >= rank,
+  );
+  
+  if (at < 0) return operandOf(scope, row, parts);
+  const left = await operandOf(scope, row, parts.slice(0, at));
+  const right = await operandOf(scope, row, parts.slice(at + 1));
+  if (left === undefined || right === undefined) return undefined;
+  return binary(parts[at], left, right, parts[at].text.trim());
+}
+
+
+async function operandOf(
+  scope: Scope,
+  row: NuValue,
+  parts: any[],
+): Promise<NuValue | undefined> {
+  if (parts.length === 0) return undefined;
+  if (parts.length === 1 && parts[0].type !== "where_predicate")
+    return expressionOf(parts[0], scope, row);
+  const held =
+    parts.length === 1 && parts[0].type === "where_predicate"
+      ? parts[0].children.filter((child: any) => child.text.trim() !== "")
+      : parts;
+  const ranks = held.map((child: any) => rankOf(child));
+  
+  if (ranks.some((value: number | undefined) => value !== undefined))
+    return climb(scope, row, held, 0);
+  const compared = await comparisonOf(scope, row, held);
+  return compared === undefined ? expressionOf(held[0], scope, row) : compared;
+}
+
+
+async function comparisonOf(
+  scope: Scope,
+  row: NuValue,
+  parts: any[],
+): Promise<NuValue | undefined> {
+  const operator = parts.find(
+    (child: any) => !child.isNamed && OPERATORS.has(child.text.trim()),
+  );
+  if (operator === undefined) return undefined;
   const at = parts.indexOf(operator);
-  const before = parts.filter(
-    (child: any, index: number) => index < at && child.isNamed,
-  );
-  const after = parts.filter(
-    (child: any, index: number) => index > at && child.isNamed,
-  );
+  const before = parts.slice(0, at).filter((child: any) => child.isNamed);
+  const after = parts.slice(at + 1).filter((child: any) => child.isNamed);
   if (before.length === 0 || after.length !== 1)
     throw new NuError(
       "this `where` form is not one this environment runs",
       "where <column> <op> <value>, or where { |row| … }",
     );
-  // A dotted column word arrives as several `path` siblings naming one path.
+  
   const held =
     before.length === 1
       ? before[0]
@@ -1199,16 +1204,28 @@ async function predicateValue(
           isNamed: true,
           children: before,
         };
-  const compared = binary(
-    node,
-    await expressionOf(held, scope, input),
-    await expressionOf(after[0], scope, input),
+  return binary(
+    operator,
+    await expressionOf(held, scope, row),
+    await expressionOf(after[0], scope, row),
     operator.text.trim(),
   );
-  if (typeof compared !== "boolean")
-    throw new NuError("a row condition answers true or false");
-  return compared;
 }
+
+
+async function predicateValue(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+): Promise<NuValue> {
+  const parts = node.children.filter((child: any) => child.text.trim() !== "");
+  if (parts.some((child: any) => rankOf(child) !== undefined))
+    return weighedOn(node, scope, input);
+  const only = parts.find((child: any) => child.isNamed);
+  if (only === undefined) throw new NuError("`where` states nothing to keep");
+  return Boolean(await expressionOf(only, scope, input));
+}
+
 async function binaryOf(
   node: any,
   scope: Scope,
@@ -1236,7 +1253,7 @@ function binary(
 ): NuValue {
   switch (operator) {
     case "+":
-      // Text joins and a list takes what it is handed; a number wants a number.
+      
       if (typeof left === "string" && typeof right === "string")
         return left + right;
       if (isList(left) || isList(right))
@@ -1245,7 +1262,7 @@ function binary(
     case "-":
       return numberPair(node, left, right, (a, b) => a - b);
     case "*":
-      // Text and rows repeat by a count: `"ab" * 3`, and `[1 2] * 2`.
+      
       if (typeof left === "string" && typeof right === "number")
         return right < 0 ? "" : left.repeat(right);
       if (isList(left) && typeof right === "number") {
@@ -1291,18 +1308,18 @@ function binary(
       return typeof left === "string" && new RegExp(String(right)).test(left);
     case "!~":
       return typeof left === "string" && !new RegExp(String(right)).test(left);
-    // The glob words: `?` stands for one character, `*` for any run, and a
-    // bracket holds a set of them.
+    
+    
     case "like":
       return typeof left === "string" && globMatch(String(right), left);
     case "not-like":
       return typeof left === "string" && !globMatch(String(right), left);
     case "mod":
-      // Nushell's `mod` takes the sign of the divisor, not of the dividend:
-      // `-5 mod 3` answers 1 and `5 mod -3` answers -1, where JavaScript's `%`
-      // answers -2 and 2. Measured against nushell 0.117.0 across both signs —
-      // `-5 mod 3` 1, `5 mod -3` -1, `-5 mod -3` -2, `-1 mod 3` 2 — which is the
-      // floored form, and `(a % b + b) % b` is it.
+      
+      
+      
+      
+      
       return numberPair(node, left, right, (a, b) => ((a % b) + b) % b);
     case "xor":
       return Boolean(left) !== Boolean(right);
@@ -1341,9 +1358,7 @@ function binary(
   }
 }
 
-/** What stands inside a value: the rows of a list, the keys of a record, the
- * characters of text. `in` weighs the right side against the left and `has` the
- * other way round, which is the only difference between the two words. */
+
 function hasMember(haystack: NuValue, needle: NuValue): boolean {
   if (isList(haystack))
     return haystack.items.some((item) => same(item, needle));
@@ -1353,7 +1368,7 @@ function hasMember(haystack: NuValue, needle: NuValue): boolean {
   return false;
 }
 
-/** `starts-with` and `ends-with`, over text and over rows. */
+
 function edgeOf(left: NuValue, right: NuValue, fromStart: boolean): boolean {
   if (typeof left === "string" && typeof right === "string")
     return fromStart ? left.startsWith(right) : left.endsWith(right);
@@ -1372,7 +1387,7 @@ function edgeOf(left: NuValue, right: NuValue, fromStart: boolean): boolean {
   );
 }
 
-/** A bit shift counts whole places; a fraction of one is no shift at all. */
+
 function shifted(left: number, right: number, toTheLeft: boolean): number {
   if (!Number.isInteger(left) || !Number.isInteger(right))
     throw new NuError("a bit shift wants whole numbers", "1 bit-shl 3");
@@ -1393,9 +1408,7 @@ function numberPair(
   return join(left, right) as NuValue;
 }
 
-/** A glob weighed against text: one character for `?`, an entire run for `*`,
- *  and a bracket for a set of them. This is what `like` weighs by, and what a
- *  bare `match` arm weighs by. */
+
 function globMatch(pattern: string, text: string): boolean {
   let source = "^";
   for (let at = 0; at < pattern.length; at += 1) {
@@ -1416,7 +1429,7 @@ function globMatch(pattern: string, text: string): boolean {
   return new RegExp(source + "$").test(text);
 }
 
-/** The order two values hold: numbers by value, text by its own order. */
+
 function order(
   node: any,
   left: NuValue,
@@ -1445,24 +1458,24 @@ function same(left: NuValue, right: NuValue): boolean {
 }
 
 async function stringOf(node: any, scope: Scope): Promise<string> {
-  // Single quotes are text in Nushell: escapes, `$(…)` and all stay as written.
+  
   if (node.children.some((child: any) => child.type === "'"))
     return node.children
       .filter((child: any) => child.type !== "'")
       .map((child: any) => child.text)
       .join("");
-  // A bare word — `get name`, `from json`, `open x.json` — is its own text. It
-  // reaches here with no children at all, so this test comes before the quoted
-  // case: a bare word has no content node to read, and reading one is how every
-  // unquoted argument silently became the empty string.
+  
+  
+  
+  
   if (!node.children.some((child: any) => child.type === '"'))
     return node.text.trim();
   const inner = node.children.filter((child: any) => child.type !== '"');
   if (inner.length === 0) return "";
-  // A plain double-quoted string holds text, and a bracketed expression inside
-  // it is text to this grammar — the same reading Nushell settled on. The
-  // string that runs a pipeline is its own node, spelled with a dollar in
-  // front of the quote, and interpolation lives there.
+  
+  
+  
+  
   let out = "";
   for (const child of inner) {
     if (child.type === "string_content")
@@ -1478,14 +1491,14 @@ async function variableOf(
   scope: Scope,
   input: NuValue,
 ): Promise<NuValue> {
-  // `$env` and `$nu` are their own token in the grammar, not an identifier, and
-  // the blank environment has neither: no process environment to read, no shell
-  // to introspect. Naming them apart is the difference between "unknown name"
-  // and the actual reason.
+  
+  
+  
+  
   const name = variableName(node);
-  // A dollar with no name after it, and the word in, both reach for the value
-  // the element arrived with: the row a block was handed, the failure a catch was
-  // handed.
+  
+  
+  
   if (name === "" || name === "in") return input ?? null;
   if (name === "env" || name === "nu")
     throw new NuError(
@@ -1519,7 +1532,7 @@ function knownNames(scope: Scope): string {
   return `the built-in commands: ${names.slice(0, 12).join(", ")}${names.length > 12 ? `, … ${names.length - 12} more` : ""}`;
 }
 
-/** A def lives for this snippet only: the shared set is never written to. */
+
 function childSet(parent: CommandSet, command: NuCommand): CommandSet {
   const extra = new Map<string, NuCommand>([[command.name, command]]);
   return {

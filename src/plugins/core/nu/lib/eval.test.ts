@@ -174,6 +174,114 @@ describe("values", () => {
   });
 });
 
+describe("a row condition joined by a boolean word", () => {
+  // Nushell reads a `where` condition as one math expression with `$it` bound to the
+  // row, and `and`, `or` and `xor` are operators of it at the rank it ranks them: `and`
+  // binds tighter than `xor`, and `xor` tighter than `or`. The grammar hangs a chain
+  // flat with each condition a node of its own, so the rank is read from the words
+  // between them — a chain read as one comparison would weigh a condition against a
+  // condition.
+  //
+  // The probe set carries no `where` of its own, so this suite stands one in: it hands
+  // the closure back to `probe-keep`, which asks every row and keeps the true ones.
+  const rows: readonly NuCommand[] = [
+    {
+      name: "where",
+      summary: "keep the rows a closure keeps",
+      params: [
+        { name: "condition", type: "closure", required: true, description: "" },
+      ],
+      run: async (call) => {
+        const closure = call.closure();
+        if (!isClosure(closure)) throw new Error("where wants a closure");
+        const kept: NuValue[] = [];
+        for (const row of rowsOf(call.input))
+          if (Boolean(await closure.call([row, 0]))) kept.push(row);
+        return listOf(kept);
+      },
+    },
+    ...probe,
+  ];
+  const rowsSource = sourceOf(rows);
+
+  const names = async (condition: string): Promise<unknown[]> => {
+    const { tree } = await parseNu(
+      `probe-table | where ${condition} | probe-names`,
+    );
+    const { value } = await runScript(tree, {
+      commands: commandsForSnippet([rowsSource]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+    });
+    return plainOf(value) as unknown[];
+  };
+
+  test("two conditions joined by `or` keep the rows either one keeps", async () => {
+    expect(await names('name =~ "app" or name =~ "README"')).toEqual([
+      "app.tsx",
+      "README.md",
+    ]);
+  });
+
+  test("three conditions joined by `or` keep the rows any one of them keeps", async () => {
+    expect(
+      await names('name =~ "app" or name =~ "READ" or name =~ ".md"'),
+    ).toEqual(["app.tsx", "README.md"]);
+  });
+
+  test("a word of one rank binds to its left", async () => {
+    // Written as `((READ or a) or zzz)`: the rows either name matches stand.
+    expect(
+      await names('name =~ "READ" or name =~ "a" or name =~ "zzz"'),
+    ).toEqual(["app.tsx", "README.md"]);
+  });
+
+  test("`and` keeps only the rows both sides keep", async () => {
+    expect(await names('name =~ ".tsx" and size > 8')).toEqual(["app.tsx"]);
+  });
+
+  test("`and` binds tighter than `or`", async () => {
+    // `name =~ "READ" or (name =~ "tsx" and size < 8)`: the small row that is read,
+    // and nothing else — `app.tsx` matches the name but is not small.
+    expect(await names('name =~ "READ" or name =~ "tsx" and size < 8')).toEqual(
+      ["README.md"],
+    );
+  });
+
+  test("`or` binds looser than `and`, on either side of it", async () => {
+    // `(name =~ "app" and size > 8) or name =~ "zzz"`: the row both halves hold.
+    expect(await names('name =~ "app" and size > 8 or name =~ "zzz"')).toEqual([
+      "app.tsx",
+    ]);
+  });
+
+  test("`xor` ranks between `and` and `or`, and keeps one side alone", async () => {
+    // `size > 8 xor name =~ "README"` — one row each way, so both are kept.
+    expect(await names('size > 8 xor name =~ "README"')).toEqual([
+      "app.tsx",
+      "README.md",
+    ]);
+    // `and` ranks tighter, so this is `(size > 8) xor ((size < 8) and name =~ "READ")`:
+    // the big row answers true on its own, and the small one is kept by the half that
+    // holds it — every row here is kept, which is what the ranks put together.
+    expect(await names('size > 8 xor size < 8 and name =~ "READ"')).toEqual([
+      "app.tsx",
+      "README.md",
+    ]);
+    // A row that answers the same way on both sides is kept by neither.
+    expect(await names('size > 8 xor size > 4 and name =~ "READ"')).toEqual([
+      "app.tsx",
+    ]);
+  });
+
+  test("a row is also `$it`, on either side of the join", async () => {
+    expect(await names('$it.size > 8 or $it.name =~ "README"')).toEqual([
+      "app.tsx",
+      "README.md",
+    ]);
+  });
+});
+
 describe("a flag that takes no value", () => {
   // A command's stated parameters say which flags are switches. `open x.json --raw`
   // and `search --limit 4` are the same shape in the tree, and only the command knows
