@@ -74,23 +74,7 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "ctrl+h",
       "Open the project session history composer",
     ),
-    def(
-      "composer.deleteRow",
-      "delete",
-      "Delete the highlighted row in a composer panel that can delete one",
-    ),
     def("composer.files", "ctrl+p", "Open the file composer"),
-
-    def(
-      "composer.openRow",
-      "ctrl+o",
-      "Open the highlighted file in the desktop's default app in the file composer panel",
-    ),
-    def(
-      "composer.editRow",
-      "ctrl+e",
-      "Open the highlighted file in the editor in the file composer panel",
-    ),
     def(
       "composer.userMessageHistory",
       "ctrl+r",
@@ -162,6 +146,26 @@ export const APP_KEYBINDINGS: KeybindingDefinitions = {
       "composer.memories",
       "ctrl+shift+u",
       "Browse what this project and you have remembered, stand behind a record, or drop one",
+    ),
+  ],
+  // Chords answered on a highlighted row of a standing composer panel: they
+  // fire only while such a panel holds focus, so they share chords with the
+  // global composer bindings without colliding with them.
+  row: [
+    def(
+      "composer.deleteRow",
+      "delete",
+      "Delete the highlighted row in a composer panel that can delete one",
+    ),
+    def(
+      "composer.openRow",
+      "ctrl+o",
+      "Open the highlighted file in the desktop's default app in the file composer panel",
+    ),
+    def(
+      "composer.editRow",
+      "ctrl+e",
+      "Open the highlighted file in the editor in the file composer panel",
     ),
   ],
   transcript: [
