@@ -56,14 +56,12 @@ function handleOf(db: DatabaseSync): SqliteDatabase {
   return {
     run: (sql, params = []) => {
       // A bound statement is always a single statement. An unbound one may be
-      // a whole schema, which a prepared statement refuses: that goes through.
+      // a whole schema: a prepared statement takes only the first statement of
+      // a multi-statement string and refuses nothing, so the exec path is the
+      // one that runs all of it.
       if (params.length > 0) return changeOf(db.prepare(sql).run(...params));
-      try {
-        return changeOf(db.prepare(sql).run());
-      } catch {
-        db.exec(sql);
-        return { changes: 0 };
-      }
+      db.exec(sql);
+      return { changes: 0 };
     },    query: (sql) => {
       const statement = db.prepare(sql);
       return {
