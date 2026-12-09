@@ -18,13 +18,16 @@ describe("the memory plugin's registration", () => {
     expect(hasChord(panel.keybinding ?? "")).toBe(true);
   });
 
-  test("the panel answers both writes a human makes, and prints a word for each", () => {
+  test("the panel answers the write a human makes, and prints a word for it", () => {
     const panel = host.slots.panels[0];
 
-    expect(panel.choose).toBe("vouch");
-    expect(typeof panel.pick).toBe("function");
     expect(panel.deletes).toBe("forget");
     expect(typeof panel.deleteRow).toBe("function");
+
+    // The store holds no word for standing behind a record, so the panel
+    // answers no choose of its own: its rows answer a click and nothing else.
+    expect(panel.choose).toBeUndefined();
+    expect(panel.pick).toBeUndefined();
 
     expect(panel.panel).toBeDefined();
   });
