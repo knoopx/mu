@@ -36,7 +36,11 @@ export const nothingAnswerOf = (
   emptyNote: string,
   failed: readonly string[] = ["failed"],
 ): string => {
-  if (failed.includes(figure.status)) return blocks("", figure.error);
+  if (failed.includes(figure.status))
+    return blocks("", figure.error === "" ? emptyNote : figure.error);
+  // Not-found is no empty result: the thing itself is not there, and a plain
+  // answer says nothing about it — the detail's own refusal speaks.
+  if (figure.status === "not-found") return "";
   if (rows.length === 0)
     return blocks("", figure.error === "" ? emptyNote : figure.error);
   return "";
