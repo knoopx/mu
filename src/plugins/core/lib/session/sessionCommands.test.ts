@@ -100,7 +100,7 @@ describe("promptSession", () => {
   test("a message typed into a running turn steers it", async () => {
     const { session, asked } = sending({ streaming: true });
     promptSession(session, "not that way", undefined, () => {});
-    await Bun.sleep(0);
+    await new Promise((done) => setTimeout(done, 0));
 
     expect(asked).toEqual([{ text: "not that way", behavior: "steer" }]);
   });
@@ -114,7 +114,7 @@ describe("promptSession", () => {
       () => {},
       "followUp",
     );
-    await Bun.sleep(0);
+    await new Promise((done) => setTimeout(done, 0));
 
     expect(asked[0]?.behavior).toBe("followUp");
   });
@@ -122,7 +122,7 @@ describe("promptSession", () => {
   test("an idle session is started, not queued into", async () => {
     const { session, asked } = sending({});
     promptSession(session, "hello", undefined, () => {}, "steer");
-    await Bun.sleep(0);
+    await new Promise((done) => setTimeout(done, 0));
 
     expect(asked).toEqual([{ text: "hello" }]);
   });
@@ -138,7 +138,7 @@ describe("promptSession", () => {
       },
     } as unknown as ChatSession;
     promptSession(session, "hello", undefined, (text) => said.push(text));
-    await Bun.sleep(0);
+    await new Promise((done) => setTimeout(done, 0));
 
     expect(said[0]).toContain("compaction is in progress");
   });

@@ -1,12 +1,23 @@
-import { describe, expect, test } from "vitest";
+import { afterAll, describe, expect, test } from "vitest";
 import { existsSync, writeFileSync } from "node:fs";
-import { fakeDisk, memoryDatabase } from "../../../../../test/disk";
+import {
+  fakeDisk,
+  memoryDatabase,
+  releaseMemoryDatabase,
+} from "../../../../../test/disk";
 import { ensureFolder, openSqlite, unreachable } from "./sql";
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS things (name TEXT PRIMARY KEY, note TEXT NOT NULL);`,
   `CREATE INDEX IF NOT EXISTS things_note ON things(note);`,
 ];
+
+// The sqlite engine is native and reads the machine's disk, so the databases
+// stand on the machine's temp disk; the run takes them away at the end.
+afterAll(() => {
+  for (const name of ["fresh", "pragmas", "untouched", "broken-statement"])
+    releaseMemoryDatabase(name);
+});
 
 describe("opening a database", () => {
   test("a fresh database gets the schema it asks for", () => {

@@ -1,4 +1,4 @@
-import { statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 
 import { writeOutputFile } from "./outputFiles";
@@ -12,7 +12,7 @@ describe("writeOutputFile", () => {
     );
 
     expect(path).toMatch(/mu-test-output-[0-9a-f]{16}\.md$/);
-    expect(await Bun.file(path).text()).toBe("# whole page\n");
+    expect(readFileSync(path, "utf8")).toBe("# whole page\n");
   });
 
   test("only the user may read the file", async () => {

@@ -2,19 +2,19 @@ import { fakeDisk } from "../../../../../test/disk";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { searchNews, windowOf } from "./search";
 import { DEFAULT_NEWS_WINDOW } from "./constants";
 import { headlinesText, metaOf, windowPhrase } from "./text";
 import type { FeedLoader } from "./search";
 
-const HOME = process.env["XDG_CACHE_HOME"];
-process.env["XDG_CACHE_HOME"] = fakeDisk.folder("mu-news");
-
-afterAll(() => {
-  if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];
-  else process.env["XDG_CACHE_HOME"] = HOME;
+// Set before every test: the run pins the environment back between tests,
+// and a module-scope override would land on another file's tests under a
+// runner that collects every file before running any.
+const cacheDir = fakeDisk.folder("mu-news");
+beforeEach(() => {
+  process.env["XDG_CACHE_HOME"] = cacheDir;
 });
 
 const item = (title: string, at: string, source = "Reuters"): string => `

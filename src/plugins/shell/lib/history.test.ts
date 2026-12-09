@@ -120,7 +120,7 @@ describe("the shell history", () => {
 
     // The stamp has to move for the read to happen again, and two writes in the
     // same breath can share one.
-    await Bun.sleep(20);
+    await new Promise((done) => setTimeout(done, 20));
     writeFileSync(
       storePath(env),
       JSON.stringify({
@@ -136,7 +136,7 @@ describe("the shell history", () => {
     const store = new ShellHistory(env);
     store.record("/work/mu", "jj log");
 
-    await Bun.sleep(20);
+    await new Promise((done) => setTimeout(done, 20));
     writeFileSync(storePath(env), "not a store at all");
 
     expect(linesOf(store, "/work/mu")).toEqual([]);

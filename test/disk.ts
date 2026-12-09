@@ -3,6 +3,9 @@
 // and the WebAssembly the app's parsers run on, and nothing else.
 import { memfs } from "memfs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const asset = createRequire(import.meta.url);
 const volume = memfs().fs;
@@ -15,6 +18,11 @@ export const FAKE_STATE = `${FAKE_HOME}/.local/state`;
 export const FAKE_DATA = `${FAKE_HOME}/.local/share`;
 export const FAKE_CACHE = `${FAKE_HOME}/.cache`;
 export const FAKE_TMP = `${FAKE_ROOT}/tmp`;
+
+/** The machine's own temp folder, named before the test run points TMPDIR at
+ * the volume. A reader bound to the machine's disk — DuckDB's engine — takes
+ * its probe files here, because the volume is no sight it has. */
+export const MACHINE_TMP = tmpdir();
 export const FAKE_AGENT = `${FAKE_HOME}/.pi/agent`;
 
 export const HOME_FOLDERS = [
@@ -100,6 +108,16 @@ export const fakeDisk: FakeDisk = {
 
 let made = 0;
 
+// The machine's own fs, taken by the loader no test mock covers, while the
+// module stands up: a test that must touch the machine's disk — DuckDB's
+// engine reads it — asks it here. The volume's own bytes above are read off
+// the real module the run hands in, before any mock stands.
+const shipped = createRequire(import.meta.url)("node:fs") as typeof import("node:fs");
+
+export function shippedDisk(): typeof import("node:fs") {
+  return shipped;
+}
+
 function parentOf(path: string): string {
   const cut = path.lastIndexOf("/");
   return cut <= 0 ? "/" : path.slice(0, cut);
@@ -109,11 +127,25 @@ function parentOf(path: string): string {
 // is shared by the whole process, so a file's own databases carry its token.
 const GRAPH = Math.random().toString(36).slice(2, 8);
 
-/** A database held in memory, answering to one name. The same name opened twice
- * is the same database — which is what a migration replay or a second window
- * needs — and nothing is ever written to the disk. */
+/** A database file on the machine's temp disk, answering to one name. The
+ * sqlite engine is native and reads the machine's disk, so the volume is no
+ * sight it has. The same name opened twice is the same database — which is
+ * what a migration replay or a second window needs — and the token of this
+ * run keeps an earlier run's rows out of it. */
 export function memoryDatabase(name: string): string {
-  return `file:${name}-${GRAPH}.db?mode=memory&cache=shared`;
+  return join(MACHINE_TMP, `${name}-${GRAPH}.db`);
+}
+
+/** Takes away the machine-disk database a name stands at, WAL sidecars and
+ * all, so the next test starts empty: a file left standing is rows the next
+ * test did not write. */
+export function releaseMemoryDatabase(name: string): void {
+  const at = memoryDatabase(name);
+  for (const suffix of ["", "-wal", "-shm"]) {
+    try {
+      shipped.rmSync(at + suffix, { force: true });
+    } catch {}
+  }
 }
 
 /** The volume's own `node:fs`, ready to hand to a test file's module graph. */
@@ -130,6 +162,20 @@ export function fakeDiskExports(real: typeof import("node:fs")): unknown {
     }
     volume.mkdirSync(parentOf(path), { recursive: true });
     volume.writeFileSync(path, real.readFileSync(path));
+  }
+
+  // The project's own manifest and runtime marker: bytes the app reads off the
+  // folder it stands on, seeded at the path the app resolves as the packaged
+  // wasm is seeded.
+  for (const name of ["package.json", "bunfig.toml"]) {
+    const path = new URL(`../${name}`, import.meta.url);
+    try {
+      const at = fileURLToPath(path);
+      volume.mkdirSync(parentOf(at), { recursive: true });
+      volume.writeFileSync(at, real.readFileSync(at));
+    } catch {
+      continue;
+    }
   }
 
   return volume;

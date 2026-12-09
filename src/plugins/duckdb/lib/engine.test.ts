@@ -1,7 +1,7 @@
-import { fakeDisk } from "../../../../test/disk";
+import { fakeDisk, MACHINE_TMP } from "../../../../test/disk";
 import { afterAll, describe, expect, test } from "vitest";
-import { readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { randomBytes } from "node:crypto";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { endSession, engineVersion, sessionDatabase } from "./engine";
@@ -9,6 +9,19 @@ import { queryAnswerOf } from "./answer";
 import { runQuery } from "./query";
 
 const dir = fakeDisk.folder("mu-duckdb");
+
+// DuckDB's engine is WebAssembly bound to the machine's own disk, and the test
+// volume is no sight it has. The two tests that prove the engine's file reach
+// make their probe files on the machine's temp folder, under names no other
+// run takes, and take them away after — the one place a test touches the disk
+// the machine runs on.
+const machineDisk = createRequire(import.meta.url)("node:fs") as typeof import("node:fs");
+
+const probeFile = (name: string): string =>
+  join(
+    MACHINE_TMP,
+    `mu-duckdb-probe-${String(process.pid)}-${randomBytes(4).toString("hex")}-${name}`,
+  );
 
 describe("the engine", () => {
   test("it starts, and names itself", async () => {
@@ -161,37 +174,39 @@ async function catalogNames(): Promise<string[]> {
 }
 
 describe("a file, read by the engine in SQL", () => {
-  const csv = join(dir, "probe_people.csv");
-
   test("read_csv_auto makes it a table, with the types the engine chose", async () => {
-    writeFileSync(
+    const csv = probeFile("people.csv");
+    machineDisk.writeFileSync(
       csv,
       "name,age,joined\nada,36,2024-01-02\ngrace,45,2023-06-01\n",
     );
+    try {
+      const made = await runQuery(
+        `create table probe_people as select * from read_csv_auto('${csv}')`,
+        undefined,
+      );
+      expect(made.kind).toBe("write");
 
-    const made = await runQuery(
-      `create table probe_people as select * from read_csv_auto('${csv}')`,
-      undefined,
-    );
-    expect(made.kind).toBe("write");
+      const read = await runQuery(
+        "select name from probe_people where age > 40",
+        undefined,
+      );
+      expect(read.rows).toEqual([["grace"]]);
 
-    const read = await runQuery(
-      "select name from probe_people where age > 40",
-      undefined,
-    );
-    expect(read.rows).toEqual([["grace"]]);
-
-    const typed = await runQuery(
-      `select column_name, data_type from duckdb_columns()
+      const typed = await runQuery(
+        `select column_name, data_type from duckdb_columns()
        where table_name = 'probe_people'
        order by column_index`,
-      undefined,
-    );
-    expect(typed.rows).toEqual([
-      ["name", "VARCHAR"],
-      ["age", "BIGINT"],
-      ["joined", "DATE"],
-    ]);
+        undefined,
+      );
+      expect(typed.rows).toEqual([
+        ["name", "VARCHAR"],
+        ["age", "BIGINT"],
+        ["joined", "DATE"],
+      ]);
+    } finally {
+      machineDisk.rmSync(csv, { force: true });
+    }
   });
 
   test("a file that is not there fails with the engine's own words about the path", async () => {
@@ -204,13 +219,17 @@ describe("a file, read by the engine in SQL", () => {
   });
 
   test("the write side of that reach is real: copy … to puts a file on disk", async () => {
-    const out = join(dir, "probe_out.csv");
-    const wrote = await runQuery(
-      `copy (select 1 as n union all select 2) to '${out}' (header, format csv)`,
-      undefined,
-    );
-    expect(["ok", "done"]).toContain(wrote.status);
-    expect(readFileSync(out, "utf8").trim()).toBe("n\n1\n2");
+    const out = probeFile("out.csv");
+    try {
+      const wrote = await runQuery(
+        `copy (select 1 as n union all select 2) to '${out}' (header, format csv)`,
+        undefined,
+      );
+      expect(["ok", "done"]).toContain(wrote.status);
+      expect(machineDisk.readFileSync(out, "utf8").trim()).toBe("n\n1\n2");
+    } finally {
+      machineDisk.rmSync(out, { force: true });
+    }
   });
 });
 

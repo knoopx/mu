@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "bun --hot app.tsx",
     "typecheck": "tsc --noEmit",
-    "test": "bun test",
+    "test": "bun run scripts/test.ts",
     "screens": "bun test --path-ignore-patterns 'docs/**' screens",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

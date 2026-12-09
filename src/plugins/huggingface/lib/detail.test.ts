@@ -1,19 +1,17 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { detailOf, readModel, variantLabelOf } from "./detail";
 import type { BytesReply } from "../../core/lib/net/bytes";
 
-const HOME = process.env["XDG_CACHE_HOME"];
-process.env["XDG_CACHE_HOME"] = mkdtempSync(
-  join(tmpdir(), "mu-huggingface-detail-"),
-);
-
-afterAll(() => {
-  if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];
-  else process.env["XDG_CACHE_HOME"] = HOME;
+// Set before every test: the run pins the environment back between tests,
+// and a module-scope override would land on another file's tests under a
+// runner that collects every file before running any.
+const cacheDir = mkdtempSync(join(tmpdir(), "mu-huggingface-detail-"));
+beforeEach(() => {
+  process.env["XDG_CACHE_HOME"] = cacheDir;
 });
 
 const GG = 1024 * 1024 * 1024;

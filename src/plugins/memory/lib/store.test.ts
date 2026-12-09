@@ -1,5 +1,5 @@
-import { memoryDatabase } from "../../../../test/disk";
-import { describe, expect, test } from "vitest";
+import { memoryDatabase, releaseMemoryDatabase } from "../../../../test/disk";
+import { afterEach, describe, expect, test } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,11 @@ import { Database } from "bun:sqlite";
 import { MemoryStore } from "./store";
 
 const PROJECT = "/work/shop";
+
+// The sqlite engine is native and reads the machine's disk, so the database
+// stands on the machine's temp disk; it is taken away after every test, so
+// each one starts with rows nobody wrote.
+afterEach(() => releaseMemoryDatabase("mu-memory-memory"));
 
 const scratch = (projectId: string = PROJECT): MemoryStore =>
   new MemoryStore({

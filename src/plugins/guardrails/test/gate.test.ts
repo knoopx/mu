@@ -1,6 +1,7 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
+
+import { MACHINE_TMP, shippedDisk } from "../../../../test/disk";
 
 import { programsOf, programKey } from "../lib/externalCommands";
 import {
@@ -15,8 +16,18 @@ import {
 
 // The person gate, in both halves: the six words it asks with, the decisions it
 // keeps, and the programs it reads out of a pipeline. The rows go to a database
-// under the temporary directory, never to the store the person is using.
-const path = join(tmpdir(), `mu-gate-test-${String(Date.now())}.db`);
+// under the machine's temp directory — the sqlite engine is native and reads the
+// machine's disk, and the volume is no sight it has — never to the store the
+// person is using.
+const path = join(MACHINE_TMP, `mu-gate-test-${String(Date.now())}.db`);
+
+afterAll(() => {
+  for (const suffix of ["", "-wal", "-shm"]) {
+    try {
+      shippedDisk().rmSync(path + suffix, { force: true });
+    } catch {}
+  }
+});
 
 test("the gate asks allow and block at three lengths", () => {
   const question = gateQuestionOf(

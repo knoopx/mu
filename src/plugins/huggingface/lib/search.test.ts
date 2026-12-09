@@ -2,19 +2,19 @@ import { fakeDisk } from "../../../../test/disk";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { clampSearchLimit, hitsOf, searchModels } from "./search";
 
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT } from "../constants";
 import type { BytesReply } from "../../core/lib/net/bytes";
 
-const HOME = process.env["XDG_CACHE_HOME"];
-process.env["XDG_CACHE_HOME"] = fakeDisk.folder("mu-huggingface");
-
-afterAll(() => {
-  if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];
-  else process.env["XDG_CACHE_HOME"] = HOME;
+// Set before every test: the run pins the environment back between tests,
+// and a module-scope override would land on another file's tests under a
+// runner that collects every file before running any.
+const cacheDir = fakeDisk.folder("mu-huggingface");
+beforeEach(() => {
+  process.env["XDG_CACHE_HOME"] = cacheDir;
 });
 
 const entry = (id: string, extra: Record<string, unknown> = {}) => ({

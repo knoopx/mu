@@ -2,17 +2,16 @@ import { fakeDisk } from "../../../../../test/disk";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { readCache, writeCache } from "./datedCache";
 
-const HOME = process.env["XDG_CACHE_HOME"];
+// Set before every test: the run pins the environment back between tests,
+// and a module-scope override would land on another file's tests under a
+// runner that collects every file before running any.
 const scratch = fakeDisk.folder("mu-cache");
-process.env["XDG_CACHE_HOME"] = scratch;
-
-afterAll(() => {
-  if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];
-  else process.env["XDG_CACHE_HOME"] = HOME;
+beforeEach(() => {
+  process.env["XDG_CACHE_HOME"] = scratch;
 });
 
 const DAY_MS = 24 * 60 * 60 * 1000;

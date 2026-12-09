@@ -1,23 +1,21 @@
 import { fakeDisk } from "../../../../test/disk";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 
 import { fetchWebPage } from "./read";
 import { pageTextOf } from "./clean";
 import { MAX_PAGE_CHARS, MAX_PREVIEW_LINES } from "../constants";
 
-const HOME = process.env["XDG_CACHE_HOME"];
-const TMP = process.env["TMPDIR"];
-process.env["XDG_CACHE_HOME"] = fakeDisk.folder("mu-webfetch");
-process.env["TMPDIR"] = fakeDisk.folder("mu-webfetch-tmp");
-
-afterAll(() => {
-  if (HOME === undefined) delete process.env["XDG_CACHE_HOME"];
-  else process.env["XDG_CACHE_HOME"] = HOME;
-  if (TMP === undefined) delete process.env["TMPDIR"];
-  else process.env["TMPDIR"] = TMP;
+// Set before every test: the run pins the environment back between tests,
+// and a module-scope override would land on another file's tests under a
+// runner that collects every file before running any.
+const cacheDir = fakeDisk.folder("mu-webfetch");
+const tmpDir = fakeDisk.folder("mu-webfetch-tmp");
+beforeEach(() => {
+  process.env["XDG_CACHE_HOME"] = cacheDir;
+  process.env["TMPDIR"] = tmpDir;
 });
 
 const counting = (page: string) => {
@@ -126,8 +124,8 @@ describe("fetchWebPage", () => {
 
     const path = read.fullPath ?? "";
     expect(path.startsWith(join(tmpdir(), "mu-webpage-"))).toBe(true);
-    expect(await Bun.file(path).text()).toBe(pageTextOf(whole));
-    expect(read.page.length).toBeLessThan((await Bun.file(path).text()).length);
+    expect(readFileSync(path, "utf8")).toBe(pageTextOf(whole));
+    expect(read.page.length).toBeLessThan(readFileSync(path, "utf8").length);
   });
 
   test("a cut page read from the cache still gives a file to read", async () => {
@@ -144,7 +142,7 @@ describe("fetchWebPage", () => {
 
     expect(second.cached).toBe(true);
     expect(second.truncated).toBe(true);
-    expect(await Bun.file(second.fullPath ?? "").text()).toBe(
+    expect(readFileSync(second.fullPath ?? "", "utf8")).toBe(
       pageTextOf(whole),
     );
     expect(second.fullPath).not.toBe(first.fullPath);
