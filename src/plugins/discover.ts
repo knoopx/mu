@@ -181,17 +181,26 @@ export function discoverPlugins(dir: string, source: PluginSource): Discovery {
   return { found, refused };
 }
 
+// The door a folder's module comes in through. The app imports the file off
+// the real disk; a test that stands plugin folders on the volume hands its own
+// loader in, because the volume is no sight the module loader has.
+export type PluginModuleLoader = (entry: string) => Promise<{
+  default?: unknown;
+}>;
+
+const importedModule: PluginModuleLoader = async (entry) =>
+  (await import(pathToFileURL(entry).href)) as { default?: unknown };
+
 // The folder's module answers with { name, setup }. It is handed the same API a
 // plugin written inside this tree is handed, and it imports nothing from here:
 // the api is the whole door.
 export async function loadDiscoveredPlugin(
   plugin: DiscoveredPlugin,
+  loadModule: PluginModuleLoader = importedModule,
 ): Promise<PluginRegistration> {
   const at = `plugin ${plugin.name} in ${plugin.origin}`;
 
-  const module = (await import(pathToFileURL(plugin.entry).href)) as {
-    default?: unknown;
-  };
+  const module = await loadModule(plugin.entry);
   const given = module.default as { name?: unknown; setup?: unknown } | null;
 
   if (given === null || typeof given !== "object")

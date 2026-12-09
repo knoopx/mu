@@ -44,6 +44,7 @@ import {
   projectPluginDir,
   userPluginDir,
   type DiscoveredPlugin,
+  type PluginModuleLoader,
   type RefusedPlugin,
 } from "./discover";
 
@@ -417,7 +418,10 @@ const BUILT_IN: readonly PluginRosterEntry[] = [
   },
 ];
 
-const discovered = (plugin: DiscoveredPlugin): PluginRosterEntry => ({
+const discovered = (
+  plugin: DiscoveredPlugin,
+  loadModule?: PluginModuleLoader,
+): PluginRosterEntry => ({
   name: plugin.name,
 
   identity: plugin.identity,
@@ -426,12 +430,13 @@ const discovered = (plugin: DiscoveredPlugin): PluginRosterEntry => ({
 
   where: plugin.origin,
 
-  load: () => loadDiscoveredPlugin(plugin),
+  load: () => loadDiscoveredPlugin(plugin, loadModule),
 });
 
 export function pluginRoster(
   cwd: string = process.cwd(),
   env: NodeJS.ProcessEnv = process.env,
+  loadModule?: PluginModuleLoader,
 ): PluginRoster {
   const found: DiscoveredPlugin[] = [];
   const refused: RefusedPlugin[] = [];
@@ -449,7 +454,7 @@ export function pluginRoster(
 
   const byName = new Map<string, PluginRosterEntry>();
   for (const entry of BUILT_IN) byName.set(entry.name, entry);
-  for (const plugin of found) byName.set(plugin.name, discovered(plugin));
+  for (const plugin of found) byName.set(plugin.name, discovered(plugin, loadModule));
 
   return { entries: [...byName.values()], refused };
 }

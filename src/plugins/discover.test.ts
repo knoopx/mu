@@ -1,12 +1,6 @@
-import { fakeDisk } from "../../test/disk";
+import { fakeDisk, shippedDisk } from "../../test/disk";
 import { describe, expect, test } from "vitest";
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   discoverPlugins,
@@ -209,28 +203,27 @@ describe("what a plugin folder has to state", () => {
 
   test("a module answering to another name is refused when it is loaded", async () => {
     const folders = twoFolders();
-    takeFolder(
-      folders.config,
-      "wordcount",
-      {},
-      "export default { name: 'other', setup() {} };",
-    );
+    takeFolder(folders.config, "wordcount", {});
 
     const plugin = discoverPlugins(folders.config, "config").found[0];
 
     await expect(
-      loadDiscoveredPlugin(plugin as DiscoveredPlugin),
+      loadDiscoveredPlugin(plugin as DiscoveredPlugin, async () => ({
+        default: { name: "other", setup() {} },
+      })),
     ).rejects.toThrow(/answers to "other"/);
   });
 
   test("a module with no setup is refused", async () => {
     const folders = twoFolders();
-    takeFolder(folders.config, "wordcount", {}, "export default {};");
+    takeFolder(folders.config, "wordcount", {});
 
     const plugin = discoverPlugins(folders.config, "config").found[0];
 
     await expect(
-      loadDiscoveredPlugin(plugin as DiscoveredPlugin),
+      loadDiscoveredPlugin(plugin as DiscoveredPlugin, async () => ({
+        default: {},
+      })),
     ).rejects.toThrow(/no setup to run/);
   });
 });
@@ -238,19 +231,18 @@ describe("what a plugin folder has to state", () => {
 describe("fetching only what stands", () => {
   test("a switched-off plugin's module never enters the process", async () => {
     const folders = twoFolders();
-    const marker = join(scratch(), "loaded.marker");
-    const entry = takeFolder(
-      folders.config,
-      "wordcount",
-      {},
-      `import { writeFileSync } from "node:fs";
-writeFileSync(${JSON.stringify(marker)}, "the module was fetched");
-export default { name: "wordcount", setup() {} };`,
-    );
-    expect(entry).toContain("wordcount");
+    takeFolder(folders.config, "wordcount", {});
+
+    // The seam is the marker: a module that entered the process is a module
+    // the loader handed back, and a switched-off plugin is never handed one.
+    let entered = 0;
+    const loader = async (): Promise<{ default?: unknown }> => {
+      entered += 1;
+      return { default: { name: "wordcount", setup() {} } };
+    };
 
     const off = await fetchPlugins(
-      pluginRoster(folders.projectRoot, folders.env).entries.filter(
+      pluginRoster(folders.projectRoot, folders.env, loader).entries.filter(
         (one) => one.origin !== "built-in",
       ),
       () => false,
@@ -258,10 +250,10 @@ export default { name: "wordcount", setup() {} };`,
 
     expect(off.registrations).toHaveLength(0);
     expect(off.switchedOff).toEqual(["wordcount"]);
-    expect(existsSync(marker)).toBe(false);
+    expect(entered).toBe(0);
 
     const on = await fetchPlugins(
-      pluginRoster(folders.projectRoot, folders.env).entries.filter(
+      pluginRoster(folders.projectRoot, folders.env, loader).entries.filter(
         (one) => one.origin !== "built-in",
       ),
       () => true,
@@ -270,21 +262,22 @@ export default { name: "wordcount", setup() {} };`,
     expect(on.registrations.map((plugin) => plugin.name)).toEqual([
       "wordcount",
     ]);
-    expect(existsSync(marker)).toBe(true);
+    expect(entered).toBe(1);
   });
 
   test("a plugin folder that will not load is refused, and the rest stand", async () => {
     const folders = twoFolders();
-    const broken = takeFolder(
-      folders.config,
-      "broken",
-      {},
-      "throw new Error('the module could not read its grammar');",
-    );
+    const broken = takeFolder(folders.config, "broken", {});
     takeFolder(folders.config, "wordcount");
 
+    const loader = async (entry: string): Promise<{ default?: unknown }> => {
+      if (entry.includes("broken"))
+        throw new Error("the module could not read its grammar");
+      return { default: { name: "wordcount", setup() {} } };
+    };
+
     const taken = await fetchPlugins(
-      pluginRoster(folders.projectRoot, folders.env).entries.filter(
+      pluginRoster(folders.projectRoot, folders.env, loader).entries.filter(
         (one) => one.origin !== "built-in",
       ),
       () => true,
@@ -301,16 +294,45 @@ export default { name: "wordcount", setup() {} };`,
 describe("the plugin folder this build documents", () => {
   test("is a plugin the host takes, with its tool and its row", async () => {
     const folders = twoFolders();
-    cpSync(
-      join(import.meta.dirname, "..", "..", "docs", "plugin-folders", "wordcount"),
-      join(folders.project, "wordcount"),
-      { recursive: true },
+    // The volume cannot see the machine's disk, so the folder the build
+    // documents is carried into it file by file, off the shipped disk.
+    const shipped = shippedDisk();
+    const documented = join(
+      import.meta.dirname,
+      "..",
+      "..",
+      "docs",
+      "plugin-folders",
+      "wordcount",
     );
+    const stand = join(folders.project, "wordcount");
+    for (const file of shipped.readdirSync(documented)) {
+      const at = join(documented, file);
+      if (shipped.statSync(at).isFile())
+        fakeDisk.hold(join(stand, file), shipped.readFileSync(at));
+    }
 
     const taken = await fetchPlugins(
-      pluginRoster(folders.projectRoot, folders.env).entries.filter(
-        (one) => one.origin !== "built-in",
-      ),
+      pluginRoster(
+        folders.projectRoot,
+        folders.env,
+        // The documented folder's own module, imported off the real disk: the
+        // volume is no sight the loader has. The specifier is named in pieces
+        // so the folder stays out of this repo's type program — a plugin
+        // folder is no module of the build — and imported the way the app
+        // imports one: by the path it stands at.
+        async () => {
+          const at = join(
+            "..",
+            "..",
+            "docs",
+            "plugin-folders",
+            "wordcount",
+            "plugin.ts",
+          );
+          return (await import(at)) as { default?: unknown };
+        },
+      ).entries.filter((one) => one.origin !== "built-in"),
       () => true,
     );
 
