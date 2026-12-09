@@ -6,24 +6,28 @@ import { readScripts } from "./lib/scripts";
 import { typescriptPlugin } from "./plugin";
 
 describe("the typescript plugin's registration", () => {
+  // The volume carries the project's own manifest and runtime marker (test/disk
+  // seeds them), so readScripts sees the scripts this build writes.
+  const project = process.cwd();
+
   const host = createPluginHost([typescriptPlugin]);
-  const scripts = readScripts(process.cwd());
+  const scripts = readScripts(project);
   const commands = host.slots.composerCommands;
 
   test("one command per script the project writes, and no more", () => {
     expect(commands.map((command) => command.name)).toEqual(
-      scripts.map((script) => `bun:${script.name}`),
+      scripts.map((script) => `nodejs:${script.name}`),
     );
-    expect(host.contributionsFor("typescript").commands).toEqual(
+    expect(host.contributionsFor("typescript").composerCommands).toEqual(
       commands.map((command) => command.name),
     );
   });
 
   test("the project's own scripts are the rows the palette gets", () => {
     const names = commands.map((command) => command.name);
-    expect(names).toContain("bun:dev");
-    expect(names).toContain("bun:typecheck");
-    expect(names).toContain("bun:format");
+    expect(names).toContain("nodejs:dev");
+    expect(names).toContain("nodejs:typecheck");
+    expect(names).toContain("nodejs:format");
   });
 
   test("every command is a sentence for the agent and opens no surface", () => {
