@@ -16,9 +16,5 @@ export function reportTable(
       .map((cell, at) => cell.padEnd(widths[at] ?? cell.length, " "))
       .join("  ")
       .trimEnd();
-  return [
-    line([...columns]),
-    widths.map((width) => "-".repeat(width)).join("  "),
-    ...rows.map((row) => line(columns.map((_, at) => row[at] ?? ""))),
-  ].join("\n");
+  return [line([...columns]), ...rows.map((row) => line(columns.map((_, at) => row[at] ?? "")))].join("\n");
 }
