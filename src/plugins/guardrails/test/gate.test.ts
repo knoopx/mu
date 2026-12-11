@@ -118,9 +118,67 @@ test("the programs a pipeline starts, and no program where a caret is a word", a
     "bun",
   ]);
   expect(await started("open x.json | ^jq .name")).toEqual(["jq"]);
-  expect(await started("^git add -A; ^git commit -m msg")).toEqual(["git"]);
+  // One entry per start: a clearance is spent by one start, so the gate has to
+  // know how many there are.
+  expect(await started("^git add -A; ^git commit -m msg")).toEqual([
+    "git",
+    "git",
+  ]);
   expect(
     await started('[{n: "^bun"}] | where { |r| $r.n | str contains "^" }'),
   ).toEqual([]);
   expect(await started("ls | where { |f| $f.size > 10 }")).toEqual([]);
+});
+
+test("a breaker between two programs is read as two starts", async () => {
+  const started = async (snippet: string) =>
+    (await programsOf(snippet)).map((call) => call.program);
+  expect(
+    await started("^/run/current-system/sw/bin/systemctl --user restart basalt && ^/home/x/tela render"),
+  ).toEqual([
+    "/run/current-system/sw/bin/systemctl",
+    "/home/x/tela",
+  ]);
+});
+
+// The gate clears a call by noting one clearance per start. A snippet that
+// starts the same program twice is asked about it once, and both starts are
+// cleared — the second start is not refused as a program nobody answered for.
+test("a call that starts one program twice is asked once and cleared twice", async () => {
+  const { askStore } = await import("../../interaction/lib/store");
+  const { gateExternalPrograms } = await import("../lib/externalCommands");
+  const { takeGuardRelease } = await import(
+    "../../core/nu/lib/guardRelease"
+  );
+
+  const program = `mu-gate-twice-${String(Date.now())}`;
+  const release = askStore.mountUi();
+  const asked: string[] = [];
+  const pump = setInterval(() => {
+    const request = askStore.getSnapshot().request;
+    if (request === null) return;
+    const question = request.question;
+    asked.push(question.question);
+    askStore.answer({
+      kind: "selection",
+      selections: [question.options[0].label],
+    });
+  }, 1);
+
+  try {
+    const verdict = await gateExternalPrograms(
+      `^${program} one; ^${program} two`,
+      "gate-twice-call",
+    );
+    expect(verdict.blocked).toBe("");
+    expect(verdict.programs).toEqual([program]);
+    expect(asked).toEqual([`Run ${program}??`]);
+    expect(takeGuardRelease("gate-twice-call", program)).toBe(true);
+    expect(takeGuardRelease("gate-twice-call", program)).toBe(true);
+    expect(takeGuardRelease("gate-twice-call", program)).toBe(false);
+  } finally {
+    clearInterval(pump);
+    release();
+    clearGateEntry(program, "", path);
+  }
 });

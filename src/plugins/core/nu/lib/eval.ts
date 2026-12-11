@@ -297,12 +297,46 @@ async function pipelineOf(
   scope: Scope,
   input: NuValue,
 ): Promise<NuValue> {
+  // `||` reads as two pipes back to back, so the pipeline holds a far half that
+  // is neither fed by nor feeding the near one. Split it before any element runs,
+  // or both halves run and the breaker decides nothing.
+  const kids: any[] = node.children;
+  const split = doubleBarOf(kids);
+  if (split !== null) {
+    const near = await pipelineRangeOf(node, scope, input, 0, split);
+    if (holds(near)) return near;
+    return pipelineRangeOf(node, scope, input, split + 2, kids.length);
+  }
+
   let current = input;
   for (const element of named(node)) {
     if (element.type !== "pipe_element")
       throw new NuError(
         `a pipeline holds ${element.type}, not a pipeline element`,
       );
+    current = await bodyOf(element, scope, current ?? null);
+  }
+  return current ?? null;
+}
+
+/** Where two pipes stand back to back, or nothing when no pipe is doubled. */
+const doubleBarOf = (kids: any[]): number | null => {
+  for (let at = 0; at + 1 < kids.length; at += 1)
+    if (kids[at].type === "|" && kids[at + 1].type === "|") return at;
+  return null;
+};
+
+/** The elements of a pipeline between two children, run in order. */
+async function pipelineRangeOf(
+  node: any,
+  scope: Scope,
+  input: NuValue,
+  from: number,
+  to: number,
+): Promise<NuValue> {
+  let current = input;
+  for (const element of node.children.slice(from, to)) {
+    if (element.type !== "pipe_element") continue;
     current = await bodyOf(element, scope, current ?? null);
   }
   return current ?? null;
@@ -811,41 +845,108 @@ async function defineOf(node: any, scope: Scope): Promise<NuValue> {
   return null;
 }
 
+// The two breakers Nushell spells between two commands. The grammar reads them
+// as words of the command they stand after, so `^kill 1 && ^tela render` arrives
+// here as one command holding `&&`, `^tela` and `render` among its arguments —
+// and the program is handed all of them. `commandOf` splits on them first.
+const BREAKERS = new Set(["&&", "||"]);
+
+/** What a breaker reads as a yes: anything but nothing and false. */
+const holds = (value: NuValue): boolean =>
+  !(value === null || value === undefined || value === false);
+
 async function commandOf(
   node: any,
   scope: Scope,
   input: NuValue,
 ): Promise<NuValue> {
-  
-  
-  
   if (node.type === "where_command") return whereOf(node, scope, input);
 
   const kids = named(node);
   const head = kids.find((child) => child.type === "cmd_identifier");
   if (head === undefined) throw new NuError("a command has no name here");
+  const rest = kids.slice(kids.indexOf(head) + 1);
 
-  
-  
-  
-  
-  
-  
-  if (node.children.some((child: any) => child.text === "^"))
-    return externalOf(
+  const cut = rest.findIndex((child) => BREAKERS.has(child.text.trim()));
+  if (cut === -1)
+    return commandOfWords(
       words(head),
-      kids.slice(kids.indexOf(head) + 1),
+      rest,
       scope,
       input,
+      caretOf(node, Number.POSITIVE_INFINITY),
     );
 
-  const rest = kids.slice(kids.indexOf(head) + 1);
+  const breaker = rest[cut].text.trim();
+  const left = await commandOfWords(
+    words(head),
+    rest.slice(0, cut),
+    scope,
+    input,
+    caretOf(node, rest[cut].startIndex),
+  );
+
+  // The far side of a breaker is not a command node: the grammar is still reading
+  // the near side's arguments, so `^tela` arrives as the word `"^tela"`. Read it
+  // off the words, caret and all.
+  const far = farSideOf(node, rest.slice(cut + 1), rest[cut]);
+  if (far === null)
+    throw new NuError(
+      `'${breaker}' states no command after it`,
+      "`^echo one && ^echo two` starts the second program only when the first answered something",
+    );
+  // The breaker is a circuit, not a comma: `&&` runs the far side only when the
+  // near side answered, `||` only when it did not. Either way the snippet's
+  // answer is the side that ran last.
+  if (holds(left) !== (breaker === "&&")) return left;
+  return commandOfWords(far.head, far.args, scope, input, far.caret);
+}
+
+/** The command a breaker is followed by, read off the words the grammar left of
+ * it: a caret on the far side is a word of its own, and the program is the word
+ * under it. */
+const farSideOf = (
+  node: any,
+  right: any[],
+  breakerNode: any,
+): { head: string; args: any[]; caret: boolean } | null => {
+  const first = right[0];
+  if (first === undefined) return null;
+  if (first.type === "cmd_identifier")
+    return {
+      head: words(first),
+      args: right.slice(1),
+      caret: caretOf(node, breakerNode.startIndex),
+    };
+  if (first.type !== "val_string") return null;
+  const text = first.text.trim();
+  if (text.startsWith("^"))
+    return { head: text.slice(1), args: right.slice(1), caret: true };
+  return { head: text, args: right.slice(1), caret: false };
+};
+
+/** True when a caret stands before `limit` among the command's children: the
+ * caret that belongs to the side of the breaker it stands on. */
+const caretOf = (node: any, limit: number): boolean =>
+  node.children.some(
+    (child: any) => child.text === "^" && child.startIndex < limit,
+  );
+
+async function commandOfWords(
+  head: string,
+  rest: any[],
+  scope: Scope,
+  input: NuValue,
+  caret: boolean,
+): Promise<NuValue> {
+  if (caret) return externalOf(head, rest, scope, input);
+
   const bare: any[] = [];
   for (const child of rest) {
     if (!isBareWord(child)) break;
     bare.push(child);
   }
-  const wordsList = [words(head), ...bare.map(words)];
+  const wordsList = [head, ...bare.map(words)];
   const taken = longestName(wordsList, scope.defined);
   const name = taken.join(" ");
   const command = scope.defined.find(name);

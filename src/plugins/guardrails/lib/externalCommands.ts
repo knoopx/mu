@@ -28,6 +28,11 @@ import { guardrailsStore } from "./store";
 export const GATE_WRITE_REASON = "answered in the guardrails gate";
 export const BLOCK_MARK = "blocked(guardrails/external)";
 
+// The window a gate parse gets: the same one the interpreter gives a snippet,
+// because a gate that reads a shorter tree than the interpreter does clears a
+// different set of programs than the snippet starts.
+const NU_GATE_BUDGET_MS = 1_000;
+
 /** An answer the store refused to keep, by key: the next ask about that
  * program names it, so a person who chose this session learns the store said no
  * rather than being asked as though they had never answered.
@@ -47,7 +52,9 @@ export interface ProgramCall {
 /**
  * Walks the tree for the nodes that reach outside mu: a command carrying the
  * caret token, with the program named among its words. A caret that stands only
- * inside a word or a string is no such node, so it is no program.
+ * inside a word or a string is no such node, so it is no program. Every start is
+ * listed, twice for a program a snippet starts twice: a clearance is spent by
+ * one start, so the gate has to know how many there are.
  */
 const walkOf = (node: any, found: ProgramCall[]): void => {
   if (node.type === "command") {
@@ -58,21 +65,58 @@ const walkOf = (node: any, found: ProgramCall[]): void => {
       );
       if (head !== undefined) {
         const name = unquote(head.text);
-        if (name !== "") {
-          const args = node.children
-            .filter(
-              (child: any) =>
-                child.text !== "^" && child.type !== "cmd_identifier",
-            )
-            .map((child: any) => child.text)
-            .join(" ");
-          if (!found.some((call) => call.program === name))
-            found.push({ program: name, args });
-        }
+        if (name !== "")
+          found.push({ program: name, args: argsOf(node, head) });
       }
+      // A breaker folds the far side into this command's arguments, caret and
+      // all: `^a && ^b` is one command node holding two starts, and the gate has
+      // to clear both or the second is refused as a program nobody answered for.
+      found.push(...farSidesOf(node));
     }
   }
   for (const child of node.children) walkOf(child, found);
+};
+
+/** The words that stand after a command's head, up to the first breaker or the
+ * first far-side caret: the line the gate reads a pattern over. */
+const argsOf = (node: any, head: any): string => {
+  const args: string[] = [];
+  for (const child of node.children) {
+    if (child === head || child.type === "^") continue;
+    if (child.type === "val_string" && startsOutside(child)) break;
+    args.push(child.text);
+  }
+  return args.join(" ");
+};
+
+/** True when a word is a breaker or a far-side caret, not an argument. */
+const startsOutside = (child: any): boolean => {
+  const text = child.text.trim();
+  return text === "&&" || text === "||" || text.startsWith("^");
+};
+
+/** The programs a breaker folds into a command's arguments, in the order the
+ * snippet starts them. */
+const farSidesOf = (node: any): ProgramCall[] => {
+  const found: ProgramCall[] = [];
+  const kids: any[] = node.children;
+  for (let at = 0; at < kids.length; at += 1) {
+    const child = kids[at];
+    if (child.type !== "val_string") continue;
+    const text = child.text.trim();
+    if (!text.startsWith("^")) continue;
+    const name = unquote(text.slice(1));
+    if (name === "") continue;
+    const args: string[] = [];
+    for (let next = at + 1; next < kids.length; next += 1) {
+      const after = kids[next];
+      if (after.type === "val_string" && after.text.trim().startsWith("^"))
+        break;
+      args.push(after.text);
+    }
+    found.push({ program: name, args: args.join(" ") });
+  }
+  return found;
 };
 
 const unquote = (word: string): string => {
@@ -85,13 +129,21 @@ const unquote = (word: string): string => {
   return word.length > 1 && quoted ? word.slice(1, -1) : word;
 };
 
-/** The programs a pipeline starts, in the order it starts them. */
+/** The programs a pipeline starts, in the order it starts them — one entry per
+ * start, so a program started twice stands twice. */
 export async function programsOf(
   snippet: string,
 ): Promise<ProgramCall[]> {
   const parser = await parserFor("nu");
   if (parser === null) return [];
-  const { tree } = parseWithinBudget(parser, snippet);
+  // The same window the interpreter parses with. A gate that reads a tree the
+  // budget cut short reads half a pipeline and clears half the programs, and the
+  // far half is then refused as a program nobody answered for.
+  const { tree, timedOut } = parseWithinBudget(parser, snippet, NU_GATE_BUDGET_MS);
+  if (timedOut)
+    throw new Error(
+      "the nu grammar ran out of its parse window before the snippet was read",
+    );
   if (tree === null || tree.rootNode === undefined) return [];
   const found: ProgramCall[] = [];
   walkOf(tree.rootNode, found);
@@ -131,13 +183,33 @@ export async function gateExternalPrograms(
   toolCallId: string,
   signal?: AbortSignal,
 ): Promise<ExternalVerdict> {
-  const calls = await programsOf(snippet);
-  const programs = calls.map((call) => call.program);
+  let calls: ProgramCall[];
+  try {
+    calls = await programsOf(snippet);
+  } catch (cause: unknown) {
+    // A pipeline the gate could not read clears nothing, and nothing cleared is
+    // a block: the snippet is refused before it reaches a program.
+    return {
+      blocked: `the pipeline was not read, so no program in it stands cleared: ${
+        cause instanceof Error ? cause.message : String(cause)
+      }`,
+      programs: [],
+      cleared: [],
+    };
+  }
+  // One clearance per start. A snippet that starts the same program twice is
+  // asked about it once and cleared twice, so the second start is not refused as
+  // a program nobody answered for.
+  const starts = calls.map((call) => call.program);
+  const programs = [...new Set(starts)];
   if (calls.length === 0) return { blocked: "", programs, cleared: [] };
   const session = guardrailsStore.sessionId;
+  const asked = new Set<string>();
   for (const call of calls) {
     const program = call.program;
     const key = programKey(program);
+    if (asked.has(key)) continue;
+    asked.add(key);
     // A pattern is read over the whole line the caret starts: the program and
     // the words that follow it.
     const line =
@@ -177,6 +249,6 @@ export async function gateExternalPrograms(
         programs,
       );
   }
-  noteGuardRelease(toolCallId, programs);
-  return { blocked: "", programs, cleared: programs };
+  noteGuardRelease(toolCallId, starts);
+  return { blocked: "", programs, cleared: starts };
 }

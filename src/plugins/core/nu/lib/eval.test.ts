@@ -71,6 +71,11 @@ const probe: readonly NuCommand[] = [
           .map((row) => fieldOf(row, "name") ?? ""),
       ),
   },
+  {
+    name: "probe-nothing",
+    summary: "answers nothing at all",
+    run: () => null,
+  },
 ];
 
 const probeSource = sourceOf(probe);
@@ -514,5 +519,125 @@ describe("a caret call starts a program", () => {
 
   test("a program nobody holds is refused by name", async () => {
     expect(await refused("^gone")).toContain("is not on PATH");
+  });
+});
+
+// The grammar reads `&&` and `||` as words of the command they stand after, so a
+// snippet that says two things on one line arrives as one command holding the
+// breaker among its arguments. These cases are the snippet from the window:
+// `^kill 2099243 && ^tela render …`, which handed `kill` every word of the line
+// after it.
+describe("a breaker between two commands", () => {
+  const asked: ProgramAsked[] = [];
+
+  const runner: ProgramStarter = async (call) => {
+    asked.push(call);
+    if (call.command === "silent") return { stdout: "", stderr: "", code: 0 };
+    const answer: ProgramAnswer = {
+      stdout: `${call.command} ${call.args.join(" ")}\n`,
+      stderr: "",
+      code: 0,
+    };
+    return answer;
+  };
+
+  const ran = async (snippet: string) => {
+    asked.length = 0;
+    const { tree } = await parseNu(snippet);
+    const { value } = await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+      startProgram: runner,
+    });
+    return { value, calls: [...asked] };
+  };
+
+  const refused = async (snippet: string): Promise<string> =>
+    String(
+      await ran(snippet).catch(
+        (cause: unknown) =>
+          `${cause instanceof Error ? cause.message : String(cause)} ${
+            (cause as { hint?: string })?.hint ?? ""
+          }`,
+      ),
+    );
+
+  test("&& starts the second program instead of feeding it to the first", async () => {
+    const { calls } = await ran("^kill 2099243 && ^tela render --frames 1");
+    expect(calls.map((call) => call.command)).toEqual(["kill", "tela"]);
+    expect(calls[0]?.args).toEqual(["2099243"]);
+    expect(calls[1]?.args).toEqual(["render", "--frames", "1"]);
+  });
+
+  test("the breaker is not a word handed to a program", async () => {
+    const { calls } = await ran("^echo one && ^echo two");
+    expect(calls[0]?.args).toEqual(["one"]);
+    expect(calls[1]?.args).toEqual(["two"]);
+  });
+
+  test("&& runs the far side only when the near side answered", async () => {
+    const { calls, value } = await ran("^silent && ^echo two");
+    expect(calls.map((call) => call.command)).toEqual(["silent", "echo"]);
+    expect(value).toBe("echo two\n");
+
+    asked.length = 0;
+    const { tree } = await parseNu("probe-nothing && ^echo two");
+    const skipped = await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+      startProgram: runner,
+    });
+    expect(asked.length).toBe(0);
+    expect(skipped.value).toBeNull();
+  });
+
+  test("|| runs the far side only when the near side answered nothing", async () => {
+    const { calls } = await ran("^echo one || ^echo two");
+    expect(calls.map((call) => call.command)).toEqual(["echo"]);
+    expect(calls[0]?.args).toEqual(["one"]);
+
+    asked.length = 0;
+    const { tree } = await parseNu("probe-nothing || ^echo two");
+    const taken = await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+      startProgram: runner,
+    });
+    expect(asked.map((call) => call.command)).toEqual(["echo"]);
+    expect(taken.value).toBe("echo two\n");
+  });
+
+  test("a breaker holds its own caret on the far side", async () => {
+    const { calls } = await ran("^echo one && ^echo two");
+    expect(calls.map((call) => call.command)).toEqual(["echo", "echo"]);
+
+    // A far side with no caret is a command of this environment, not a program.
+    asked.length = 0;
+    const { tree } = await parseNu("^echo one && probe-count");
+    await runScript(tree, {
+      commands: commandsForSnippet([probeSource]),
+      maxSteps: 20_000,
+      maxItems: 2_000,
+      startProgram: runner,
+    });
+    expect(asked.map((call) => call.command)).toEqual(["echo"]);
+  });
+
+  test("a breaker with no command after it is refused by its own name", async () => {
+    expect(await refused("^echo one &&")).toContain("states no command");
+  });
+
+  test("a quoted breaker is a word of the program, not a breaker", async () => {
+    const { calls } = await ran('^echo "a && b"');
+    expect(calls[0]?.args).toEqual(["a && b"]);
+  });
+
+  test("a semicolon runs both commands, and the last one answers", async () => {
+    const { calls, value } = await ran("^echo one; ^echo two");
+    expect(calls.map((call) => call.command)).toEqual(["echo", "echo"]);
+    expect(value).toBe("echo two\n");
   });
 });
