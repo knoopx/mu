@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { CODE_DEAD_CODE_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { fallowDeadCode } from "../lib/fallow";
 import {
@@ -102,10 +103,5 @@ export const codeDeadCodeCommand: Command<
     "An unused verdict is static: before deleting, confirm nothing reaches the symbol dynamically, then delete and re-run.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeCodeDeadCode(params);
-  },
+  ...toolExecution("parallel", Parameters, executeCodeDeadCode),
 };

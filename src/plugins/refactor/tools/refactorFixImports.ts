@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { toolResult } from "../../core/lib/agent/toolText";
 import { FIX_IMPORTS_MARK, FIX_IMPORTS_TOOL } from "../constants";
 import { fixImportsAnswerOf } from "../lib/answer";
@@ -78,10 +79,5 @@ export const refactorFixImportsCommand: Command<
     "`scope` keeps the sweep to the folder you moved things in, which keeps the answer short.",
   ],
 
-  executionMode: "sequential",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return execute(params);
-  },
+  ...toolExecution("sequential", Parameters, execute),
 };

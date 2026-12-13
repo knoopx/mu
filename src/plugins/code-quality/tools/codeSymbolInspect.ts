@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { CODE_SYMBOL_INSPECT_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { fallowInspect } from "../lib/fallow";
 import {
@@ -147,10 +148,5 @@ export const codeSymbolInspectCommand: Command<
     "`symbol` answers one export's evidence; leave it empty to see the whole surface at once.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeCodeSymbolInspect(params);
-  },
+  ...toolExecution("parallel", Parameters, executeCodeSymbolInspect),
 };

@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -189,10 +190,5 @@ export const symbolsReferencesCommand: Command<
     "Nothing found does not mean nothing depends on it, because a re-export or a dynamic call is outside this read. Say that, and do not promise the name is unused.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return execute(params);
-  },
+  ...toolExecution("parallel", Parameters, execute),
 };

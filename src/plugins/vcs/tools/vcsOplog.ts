@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { SHORT_GRAPH_ID, VCS_OPLOG_TOOL } from "../constants";
 import { failedResult, noRepoResult, type VcsBlank } from "../lib/answer";
 import { limitParam, offsetParam, oldestFirstParam } from "../lib/params";
@@ -81,10 +82,5 @@ export const vcsOplogCommand: Command<typeof Parameters, VcsOplogDetails> = {
     "Restoring an operation changes the repository and needs an explicit request from the user. This call only reports.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsOplog(params);
-  },
+  ...toolExecution("parallel", Parameters, executeVcsOplog),
 };

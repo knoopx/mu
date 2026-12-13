@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { CODE_DUPLICATES_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { fallowDupes } from "../lib/fallow";
 import {
@@ -98,10 +99,5 @@ export const codeDuplicatesCommand: Command<
     "Extract once, then re-run the call; the percentage, not the row count, is what should move.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeCodeDuplicates(params);
-  },
+  ...toolExecution("parallel", Parameters, executeCodeDuplicates),
 };

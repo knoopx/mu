@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_DESCRIBE_TOOL } from "../constants";
 import {
   failedResult,
@@ -120,10 +121,5 @@ export const vcsDescribeCommand: Command<
     "It is not a way to undo a change. To undo, edit the files back.",
   ],
 
-  executionMode: "sequential",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsDescribe(params);
-  },
+  ...toolExecution("sequential", Parameters, executeVcsDescribe),
 };

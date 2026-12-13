@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -165,10 +166,5 @@ export const symbolsFindCommand: Command<
     "When several definitions share a name, narrow with `file` instead of taking the first row.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return execute(params);
-  },
+  ...toolExecution("parallel", Parameters, execute),
 };

@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -271,10 +272,5 @@ export const symbolsDependenciesCommand: Command<
     "The row list has a stated limit, so a file missing from the rows is past it — the fan-in and fan-out counts are the whole graph.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return execute(params);
-  },
+  ...toolExecution("parallel", Parameters, execute),
 };

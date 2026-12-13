@@ -8,6 +8,7 @@ import {
   MAX_TRACE_DEPTH,
 } from "../constants";
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { fallowTrace } from "../lib/fallow";
 import {
   blocks,
@@ -172,10 +173,5 @@ export const codeSymbolReferencesCommand: Command<
     "Treat an unresolved callee as unknown, not absent: confirm with a read of the call site before relying on it.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeCodeSymbolReferences(params);
-  },
+  ...toolExecution("parallel", Parameters, executeCodeSymbolReferences),
 };

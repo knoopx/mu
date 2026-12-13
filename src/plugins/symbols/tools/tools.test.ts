@@ -137,7 +137,9 @@ describe("symbols-outline", () => {
   });
 
   test("it names a folder instead of reading it", async () => {
-    const dir = project("outlinefolder", { "src/a.ts": "export function a(): void {}\n" });
+    const dir = project("outlinefolder", {
+      "src/a.ts": "export function a(): void {}\n",
+    });
     const answer = await call(symbolsOutlineCommand, { path: dir });
     expect(answer.details.status).toBe("failed");
     expect(answer.text).toContain("is a folder");

@@ -4,6 +4,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import {
   blocks,
   counted,
@@ -190,10 +191,5 @@ export const symbolsOutlineCommand: Command<
     "The outline gives 1-based line numbers, which you can pass to `read` as an offset.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return execute(params);
-  },
+  ...toolExecution("parallel", Parameters, execute),
 };

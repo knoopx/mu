@@ -163,7 +163,8 @@ describe("refactor-drop-imports", () => {
 
   test("it writes nothing in preview, and says what would go", async () => {
     const dir = project("droppreview", {
-      "src/a.ts": 'import { gone } from "./b";\nexport function go(): void {}\n',
+      "src/a.ts":
+        'import { gone } from "./b";\nexport function go(): void {}\n',
       "src/b.ts": "export function gone(): void {}\n",
     });
     const answer = await call(refactorDropImportsCommand, {
@@ -176,7 +177,8 @@ describe("refactor-drop-imports", () => {
 
   test("it answers a sweep that found nothing to do", async () => {
     const dir = project("dropnothing", {
-      "src/a.ts": 'import { used } from "./b";\nexport function go(): void { used(); }\n',
+      "src/a.ts":
+        'import { used } from "./b";\nexport function go(): void { used(); }\n',
       "src/b.ts": "export function used(): void {}\n",
     });
     const answer = await call(refactorDropImportsCommand, { scope: dir });

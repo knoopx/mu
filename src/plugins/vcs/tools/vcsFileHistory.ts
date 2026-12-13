@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_FILE_HISTORY_TOOL } from "../constants";
 import {
   failedResult,
@@ -80,10 +81,5 @@ export const vcsFileHistoryCommand: Command<
     "No revisions for a path is not an error. The file may be new, or the path may be spelled differently.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsFileHistory(params);
-  },
+  ...toolExecution("parallel", Parameters, executeVcsFileHistory),
 };

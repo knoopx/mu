@@ -1,4 +1,5 @@
 import type {
+  AgentToolResult,
   PromptTemplate,
   ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
@@ -6,7 +7,7 @@ import type { EventPayload } from "@gpuix/native";
 import type { Shortcut } from "adwaita-gpuix/shortcuts";
 import type { ToastFn } from "adwaita-gpuix";
 import type { IconName } from "adwaita-gpuix";
-import type { TSchema } from "typebox";
+import type { Static, TSchema } from "typebox";
 import type { NuCall, NuParam } from "../../nu/commands/api";
 import type { NuValue } from "../../nu/lib/values";
 import type { ToolRowCell } from "../ui/toolRowPaint";
@@ -74,14 +75,36 @@ export interface Command<
   TDetails = any,
   TState = any,
 > extends Omit<
-  ToolDefinition<TParams, TDetails, TState>,
-  "exposure" | "namespace" | "defaultActive" | "prepareLoadout"
-> {
+    ToolDefinition<TParams, TDetails, TState>,
+    "exposure" | "namespace" | "defaultActive" | "prepareLoadout"
+  > {
   icon: IconName;
 }
 
 /** What the command slots take: the command api, and the pi surface until a plugin moves. */
 export type CommandSlot = CommandApi | Command<any, any, any>;
+
+/**
+ * The execution shape every pi tool command shares: how it runs beside the
+ * other calls, the parameters it takes, and the delegation from pi's `execute`
+ * seam to the command's own run function.
+ */
+export function toolExecution<TParams extends TSchema, TDetails>(
+  executionMode: "sequential" | "parallel",
+  parameters: TParams,
+  run: (params: Static<TParams>) => Promise<AgentToolResult<TDetails>>,
+): Pick<
+  Command<TParams, TDetails>,
+  "executionMode" | "parameters" | "execute"
+> {
+  return {
+    executionMode,
+    parameters,
+    async execute(_toolCallId, params) {
+      return run(params);
+    },
+  };
+}
 
 export interface ToolRowSurface {
   key: string;

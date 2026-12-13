@@ -38,8 +38,9 @@ async function call(
   command: unknown,
   params: Record<string, unknown>,
 ): Promise<{ text: string; details: Record<string, unknown> }> {
-  const execute = (command as { execute: (...args: unknown[]) => Promise<unknown> })
-    .execute;
+  const execute = (
+    command as { execute: (...args: unknown[]) => Promise<unknown> }
+  ).execute;
   const result = (await execute("call", params, undefined, undefined, {})) as {
     content: { type: string; text?: string }[];
     details: unknown;
@@ -248,7 +249,13 @@ describe("code-symbol-inspect", () => {
       import_count: 0,
       imported_by_count: 2,
       rows: [
-        { name: "parseDate", kind: "function", consumers: 2, at: "3", type_only: false },
+        {
+          name: "parseDate",
+          kind: "function",
+          consumers: 2,
+          at: "3",
+          type_only: false,
+        },
       ],
       hotspots: [],
     } as never);
@@ -266,7 +273,15 @@ describe("code-symbol-inspect", () => {
       export_count: 1,
       import_count: 0,
       imported_by_count: 1,
-      rows: [{ name: "go", kind: "function", consumers: 1, at: "1", type_only: false }],
+      rows: [
+        {
+          name: "go",
+          kind: "function",
+          consumers: 1,
+          at: "1",
+          type_only: false,
+        },
+      ],
       hotspots: [
         {
           path: "src/a.ts",
@@ -309,10 +324,24 @@ describe("code-symbol-references", () => {
       callee_count: 1,
       unresolved_count: 0,
       callers: [
-        { name: "main", file: "src/b.ts", at: "1", depth: 1, type_only: false, via: "import" },
+        {
+          name: "main",
+          file: "src/b.ts",
+          at: "1",
+          depth: 1,
+          type_only: false,
+          via: "import",
+        },
       ],
       callees: [
-        { name: "fmt", file: "src/a.ts", at: "9", depth: 1, type_only: false, via: "call" },
+        {
+          name: "fmt",
+          file: "src/a.ts",
+          at: "9",
+          depth: 1,
+          type_only: false,
+          via: "call",
+        },
       ],
     } as never);
     const answer = await call(codeSymbolReferencesCommand, {
@@ -321,11 +350,15 @@ describe("code-symbol-references", () => {
     expect(answer.details.status).toBe("ok");
     expect(answer.text).toContain("callers — 1 caller");
     expect(answer.text).toContain("main");
-    expect(answer.text).toContain("1 caller walk up to the symbol and 1 callee walk down");
+    expect(answer.text).toContain(
+      "1 caller walk up to the symbol and 1 callee walk down",
+    );
   });
 
   test("it refuses a bare name with no file to read it from", async () => {
-    const answer = await call(codeSymbolReferencesCommand, { symbol: "parseDate" });
+    const answer = await call(codeSymbolReferencesCommand, {
+      symbol: "parseDate",
+    });
     expect(answer.details.status).toBe("failed");
     expect(answer.text).toContain("FILE:SYMBOL");
     expect(trace).not.toHaveBeenCalled();

@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { missing, toolResult } from "../../core/lib/agent/toolText";
 import { EXTRACT_MARK, EXTRACT_COMMAND } from "../constants";
 import { extractAnswerOf } from "../lib/answer";
@@ -114,10 +115,5 @@ export const refactorExtractCommand: Command<
     "`preview` first on a name many files import: the answer lists every file the move would rewrite and the imports it would carry.",
   ],
 
-  executionMode: "sequential",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return execute(params);
-  },
+  ...toolExecution("sequential", Parameters, execute),
 };

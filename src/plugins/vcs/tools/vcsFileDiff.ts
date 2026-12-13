@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_FILE_DIFF_TOOL } from "../constants";
 import {
   failedResult,
@@ -107,10 +108,5 @@ export const vcsFileDiffCommand: Command<
     "Read the patch before writing a description, so the description says what the change does.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsFileDiff(params);
-  },
+  ...toolExecution("parallel", Parameters, executeVcsFileDiff),
 };

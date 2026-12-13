@@ -41,13 +41,15 @@ async function call(
   command: CommandSlot,
   params: Record<string, unknown>,
 ): Promise<{ text: string; details: Record<string, unknown> }> {
-  const result = (await (surfaceOf(command) as unknown as {
-    execute: (
-      toolCallId: string,
-      args: Record<string, unknown>,
-      signal?: unknown,
-    ) => Promise<unknown>;
-  }).execute("call", params, undefined)) as unknown as {
+  const result = (await (
+    surfaceOf(command) as unknown as {
+      execute: (
+        toolCallId: string,
+        args: Record<string, unknown>,
+        signal?: unknown,
+      ) => Promise<unknown>;
+    }
+  ).execute("call", params, undefined)) as unknown as {
     content: { type: string; text?: string }[];
     details: unknown;
   };
@@ -71,30 +73,95 @@ const COMMANDS: [
   string[],
   string[],
 ][] = [
-  [VCS_LOG_TOOL, vcsLogCommand, "list", "parallel",
-    ["bookmark", "limit", "oldest_first", "offset", "rev"], []],
-  [VCS_FILE_DIFF_TOOL, vcsFileDiffCommand, "difference", "parallel",
-    ["from", "path", "to"], ["from", "path"]],
-  [VCS_FILE_HISTORY_TOOL, vcsFileHistoryCommand, "history", "parallel",
-    ["limit", "offset", "path"], ["path"]],
-  [VCS_FILE_HISTORY_SHOW_TOOL, vcsFileHistoryShowCommand, "description", "parallel",
-    ["hash", "path"], ["hash", "path"]],
-  [VCS_CONFLICTS_TOOL, vcsConflictsCommand, "merge", "parallel",
-    ["rev"], []],
-  [VCS_OPLOG_TOOL, vcsOplogCommand, "changeHistory", "parallel",
-    ["limit", "offset", "oldest_first"], []],
-  [VCS_DESCRIBE_TOOL, vcsDescribeCommand, "article", "sequential",
-    ["hash", "message"], ["hash", "message"]],
-  [VCS_NEW_TOOL, vcsNewCommand, "add-circle", "sequential",
-    ["insertAfter", "message", "parent"], ["message"]],
-  [VCS_SQUASH_TOOL, vcsSquashCommand, "joinFull", "sequential",
-    ["from", "into", "message"], ["from", "into", "message"]],
-  [VCS_FILE_SPLIT_TOOL, vcsFileSplitCommand, "verticalSplit", "sequential",
-    ["files", "insertAfter", "message", "rev"], ["files", "message", "rev"]],
-  [VCS_HUNK_LIST_TOOL, vcsHunkListCommand, "layers", "parallel",
-    ["files", "rev"], ["rev"]],
-  [VCS_HUNK_SPLIT_TOOL, vcsHunkSplitCommand, "callSplit", "sequential",
-    ["hunks", "insertAfter", "message", "rev"], ["hunks", "message", "rev"]],
+  [
+    VCS_LOG_TOOL,
+    vcsLogCommand,
+    "list",
+    "parallel",
+    ["bookmark", "limit", "oldest_first", "offset", "rev"],
+    [],
+  ],
+  [
+    VCS_FILE_DIFF_TOOL,
+    vcsFileDiffCommand,
+    "difference",
+    "parallel",
+    ["from", "path", "to"],
+    ["from", "path"],
+  ],
+  [
+    VCS_FILE_HISTORY_TOOL,
+    vcsFileHistoryCommand,
+    "history",
+    "parallel",
+    ["limit", "offset", "path"],
+    ["path"],
+  ],
+  [
+    VCS_FILE_HISTORY_SHOW_TOOL,
+    vcsFileHistoryShowCommand,
+    "description",
+    "parallel",
+    ["hash", "path"],
+    ["hash", "path"],
+  ],
+  [VCS_CONFLICTS_TOOL, vcsConflictsCommand, "merge", "parallel", ["rev"], []],
+  [
+    VCS_OPLOG_TOOL,
+    vcsOplogCommand,
+    "changeHistory",
+    "parallel",
+    ["limit", "offset", "oldest_first"],
+    [],
+  ],
+  [
+    VCS_DESCRIBE_TOOL,
+    vcsDescribeCommand,
+    "article",
+    "sequential",
+    ["hash", "message"],
+    ["hash", "message"],
+  ],
+  [
+    VCS_NEW_TOOL,
+    vcsNewCommand,
+    "add-circle",
+    "sequential",
+    ["insertAfter", "message", "parent"],
+    ["message"],
+  ],
+  [
+    VCS_SQUASH_TOOL,
+    vcsSquashCommand,
+    "joinFull",
+    "sequential",
+    ["from", "into", "message"],
+    ["from", "into", "message"],
+  ],
+  [
+    VCS_FILE_SPLIT_TOOL,
+    vcsFileSplitCommand,
+    "verticalSplit",
+    "sequential",
+    ["files", "insertAfter", "message", "rev"],
+    ["files", "message", "rev"],
+  ],
+  [
+    VCS_HUNK_LIST_TOOL,
+    vcsHunkListCommand,
+    "layers",
+    "parallel",
+    ["files", "rev"],
+    ["rev"],
+  ],
+  [
+    VCS_HUNK_SPLIT_TOOL,
+    vcsHunkSplitCommand,
+    "callSplit",
+    "sequential",
+    ["hunks", "insertAfter", "message", "rev"],
+    ["hunks", "message", "rev"],
+  ],
 ];
 
 describe("the vcs tools' shape", () => {
@@ -155,23 +222,43 @@ describe("outside a repository every vcs tool says so", () => {
 
   // Each row carries just enough to reach the question "is this a repository?":
   // the writing tools check their own inputs first, so those are given valid shapes.
-  const REACHES_REPO_QUESTION: [string, CommandSlot, Record<string, unknown>][] = [
+  const REACHES_REPO_QUESTION: [
+    string,
+    CommandSlot,
+    Record<string, unknown>,
+  ][] = [
     [VCS_LOG_TOOL, vcsLogCommand, {}],
     [VCS_FILE_DIFF_TOOL, vcsFileDiffCommand, { path: "*", from: "@" }],
     [VCS_FILE_HISTORY_TOOL, vcsFileHistoryCommand, { path: "src/a.ts" }],
-    [VCS_FILE_HISTORY_SHOW_TOOL, vcsFileHistoryShowCommand,
-      { path: "src/a.ts", hash: "@" }],
+    [
+      VCS_FILE_HISTORY_SHOW_TOOL,
+      vcsFileHistoryShowCommand,
+      { path: "src/a.ts", hash: "@" },
+    ],
     [VCS_CONFLICTS_TOOL, vcsConflictsCommand, {}],
     [VCS_OPLOG_TOOL, vcsOplogCommand, {}],
-    [VCS_DESCRIBE_TOOL, vcsDescribeCommand, { hash: "@", message: "a message" }],
+    [
+      VCS_DESCRIBE_TOOL,
+      vcsDescribeCommand,
+      { hash: "@", message: "a message" },
+    ],
     [VCS_NEW_TOOL, vcsNewCommand, { message: "a message" }],
-    [VCS_SQUASH_TOOL, vcsSquashCommand,
-      { from: "@-", into: "@", message: "a message" }],
-    [VCS_FILE_SPLIT_TOOL, vcsFileSplitCommand,
-      { rev: "@", files: ["src/a.ts"], message: "a message" }],
+    [
+      VCS_SQUASH_TOOL,
+      vcsSquashCommand,
+      { from: "@-", into: "@", message: "a message" },
+    ],
+    [
+      VCS_FILE_SPLIT_TOOL,
+      vcsFileSplitCommand,
+      { rev: "@", files: ["src/a.ts"], message: "a message" },
+    ],
     [VCS_HUNK_LIST_TOOL, vcsHunkListCommand, { rev: "@" }],
-    [VCS_HUNK_SPLIT_TOOL, vcsHunkSplitCommand,
-      { rev: "@", hunks: ["src/a.c=hunk-1"], message: "a message" }],
+    [
+      VCS_HUNK_SPLIT_TOOL,
+      vcsHunkSplitCommand,
+      { rev: "@", hunks: ["src/a.c=hunk-1"], message: "a message" },
+    ],
   ];
 
   for (const [name, command, params] of REACHES_REPO_QUESTION) {
@@ -206,29 +293,41 @@ describe("the writing vcs tools guard a call before they touch a repository", ()
   });
 
   test("vcs-squash refuses a call with no revision to fold away", async () => {
-    const answer = await call(vcsSquashCommand,
-      { from: "", into: "@", message: "m" });
+    const answer = await call(vcsSquashCommand, {
+      from: "",
+      into: "@",
+      message: "m",
+    });
     expect(answer.details.status).toBe("failed");
     expect(answer.text).toContain("missing required parameter: from");
   });
 
   test("vcs-file-split refuses a call with no revision", async () => {
-    const answer = await call(vcsFileSplitCommand,
-      { rev: "", files: ["src/a.ts"], message: "m" });
+    const answer = await call(vcsFileSplitCommand, {
+      rev: "",
+      files: ["src/a.ts"],
+      message: "m",
+    });
     expect(answer.details.status).toBe("failed");
     expect(answer.text).toContain("missing required parameter: rev");
   });
 
   test("vcs-file-split refuses a call with no files", async () => {
-    const answer = await call(vcsFileSplitCommand,
-      { rev: "@", files: [], message: "m" });
+    const answer = await call(vcsFileSplitCommand, {
+      rev: "@",
+      files: [],
+      message: "m",
+    });
     expect(answer.details.status).toBe("failed");
     expect(answer.text).toContain("no valid file entries");
   });
 
   test("vcs-hunk-split refuses a call with no hunks", async () => {
-    const answer = await call(vcsHunkSplitCommand,
-      { rev: "@", hunks: [], message: "m" });
+    const answer = await call(vcsHunkSplitCommand, {
+      rev: "@",
+      hunks: [],
+      message: "m",
+    });
     expect(answer.details.status).toBe("failed");
     expect(answer.text).toContain("no valid hunk entries");
   });

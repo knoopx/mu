@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_FILE_HISTORY_SHOW_TOOL } from "../constants";
 import {
   failedResult,
@@ -85,10 +86,5 @@ export const vcsFileHistoryShowCommand: Command<
     "Take the revision from vcs-file-history, so it is one the repository has.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsFileHistoryShow(params);
-  },
+  ...toolExecution("parallel", Parameters, executeVcsFileHistoryShow),
 };

@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { CODE_COMPLEXITY_TOOL, DEFAULT_FINDING_LIMIT } from "../constants";
 import { fallowComplexity } from "../lib/fallow";
 import {
@@ -98,10 +99,5 @@ export const codeComplexityCommand: Command<
     "Refactor the row you were given: split branching into named helpers so the score moves, rather than suppressing the finding.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeCodeComplexity(params);
-  },
+  ...toolExecution("parallel", Parameters, executeCodeComplexity),
 };

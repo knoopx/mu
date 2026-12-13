@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_HUNK_LIST_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import {
   failedResult,
@@ -104,10 +105,5 @@ export const vcsHunkListCommand: Command<
     "Use vcs-hunk-list and vcs-file-diff to read patch structure. Do not run repository commands in bash.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsHunkList(params);
-  },
+  ...toolExecution("parallel", Parameters, executeVcsHunkList),
 };

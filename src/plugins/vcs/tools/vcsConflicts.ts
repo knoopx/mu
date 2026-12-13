@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_CONFLICTS_TOOL } from "../constants";
 import { failedResult, noRepoResult, type VcsBlank } from "../lib/answer";
 import { jjRoot, runConflicts } from "../lib/ops";
@@ -81,10 +82,5 @@ export const vcsConflictsCommand: Command<
     "`sides` gives the number of sides of each conflict. An empty `sides` means the file is conflicted and the side count is unknown.",
   ],
 
-  executionMode: "parallel",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsConflicts(params);
-  },
+  ...toolExecution("parallel", Parameters, executeVcsConflicts),
 };

@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_SQUASH_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import {
   failedResult,
@@ -147,10 +148,5 @@ export const vcsSquashCommand: Command<typeof Parameters, VcsSquashDetails> = {
     "It is not a way to undo a change. To undo, edit the files back.",
   ],
 
-  executionMode: "sequential",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsSquash(params);
-  },
+  ...toolExecution("sequential", Parameters, executeVcsSquash),
 };

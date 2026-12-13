@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_FILE_SPLIT_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import { unresolvedResult, type VcsBlank } from "../lib/answer";
 import { requiredText } from "../lib/params";
@@ -103,10 +104,5 @@ export const vcsFileSplitCommand: Command<
     "To move part of one file, list hunks with vcs-hunk-list and split with vcs-hunk-split.",
   ],
 
-  executionMode: "sequential",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsFileSplit(params);
-  },
+  ...toolExecution("sequential", Parameters, executeVcsFileSplit),
 };

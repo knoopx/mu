@@ -2,6 +2,7 @@ import type { AgentToolResult } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import type { Command } from "../../core/lib/plugin/manifest";
+import { toolExecution } from "../../core/lib/plugin/manifest";
 import { VCS_NEW_TOOL, VCS_COMMAND_LABELS } from "../constants";
 import {
   failedResult,
@@ -234,10 +235,5 @@ export const vcsNewCommand: Command<typeof Parameters, VcsNewDetails> = {
     "This writes no files and rewrites no work: it adds an empty change and moves the working copy. Never call it to undo or move something that already has content — the human asks for a rewrite.",
   ],
 
-  executionMode: "sequential",
-  parameters: Parameters,
-
-  async execute(_toolCallId, params) {
-    return executeVcsNew(params);
-  },
+  ...toolExecution("sequential", Parameters, executeVcsNew),
 };
